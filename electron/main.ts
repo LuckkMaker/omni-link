@@ -2,7 +2,7 @@
 // Copyright (c) 2026 LuckkMaker
 // SPDX-License-Identifier: MIT
 
-import { app, BrowserWindow, ipcMain, shell, dialog, clipboard } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, nativeTheme } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { PythonBridge } from './python-bridge'
@@ -18,7 +18,7 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     frame: false,
-    backgroundColor: '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#fafafa',
     autoHideMenuBar: true,
     title: `OMNI Link v${app.getVersion()}`,
     icon: join(__dirname, '../../assets/images/icon.png'),

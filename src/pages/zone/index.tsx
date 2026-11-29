@@ -58,8 +58,8 @@ function RailTab({
       className={cn(
         'flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left text-xs transition-colors',
         active
-          ? 'border-primary bg-[#EEF4FF] font-medium text-primary'
-          : 'border-transparent text-[#374151] hover:bg-black/[0.03]'
+          ? 'border-primary bg-primary/10 font-medium text-primary'
+          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
       )}
     >
       <Icon className="size-3.5 shrink-0" />

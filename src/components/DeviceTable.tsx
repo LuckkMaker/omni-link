@@ -13,9 +13,9 @@ export function formatSize(kb: number): string {
 
 /** 设备来源的展示标签与配色 */
 const SOURCE_META: Record<DeviceInfo['source'], { label: string; cls: string }> = {
-  builtin: { label: '内置', cls: 'text-sky-700 bg-sky-100' },
+  builtin: { label: '内置', cls: 'text-sky-700 bg-sky-100 dark:text-sky-300 dark:bg-sky-950' },
   pack: { label: 'Pack', cls: 'text-muted-foreground bg-muted' },
-  flm: { label: 'FLM', cls: 'text-violet-700 bg-violet-100' },
+  flm: { label: 'FLM', cls: 'text-violet-700 bg-violet-100 dark:text-violet-300 dark:bg-violet-950' },
 }
 
 const SOURCE_FILTER_OPTIONS: { value: '' | DeviceInfo['source']; label: string }[] = [

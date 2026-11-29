@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import { Loader2, X, ChevronLeft, ChevronRight, Save, Undo2, Pencil } from 'lucide-react'
 import { useZoneStore } from '../store'
+import { useUiStore } from '@/stores/ui.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import * as zoneService from '@/services/zone.service'
 import type { HoverInfo, SourceSymbol } from '@/services/zone.service'
@@ -291,6 +292,13 @@ export function SourceView({ uid }: SourceViewProps) {
   const [monacoTheme, setMonacoTheme] = useState<MonacoThemeName>(() =>
     isDarkTheme() ? 'omni-dark' : 'omni-light'
   )
+  const resolvedTheme = useUiStore((s) => s.resolvedTheme)
+  useEffect(() => {
+    const name = applyOmniTheme(true)
+    setMonacoTheme(name)
+    // CSS 变量变化后强制刷新已挂载编辑器，避免 Monaco 复用旧主题定义
+    monaco.editor?.setTheme(name)
+  }, [resolvedTheme])
   // 编辑模式：editing 开关 + 各文件脏标记（未保存的修改）
   const [editing, setEditing] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -730,7 +738,9 @@ export function SourceView({ uid }: SourceViewProps) {
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor
       // 挂载时按应用主题色刷新 Monaco 主题（CSS 变量此时已就绪），并同步当前主题名
-      setMonacoTheme(applyOmniTheme(true))
+      const name = applyOmniTheme(true)
+      setMonacoTheme(name)
+      monaco.editor?.setTheme(name)
       editor.onMouseDown((e) => {
         const pos = e.target.position
         if (!pos) return

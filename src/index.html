@@ -3,8 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/png" href="/icon.png" />
     <title>OMNI Link</title>
+    <style>
+      html { background: #fafafa; }
+      html.dark { background: #0a0a0a; }
+    </style>
+    <script>
+      // 首屏前应用主题，避免暗色用户看到白闪
+      ;(function () {
+        try {
+          var mode = localStorage.getItem('trae.ui.themeMode') || 'system'
+          var dark =
+            mode === 'dark' ||
+            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.classList.toggle('dark', dark)
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

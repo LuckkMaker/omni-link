@@ -3,37 +3,81 @@
 @tailwind utilities;
 
 @layer base {
+  /* ── Genesis 浅色：页面 #FAFAFA + 白色表面，低对比边框 ── */
   :root {
-    --background: 0 0% 100%;
-    --foreground: 221 39% 11%;
+    --background: 0 0% 98%;
+    --foreground: 0 0% 4%;
     --card: 0 0% 100%;
-    --card-foreground: 221 39% 11%;
+    --card-foreground: 0 0% 4%;
     --popover: 0 0% 100%;
-    --popover-foreground: 221 39% 11%;
+    --popover-foreground: 0 0% 4%;
     --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 220 12% 95%;
-    --secondary-foreground: 221 39% 11%;
-    --muted: 220 12% 95%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 220 12% 95%;
-    --accent-foreground: 221 39% 11%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 0 0% 4%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 240 5% 95%;
+    --accent-foreground: 0 0% 4%;
     --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 218 17% 91%;
-    --input: 218 17% 91%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 10% 92%;
+    --input: 240 10% 92%;
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.5rem;
 
     /* shadcn sidebar 变量（桌面侧边栏配色基础设施） */
-    --sidebar: 220 12% 95%;
-    --sidebar-foreground: 221 39% 11%;
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 0 0% 4%;
     --sidebar-primary: 221.2 83.2% 53.3%;
-    --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 0 0% 100%;
-    --sidebar-accent-foreground: 221 39% 11%;
-    --sidebar-border: 218 17% 91%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 5% 96%;
+    --sidebar-accent-foreground: 0 0% 4%;
+    --sidebar-border: 240 10% 92%;
     --sidebar-ring: 221.2 83.2% 53.3%;
+
+    /* 底部状态栏：中性面 + 蓝色连接点，不铺主色 */
+    --statusbar: 0 0% 100%;
+    --statusbar-foreground: 0 0% 42%;
+    --statusbar-border: 240 10% 92%;
+    color-scheme: light;
+  }
+
+  /* ── Genesis 暗色：中性分层 #0A0A0A → #141414 → #181818 ── */
+  .dark {
+    --background: 0 0% 4%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 15%;
+    --input: 0 0% 18%;
+    --ring: 217 91% 60%;
+
+    --sidebar: 0 0% 6%;
+    --sidebar-foreground: 0 0% 96%;
+    --sidebar-primary: 217 91% 60%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 12%;
+    --sidebar-accent-foreground: 0 0% 96%;
+    --sidebar-border: 0 0% 15%;
+    --sidebar-ring: 217 91% 60%;
+
+    --statusbar: 0 0% 6%;
+    --statusbar-foreground: 0 0% 64%;
+    --statusbar-border: 0 0% 15%;
+    color-scheme: dark;
   }
 }
 
@@ -78,6 +122,9 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background-color: hsl(var(--muted-foreground) / 0.45);
+}
+.dark ::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.28);
 }
 ::-webkit-scrollbar-corner {
   background: transparent;

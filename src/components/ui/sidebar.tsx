@@ -73,7 +73,7 @@ const Sidebar = React.forwardRef<
       data-collapsible={collapsible}
       data-collapsed={isCollapsed || undefined}
       className={cn(
-        'group/sidebar flex h-full shrink-0 flex-col border-r border-border bg-background overflow-hidden transition-[width] duration-300 ease-in-out',
+        'group/sidebar flex h-full shrink-0 flex-col border-r border-border bg-sidebar overflow-hidden transition-[width] duration-300 ease-in-out',
         collapsible === 'icon' ? (open ? 'w-56' : 'w-14') : open ? 'w-56' : 'w-0',
         className
       )}
