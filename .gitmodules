@@ -1,0 +1,3 @@
+[submodule "vendor/omni-backend"]
+	path = vendor/omni-backend
+	url = ../omni-backend.git

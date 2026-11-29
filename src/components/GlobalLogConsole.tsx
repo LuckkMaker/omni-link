@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Filter } from 'lucide-react'
 import { LogConsole } from '@/components/LogConsole'
 import { useLogStore, type LogFilter } from '@/stores/log.store'
+import { ENABLE_OMNI_TOOL } from '@/lib/features'
 
 /** 来源筛选选项：全部/系统 固定在前，其余按字母序排列 */
 const FILTER_OPTIONS: { value: LogFilter; label: string }[] = [
@@ -10,7 +11,7 @@ const FILTER_OPTIONS: { value: LogFilter; label: string }[] = [
   { value: 'commander', label: 'Commander' },
   { value: 'flash', label: 'Flash' },
   { value: 'monitor', label: 'Monitor' },
-  { value: 'omni-tool', label: 'Omni Tool' },
+  ...(ENABLE_OMNI_TOOL ? [{ value: 'omni-tool' as const, label: 'Omni Tool' }] : []),
   { value: 'rtt', label: 'RTT' },
   { value: 'zone', label: 'Zone' },
 ]

@@ -30,6 +30,7 @@ import { useProbeStore } from '@/stores/probe.store'
 import { useOmniToolStore } from '@/pages/omni-tool/store'
 import { OMNI_TOOL_SECTIONS, isOmniToolPath } from '@/pages/omni-tool/sections'
 import { resetApiClient } from '@/services/api'
+import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
 import { InfoPanel } from '@/pages/flash/components/InfoPanel'
 import { StatusBar } from '@/components/layout/StatusBar'
@@ -78,7 +79,7 @@ export default function MainLayout() {
   const isToolsActive = location.pathname.startsWith('/tools')
   const [toolsExpanded, setToolsExpanded] = useState(isToolsActive)
   // Omni Tool 二级菜单（Boot / Flasher）：在任一子页时高亮并展开
-  const isOmniActive = isOmniToolPath(location.pathname)
+  const isOmniActive = ENABLE_OMNI_TOOL && isOmniToolPath(location.pathname)
   const isOmniSubActive = omniToolSubItems.some((i) => location.pathname === i.to)
   const [omniExpanded, setOmniExpanded] = useState(isOmniActive)
 
@@ -216,58 +217,60 @@ export default function MainLayout() {
                     </SidebarMenuItem>
                   ))}
 
-                  {/* OMNI Tool — 独立顶层入口（位于"工具"分组之上），下挂 Boot / Flasher 两个子功能 */}
-                  <SidebarMenuItem>
-                    {!effectiveSidebarOpen ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <SidebarMenuButton isActive={isOmniActive} collapseIconOnly={false}>
-                            <span className="relative flex items-center justify-center">
-                              <Box className="size-5 shrink-0" />
-                              <ChevronDown className="absolute -right-1.5 -bottom-1.5 size-3 rounded-sm bg-background text-muted-foreground shadow-sm" />
-                            </span>
-                          </SidebarMenuButton>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent side="right" align="start" className="w-48">
-                          {omniToolSubItems.map((item) => (
-                            <DropdownMenuItem key={item.to} asChild>
-                              <NavLink to={item.to}>
-                                <item.icon className="size-3.5" />
-                                <span>{item.label}</span>
-                              </NavLink>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <>
-                        <SidebarMenuButton
-                          onClick={() => setOmniExpanded(!omniExpanded)}
-                          isActive={isOmniActive}
-                        >
-                          <Box className="size-4" />
-                          <span className="flex-1 text-left">{omniToolItem.label}</span>
-                          <ChevronDown
-                            className={cn('size-4 transition-transform', omniExpanded && 'rotate-180')}
-                          />
-                        </SidebarMenuButton>
-                        {omniExpanded && (
-                          <SidebarMenuSub>
+                  {/* OMNI Tool — 仅开发环境保留（生产构建隐藏入口），下挂 Boot / Flasher 两个子功能 */}
+                  {ENABLE_OMNI_TOOL && (
+                    <SidebarMenuItem>
+                      {!effectiveSidebarOpen ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <SidebarMenuButton isActive={isOmniActive} collapseIconOnly={false}>
+                              <span className="relative flex items-center justify-center">
+                                <Box className="size-5 shrink-0" />
+                                <ChevronDown className="absolute -right-1.5 -bottom-1.5 size-3 rounded-sm bg-background text-muted-foreground shadow-sm" />
+                              </span>
+                            </SidebarMenuButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent side="right" align="start" className="w-48">
                             {omniToolSubItems.map((item) => (
-                              <SidebarMenuSubItem key={item.to}>
-                                <SidebarMenuSubButton asChild isActive={location.pathname === item.to}>
-                                  <NavLink to={item.to}>
-                                    <item.icon className="size-3.5" />
-                                    <span>{item.label}</span>
-                                  </NavLink>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
+                              <DropdownMenuItem key={item.to} asChild>
+                                <NavLink to={item.to}>
+                                  <item.icon className="size-3.5" />
+                                  <span>{item.label}</span>
+                                </NavLink>
+                              </DropdownMenuItem>
                             ))}
-                          </SidebarMenuSub>
-                        )}
-                      </>
-                    )}
-                  </SidebarMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <>
+                          <SidebarMenuButton
+                            onClick={() => setOmniExpanded(!omniExpanded)}
+                            isActive={isOmniActive}
+                          >
+                            <Box className="size-4" />
+                            <span className="flex-1 text-left">{omniToolItem.label}</span>
+                            <ChevronDown
+                              className={cn('size-4 transition-transform', omniExpanded && 'rotate-180')}
+                            />
+                          </SidebarMenuButton>
+                          {omniExpanded && (
+                            <SidebarMenuSub>
+                              {omniToolSubItems.map((item) => (
+                                <SidebarMenuSubItem key={item.to}>
+                                  <SidebarMenuSubButton asChild isActive={location.pathname === item.to}>
+                                    <NavLink to={item.to}>
+                                      <item.icon className="size-3.5" />
+                                      <span>{item.label}</span>
+                                    </NavLink>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              ))}
+                            </SidebarMenuSub>
+                          )}
+                        </>
+                      )}
+                    </SidebarMenuItem>
+                  )}
 
                   {/* 工具 — 可展开的二级菜单 */}
                   <SidebarMenuItem>
