@@ -94,9 +94,9 @@ export function ChipManagement() {
     <div className="space-y-4">
       {/* 设备支持列表 */}
       <Card>
-        <CardHeader>
+        <CardHeader className="p-4 pb-2">
           <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Cpu className="size-4" />
               设备支持列表
             </CardTitle>
@@ -116,7 +116,7 @@ export function ChipManagement() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           {/* 统计 */}
           <div className="mb-4 flex gap-6">
             <div>
@@ -152,13 +152,13 @@ export function ChipManagement() {
 
       {/* CMSIS-Pack 管理 */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+        <CardHeader className="p-4 pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <Package className="size-4" />
             CMSIS-Pack 管理
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           {packsLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />

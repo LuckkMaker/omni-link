@@ -744,7 +744,7 @@ export default function FaultAnalyzer() {
 
       {/* 1. CPU capture during exception（保留结构 + 内部增强） */}
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader className="p-4 pb-2">
           <CardTitle className="flex items-center gap-2 text-sm">
             CPU capture during exception
             {stackFrame && (
@@ -752,7 +752,7 @@ export default function FaultAnalyzer() {
             )}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           {stackFrame ? (
             <div className="space-y-3">
               <div className="text-xs text-muted-foreground">
@@ -1004,7 +1004,7 @@ function FaultSummary({
 
   return (
     <Card className="border-primary/20 bg-primary/5">
-      <CardHeader className="pb-3">
+      <CardHeader className="p-4 pb-2">
         <CardTitle className="flex items-center gap-2 text-sm">
           分析结论
           {hasData ? (
@@ -1128,7 +1128,7 @@ function FaultSection({
 
   return (
     <Card className={cn(hasFault && 'border-primary/30')}>
-      <CardHeader className="pb-3">
+      <CardHeader className="p-4 pb-2">
         <div className="flex items-center justify-between">
           <CardTitle
             className={cn(

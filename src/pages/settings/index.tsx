@@ -54,10 +54,10 @@ export default function SettingsPage() {
       {/* 终端设置 */}
       {activeTab === 'terminal' && (
         <Card>
-          <CardHeader>
-            <CardTitle>终端</CardTitle>
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold">终端</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 p-4 pt-0">
             <div className="space-y-2">
               <Label className="text-sm font-medium">终端配色主题</Label>
               <Select
