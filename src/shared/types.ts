@@ -222,6 +222,8 @@ export interface PythonStatus {
 export interface ElectronAPI {
   getPythonPort: () => Promise<number | null>
   getPythonStatus: () => Promise<PythonStatus>
+  /** 重启 Python 后端，返回重启后的状态与新端口 */
+  restartPython: () => Promise<PythonStatus>
   /** 打开文件选择对话框
    *
    *  opts.extensions：指定过滤后缀（如 ['elf','axf']），不传时默认 bin/hex/elf/axf + 所有文件（兼容 Flash 页）。

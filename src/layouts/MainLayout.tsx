@@ -71,7 +71,7 @@ const toolsSubItems = [
 ]
 
 export default function MainLayout() {
-  const { status, port } = useBackendStatus()
+  const { status, port, epoch } = useBackendStatus()
   useProbeWs(port)
   useRttSession()  // 全局 RTT 会话管理（切换页面不停止）
 
@@ -173,7 +173,7 @@ export default function MainLayout() {
       fetchTargets()
       fetchJlinkDevices()
     }
-  }, [status, fetchProbes, fetchTargets, fetchJlinkDevices])
+  }, [status, epoch, fetchProbes, fetchTargets, fetchJlinkDevices])
 
   return (
     <div className="flex h-screen w-full flex-col">

@@ -140,6 +140,12 @@ app.whenReady().then(async () => {
     return pythonBridge?.getStatus() ?? { running: false, port: null }
   })
 
+  // IPC: 重启 Python 后端（应用菜单手动恢复被 CLI 关闭的后端）
+  ipcMain.handle('python:restart', async () => {
+    if (!pythonBridge) pythonBridge = new PythonBridge()
+    return pythonBridge.restart()
+  })
+
   // IPC: 写入剪贴板文本
   //   生产环境渲染进程以 file:// 加载（非安全上下文），navigator.clipboard 不可用，
   //   故统一走主进程 clipboard 模块，保证复制在 Electron 内始终可用。
