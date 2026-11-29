@@ -16,6 +16,7 @@ import {
 import { useProbeStore } from '@/stores/probe.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useOmniToolStore } from '@/pages/omni-tool/store'
+import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import type { ProbeState } from '@shared/types'
 
 /**
@@ -71,14 +72,19 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   // 默认跟随当前页面（/omni-tool 用 OMNI Tool，其余页面用调试探针）；
   // 点击设备控件前的图标可手动切换，路由变化时恢复"跟随页面"。
   const location = useLocation()
-  const routeSource: Source = isOmniToolPath(location.pathname) ? 'omni' : 'probe'
+  // OMNI Tool 仅开发环境保留：生产构建固定使用调试探针设备池
+  const routeSource: Source =
+    ENABLE_OMNI_TOOL && isOmniToolPath(location.pathname) ? 'omni' : 'probe'
   const [pinnedSource, setPinnedSource] = useState<Source | null>(null)
-  const source = pinnedSource ?? routeSource
+  const source = ENABLE_OMNI_TOOL ? pinnedSource ?? routeSource : 'probe'
   useEffect(() => {
     setPinnedSource(null)
   }, [routeSource])
 
-  const toggleSource = () => setPinnedSource(source === 'probe' ? 'omni' : 'probe')
+  const toggleSource = () => {
+    if (!ENABLE_OMNI_TOOL) return
+    setPinnedSource(source === 'probe' ? 'omni' : 'probe')
+  }
 
   // ── OMNI Tool 设备状态（与 /omni-tool 页共用同一 store，单一真相）──
   const omniDevices = useOmniToolStore((s) => s.devices)
@@ -162,7 +168,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   // 折叠态：仅一个图标按钮。
   // 已连接 → 断开；未连接 → 切换来源（沿用"折叠态优先断开"以避免连接后无法断开的死锁）。
   if (collapsed) {
-    const isOmni = source === 'omni'
+    const isOmni = ENABLE_OMNI_TOOL && source === 'omni'
     const connected = isOmni ? omniConnected : isConnected
     const spinning = isOmni ? omniBusy : connecting || selectedProbe?.state === 'connecting'
     const onClick = connected
@@ -174,7 +180,9 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
       ? '断开连接'
       : isOmni
         ? 'OMNI Tool 设备（点击切换为调试探针）'
-        : '调试探针（点击切换为 OMNI Tool）'
+        : ENABLE_OMNI_TOOL
+          ? '调试探针（点击切换为 OMNI Tool）'
+          : '调试探针'
 
     return (
       <button
@@ -204,14 +212,16 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <>
       <div className="flex items-center gap-1">
-        {/* 图标：点击在"调试探针 / OMNI Tool"两个设备池之间切换 */}
-        <button
-          onClick={toggleSource}
-          title={source === 'probe' ? '切换到 OMNI Tool 设备' : '切换到调试探针'}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          {source === 'probe' ? <Usb className="size-5" /> : <Box className="size-5" />}
-        </button>
+        {/* 图标：点击在"调试探针 / OMNI Tool"两个设备池之间切换（仅开发环境） */}
+        {ENABLE_OMNI_TOOL && (
+          <button
+            onClick={toggleSource}
+            title={source === 'probe' ? '切换到 OMNI Tool 设备' : '切换到调试探针'}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {source === 'probe' ? <Usb className="size-5" /> : <Box className="size-5" />}
+          </button>
+        )}
 
         {source === 'omni' ? (
           <>

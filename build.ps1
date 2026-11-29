@@ -1,11 +1,13 @@
-<#
+﻿<#
 .SYNOPSIS
     OMNI Link 一键打包脚本（Windows）
 .DESCRIPTION
     自动完成三步构建：
-      1. PyInstaller 打包 Python 后端 -> python/dist/omni-backend/
+      1. 调用 vendor/omni-backend 子模块构建 link 后端 -> python/dist/omni-link-backend/
       2. electron-vite 构建前端       -> out/
       3. electron-builder 生成安装包   -> release/
+
+    OMNI CLI 不再随安装包分发：请单独安装 OMNI CLI，应用启动时会检测并提示。
 
     脚本会自动查找安装了后端依赖的 Python，无需手动指定路径。
 .PARAMETER Clean
@@ -16,8 +18,6 @@
     跳过后端打包（如果你已经手动打过包）
 .PARAMETER SkipFrontend
     跳过前端构建 + 安装包生成
-.PARAMETER CliOnly
-    只构建并打包 OMNI CLI（portable zip + wheel），不构建后端、前端和完整安装包
 .PARAMETER PfxPath
     代码签名证书（.pfx / .p12）。不填时读取 WIN_CSC_LINK / CSC_LINK 环境变量
 .PARAMETER PfxPassword
@@ -36,8 +36,6 @@
     .\build.ps1
     .\build.ps1 -Python "C:\Python312\python.exe"
     .\build.ps1 -SkipBackend
-    .\build.ps1 -CliOnly
-    .\build.ps1 -CliOnly -PfxPath .\certs\omni.pfx -PfxPassword "******"
     .\build.ps1 -PfxPath .\certs\omni.pfx -PfxPassword "******"
     .\build.ps1 -CertSha1 8F1A2B... -RequireSigned
 #>
@@ -46,7 +44,6 @@ param(
     [string]$Python,
     [switch]$SkipBackend,
     [switch]$SkipFrontend,
-    [switch]$CliOnly,
     [string]$PfxPath,
     [string]$PfxPassword,
     [string]$CertSha1,
@@ -58,19 +55,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$BackendSubmodule = Join-Path $ProjectRoot "vendor\omni-backend"
+$BackendBuildScript = Join-Path $BackendSubmodule "link\build.py"
 
-# CLI-only：不进入后端/前端/electron-builder 流程，直接交给 cli-release.ps1。
-if ($CliOnly) {
-    $cliArgs = @{}
-    if ($Clean) { $cliArgs["Clean"] = $true }
-    if ($PfxPath) { $cliArgs["PfxPath"] = $PfxPath }
-    if ($PfxPassword) { $cliArgs["PfxPassword"] = $PfxPassword }
-    if ($CertSha1) { $cliArgs["CertSha1"] = $CertSha1 }
-    if ($CertSubject) { $cliArgs["CertSubject"] = $CertSubject }
-    if ($TimestampServer) { $cliArgs["TimestampServer"] = $TimestampServer }
-    if ($RequireSigned) { $cliArgs["RequireSigned"] = $true }
-    & (Join-Path $ProjectRoot "python\scripts\cli-release.ps1") @cliArgs
-    exit $LASTEXITCODE
+# 后端已拆到独立仓库（git submodule vendor/omni-backend）。未初始化时 Step 1 无从构建。
+if (-not $SkipBackend -and -not (Test-Path -LiteralPath $BackendBuildScript)) {
+    Write-Host "ERROR: 未初始化 vendor/omni-backend 子模块（找不到 link/build.py）。" -ForegroundColor Red
+    Write-Host "  请执行: git submodule update --init --recursive" -ForegroundColor Yellow
+    exit 1
 }
 
 # package.json 是 UTF-8 且没有 BOM；Windows PowerShell 5.1 默认按系统 ANSI 码页
@@ -106,7 +98,7 @@ function Test-ReleaseArtifacts {
         $appExe = Join-Path $unpackedDir "$ProductName.exe"
         if (Test-Path -LiteralPath $appExe) { $targets += $appExe }
     }
-    foreach ($relative in @("resources\python\omni.exe", "resources\python\omni-backend.exe")) {
+    foreach ($relative in @("resources\python\omni-link-backend.exe")) {
         $candidate = Join-Path $unpackedDir $relative
         if (Test-Path -LiteralPath $candidate) { $targets += $candidate }
     }
@@ -292,10 +284,11 @@ function Find-Python {
     ) | Where-Object { $_ -and (Test-Path $_) }
 
     # 必需的运行时依赖。
-    # 注意：pyocd 是内置源码（python/pyocd/），必须在 python/ 目录下才能 import；
-    # pyusb / hidapi 是 pyOCD 可选 USB 后端，项目实际用 libusb_package，不强制检测。
+    # 注意：pyocd 是内置源码（vendor/omni-backend/link/pyocd/），必须把 link/ 加入
+    # sys.path 才能 import；pyusb / hidapi 是 pyOCD 可选 USB 后端，项目实际用
+    # libusb_package，不强制检测。
     $required = @("fastapi", "uvicorn", "pyocd", "libusb_package", "capstone", "intelhex", "jinja2", "yaml")
-    $pythonDir = (Join-Path $ProjectRoot "python").Replace('\', '\\')
+    $pythonDir = (Join-Path $BackendSubmodule "link").Replace('\', '\\')
 
     foreach ($py in $candidates) {
         $allOk = $true
@@ -319,7 +312,7 @@ function Find-Python {
 
     Write-Host "ERROR: No Python with required dependencies found." -ForegroundColor Red
     Write-Host "  Install dependencies with:" -ForegroundColor Yellow
-    Write-Host "  .\.venv\Scripts\pip.exe install -r python\requirements.txt" -ForegroundColor Yellow
+    Write-Host "  .\.venv\Scripts\pip.exe install -r vendor\omni-backend\link\requirements.txt" -ForegroundColor Yellow
     exit 1
 }
 
@@ -331,7 +324,9 @@ $pyExe = Find-Python
 if (-not $SkipBackend) {
     Write-Host ""
     Write-Host "--- Step 1/3: PyInstaller backend ---" -ForegroundColor Yellow
-    $buildArgs = @("python\build.py")
+    # 后端构建委托给子模块：--out 保证产物仍是 python\dist\omni-link-backend\
+    # （package.json 的 extraResources 与 NSIS 的 PATH 逻辑因此无需改动）。
+    $buildArgs = @($BackendBuildScript, "--out", "$ProjectRoot\python\dist")
     if ($Clean) { $buildArgs += "--clean" }
     & $pyExe $buildArgs
     if ($LASTEXITCODE -ne 0) {
@@ -341,7 +336,7 @@ if (-not $SkipBackend) {
     Write-Host "[build] Backend packaged successfully." -ForegroundColor Green
 
     # Verify backend exe exists
-    $backendExe = "$ProjectRoot\python\dist\omni-backend\omni-backend.exe"
+    $backendExe = "$ProjectRoot\python\dist\omni-link-backend\omni-link-backend.exe"
     if (-not (Test-Path $backendExe)) {
         Write-Host "ERROR: Backend executable not found at '$backendExe'" -ForegroundColor Red
         exit 1
@@ -349,14 +344,6 @@ if (-not $SkipBackend) {
     $backendSizeMB = [math]::Round((Get-Item $backendExe).Length / 1MB, 1)
     Write-Host "[build] Backend exe: $backendExe ($backendSizeMB MB)" -ForegroundColor Green
 
-    # Verify CLI exe exists (随安装包分发，安装后可直接在终端使用 omni)
-    $cliExe = "$ProjectRoot\python\dist\omni.exe"
-    if (-not (Test-Path $cliExe)) {
-        Write-Host "ERROR: CLI executable not found at '$cliExe'" -ForegroundColor Red
-        exit 1
-    }
-    $cliSizeMB = [math]::Round((Get-Item $cliExe).Length / 1MB, 1)
-    Write-Host "[build] CLI exe: $cliExe ($cliSizeMB MB)" -ForegroundColor Green
 } else {
     Write-Host "[build] Skipping backend build." -ForegroundColor DarkGray
 }
@@ -462,7 +449,7 @@ if (-not $SkipFrontend) {
 if (-not $SkipBackend) {
     Write-Host ""
     Write-Host "Backend:" -ForegroundColor White
-    $backendExe = "$ProjectRoot\python\dist\omni-backend"
+    $backendExe = "$ProjectRoot\python\dist\omni-link-backend"
     if (Test-Path $backendExe) {
         $totalSize = (Get-ChildItem $backendExe -Recurse | Measure-Object -Property Length -Sum).Sum
         $totalSizeMB = [math]::Round($totalSize / 1MB, 1)

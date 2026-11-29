@@ -14,6 +14,7 @@ import FaultAnalyzer from './pages/tools/fault-analyzer'
 import MapAnalyzer from './pages/tools/map-analyzer'
 import NumberConverter from './pages/tools/number-converter'
 import FileChecksum from './pages/tools/file-checksum'
+import { ENABLE_OMNI_TOOL } from './lib/features'
 
 /** 临时错误边界：捕获渲染错误并显示，避免白屏无法诊断（定位后移除） */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -50,12 +51,18 @@ export default function App() {
           <Route path="/commander" element={null} />
           <Route path="/rtt" element={<RttPage />} />
           <Route path="/monitor" element={<MonitorPage />} />
-          {/* OMNI Tool：布局页承载两个子功能（Boot 自身升级 / Flasher 在线烧录） */}
-          <Route path="/omni-tool" element={<OmniToolLayout />}>
-            <Route index element={<OmniToolIndexPage />} />
-            <Route path="boot" element={<BootPage />} />
-            <Route path="flasher" element={<FlasherPage />} />
-          </Route>
+          {/* OMNI Tool：仅开发环境保留（生产构建隐藏入口，见 lib/features.ts）。
+              布局页承载两个子功能（Boot 自身升级 / Flasher 在线烧录）。 */}
+          {ENABLE_OMNI_TOOL ? (
+            <Route path="/omni-tool" element={<OmniToolLayout />}>
+              <Route index element={<OmniToolIndexPage />} />
+              <Route path="boot" element={<BootPage />} />
+              <Route path="flasher" element={<FlasherPage />} />
+            </Route>
+          ) : (
+            /* 直接访问旧路径时回到 Zone，避免白屏 */
+            <Route path="/omni-tool/*" element={<Navigate to="/zone" replace />} />
+          )}
           {/* Zone 页面由 MainLayout 通过 keep-alive 常驻渲染（切换页面不丢失内容与 UI 状态）。
               此占位路由让父布局能匹配 /zone 路径（element 为 null，Outlet 渲染空），
               实际内容由 MainLayout 内的 ZonePage 承载。 */}
