@@ -53,6 +53,22 @@
   }
 }
 
+/* ── 自绘标题栏 ────────────── */
+/* 整条标题栏可拖动窗口，按钮等交互控件必须排除（app-no-drag） */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 标题栏应用名（wordmark）：独立字族与字距，与正文区分 */
+.app-wordmark {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.01em;
+}
+
 /* ── Zone 工具栏紧凑模式 ────────────── */
 /* 工具栏内容溢出时（窗口过窄）隐藏文字标签、仅保留图标，悬停 title 提示仍可用。
    compact 状态由 Toolbar.tsx 的 ResizeObserver 实测容器宽度自动切换。 */

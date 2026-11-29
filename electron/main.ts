@@ -17,6 +17,8 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    frame: false,
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     title: `OMNI Link v${app.getVersion()}`,
     icon: join(__dirname, '../../assets/images/icon.png'),
@@ -31,6 +33,10 @@ function createWindow(): void {
   mainWindow.on('ready-to-show', () => {
     mainWindow?.show()
   })
+
+  // 自绘标题栏：窗口最大化状态同步给渲染进程（切换最大化/还原图标）
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized-changed', true))
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized-changed', false))
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -140,6 +146,25 @@ app.whenReady().then(async () => {
   ipcMain.handle('clipboard:write-text', (_event, text: string) => {
     clipboard.writeText(String(text ?? ''))
     return true
+  })
+
+  // IPC: 自绘标题栏的窗口控制（frame: false 后需自行实现最小化/最大化/关闭）
+  ipcMain.on('window:minimize', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.minimize()
+  })
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return false
+    const next = !win.isMaximized()
+    if (next) win.maximize()
+    else win.unmaximize()
+    return next
+  })
+  ipcMain.handle('window:is-maximized', (event) => {
+    return BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false
+  })
+  ipcMain.on('window:close', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.close()
   })
 
   // IPC: 打开文件选择对话框

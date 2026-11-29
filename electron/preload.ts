@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 
 const api = {
   /** 获取 Python 后端服务端口 */
@@ -26,6 +26,25 @@ const api = {
   /** 写入剪贴板文本（file:// 下 navigator.clipboard 不可用，走主进程 clipboard 模块） */
   writeClipboardText: (text: string): Promise<boolean> =>
     ipcRenderer.invoke('clipboard:write-text', text),
+
+  /** 最小化窗口（自绘标题栏） */
+  windowMinimize: (): void => ipcRenderer.send('window:minimize'),
+
+  /** 切换最大化/还原，返回切换后的状态 */
+  windowToggleMaximize: (): Promise<boolean> => ipcRenderer.invoke('window:toggle-maximize'),
+
+  /** 当前是否最大化 */
+  windowIsMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
+
+  /** 关闭窗口 */
+  windowClose: (): void => ipcRenderer.send('window:close'),
+
+  /** 订阅窗口最大化状态变化，返回取消订阅函数 */
+  onWindowMaximizedChange: (callback: (maximized: boolean) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, maximized: boolean) => callback(maximized)
+    ipcRenderer.on('window:maximized-changed', listener)
+    return () => ipcRenderer.off('window:maximized-changed', listener)
+  },
 }
 
 export type ElectronAPI = typeof api

@@ -233,6 +233,16 @@ export interface ElectronAPI {
   getPathForFile: (file: File) => string
   /** 写入剪贴板文本（生产环境 file:// 下 navigator.clipboard 不可用，走主进程） */
   writeClipboardText: (text: string) => Promise<boolean>
+  /** 最小化窗口（自绘标题栏） */
+  windowMinimize: () => void
+  /** 切换最大化/还原，返回切换后的状态 */
+  windowToggleMaximize: () => Promise<boolean>
+  /** 当前是否最大化 */
+  windowIsMaximized: () => Promise<boolean>
+  /** 关闭窗口 */
+  windowClose: () => void
+  /** 订阅窗口最大化状态变化，返回取消订阅函数 */
+  onWindowMaximizedChange: (callback: (maximized: boolean) => void) => () => void
 }
 
 declare global {

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug, PanelLeftClose, PanelLeftOpen, Box, Upload, Flame } from 'lucide-react'
+import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug, Box, Upload, Flame } from 'lucide-react'
 import appIcon from '../../assets/images/icon.png'
 import { cn } from '@/lib/utils'
 import {
@@ -34,6 +34,7 @@ import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
 import { InfoPanel } from '@/pages/flash/components/InfoPanel'
 import { StatusBar } from '@/components/layout/StatusBar'
+import { TitleBar } from '@/components/layout/TitleBar'
 import { NotificationContainer } from '@/components/NotificationContainer'
 import { ResizeHandle } from '@/components/LogConsole'
 import { GlobalLogArea } from '@/components/GlobalLogConsole'
@@ -96,6 +97,18 @@ export default function MainLayout() {
   useEffect(() => {
     setSidebarOpen(!isConnected)
   }, [isConnected])
+
+  // Ctrl+B 快捷切换侧边栏（与标题栏折叠按钮一致）
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
+      if (e.key.toLowerCase() !== 'b') return
+      e.preventDefault()
+      setSidebarOpen((open) => !open)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
 
   // Commander keep-alive：首次进入 /commander 才挂载，之后切走仅隐藏（display:none），
   // 保留 xterm 实例与命令历史，切回时触发 resize 让 FitAddon 重算尺寸。
@@ -164,37 +177,19 @@ export default function MainLayout() {
 
   return (
     <div className="flex h-screen w-full flex-col">
+      <TitleBar
+        sidebarOpen={effectiveSidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(!effectiveSidebarOpen)}
+      />
       <div className="flex flex-1 min-h-0">
         <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setSidebarOpen}>
           <Sidebar>
             <SidebarHeader>
-              {effectiveSidebarOpen ? (
-                <div className="mb-1 flex items-center gap-1">
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    title="收起侧边栏"
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
-                  >
-                    <img src={appIcon} alt="OMNI Link" className="size-5 shrink-0" />
-                    <span className="truncate text-sm font-semibold">OMNI Link</span>
-                  </button>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    title="收起侧边栏"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <PanelLeftClose className="size-4" />
-                  </button>
+              {effectiveSidebarOpen && (
+                <div className="mb-2 flex items-center gap-2 px-2 py-1">
+                  <img src={appIcon} alt="OMNI Link" className="size-6 shrink-0" />
+                  <span className="app-wordmark truncate text-base font-semibold">OMNI Link</span>
                 </div>
-              ) : (
-                <button
-                  onClick={() => setSidebarOpen(true)}
-                  title="展开侧边栏"
-                  className="group mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-accent"
-                >
-                  <img src={appIcon} alt="OMNI Link" className="size-5 group-hover:hidden" />
-                  <PanelLeftOpen className="hidden size-5 text-muted-foreground group-hover:block" />
-                </button>
               )}
               <DeviceSwitcher collapsed={!effectiveSidebarOpen} />
             </SidebarHeader>
