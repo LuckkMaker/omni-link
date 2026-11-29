@@ -175,7 +175,7 @@ export function TitleBar({
       </div>
 
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
-        <DialogContent className="max-w-xs">
+        <DialogContent className="max-w-xs" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader className="items-center gap-1 py-4 text-center">
             <img src={appIcon} alt="OMNI Link" className="size-16 shrink-0" draggable={false} />
             <DialogTitle className="app-wordmark pt-2 text-xl">OMNI Link</DialogTitle>
