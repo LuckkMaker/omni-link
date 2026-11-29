@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Usb, ChevronsUpDown, RefreshCw, Link, Box, Check } from 'lucide-react'
+import { Usb, ChevronsUpDown, RefreshCw, Link2, Box, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ConnectionConfigDialog } from '@/components/ConnectionConfigDialog'
 import { Badge } from '@/components/ui/badge'
@@ -199,7 +199,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
         {spinning ? (
           <RefreshCw className="size-5 animate-spin" />
         ) : connected ? (
-          <Link className="size-5" />
+          <Link2 className="size-5" />
         ) : isOmni ? (
           <Box className="size-5" />
         ) : (
@@ -311,9 +311,9 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
               {omniBusy ? (
                 <RefreshCw className="size-4 animate-spin" />
               ) : omniConnected ? (
-                <Link className="size-4" />
+                <Link2 className="size-4" />
               ) : (
-                <Link className="size-4" />
+                <Link2 className="size-4" />
               )}
             </button>
           </>
@@ -374,9 +374,9 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                 {connecting || selectedProbe.state === 'connecting' ? (
                   <RefreshCw className="size-4 animate-spin" />
                 ) : isConnected ? (
-                  <Link className="size-4" />
+                  <Link2 className="size-4" />
                 ) : (
-                  <Link className="size-4" />
+                  <Link2 className="size-4" />
                 )}
               </button>
             )}

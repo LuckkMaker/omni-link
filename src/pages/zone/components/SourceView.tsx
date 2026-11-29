@@ -1442,7 +1442,7 @@ export function SourceView({ uid }: SourceViewProps) {
                     'group flex shrink-0 cursor-pointer select-none items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-1 text-xs transition-colors',
                     active
                       ? 'border-primary bg-primary/10 font-medium text-primary'
-                      : 'border-transparent text-muted-foreground hover:bg-muted/30 hover:text-foreground'
+                      : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                   )}
                   title={f}
                   onClick={() => openSourceFile(f)}

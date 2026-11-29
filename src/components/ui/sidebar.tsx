@@ -183,7 +183,7 @@ const SidebarMenuButton = React.forwardRef<
       data-sidebar="menu-button"
       data-active={isActive || undefined}
       className={cn(
-        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors',
+        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium',
         isCollapsed
           ? cn(
               'size-9 justify-center rounded-[8px] p-0',

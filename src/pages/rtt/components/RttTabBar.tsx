@@ -54,10 +54,10 @@ export function RttTabBar({ running }: RttTabBarProps) {
           <div
             key={tab.id}
             className={cn(
-              'group flex items-center gap-1.5 px-2.5 py-1 rounded-t-md cursor-pointer text-xs whitespace-nowrap transition-colors border-b-2',
+              'group flex items-center gap-1.5 px-2.5 py-1 cursor-pointer text-xs whitespace-nowrap transition-colors border-b-2',
               activeTabId === tab.id
-                ? 'bg-primary/10 text-primary border-primary font-medium'
-                : 'text-muted-foreground border-transparent hover:text-foreground hover:bg-muted/30'
+                ? 'border-primary bg-primary/10 font-medium text-primary'
+                : 'text-muted-foreground border-transparent hover:text-foreground hover:bg-muted/40'
             )}
             onClick={() => setActiveTab(tab.id)}
             title={tab.mode === 'single' && tab.channelName

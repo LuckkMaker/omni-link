@@ -365,10 +365,10 @@ export function ConnectionConfigDialog({
                 type="button"
                 onClick={() => setActiveTab('connect')}
                 className={cn(
-                  'border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                  'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
                   activeTab === 'connect'
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 )}
               >
                 连接
@@ -377,10 +377,10 @@ export function ConnectionConfigDialog({
                 type="button"
                 onClick={() => setActiveTab('session')}
                 className={cn(
-                  'border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                  'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
                   activeTab === 'session'
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 )}
               >
                 会话
