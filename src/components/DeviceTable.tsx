@@ -140,7 +140,7 @@ export function DeviceTable({
         <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
           <thead className="sticky top-0 z-10">
             {/* 表头行 — 用 div 包裹确保不透明背景覆盖 */}
-            <tr className="bg-muted">
+            <tr className="bg-muted text-xs">
               <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[22%]">制造商</th>
               <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[24%]">设备</th>
               <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[12%]">来源</th>
@@ -181,7 +181,7 @@ export function DeviceTable({
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
                   无匹配设备
                 </td>
               </tr>

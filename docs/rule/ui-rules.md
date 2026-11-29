@@ -83,7 +83,7 @@
 | `text-2xl` | 24 | 页面主标题（`font-bold`） |
 | `text-lg` | 18 | Dialog 标题（`font-semibold`） |
 | `text-sm` | 14 | **正文默认**：按钮、输入框、label |
-| `text-xs` | 12 | 辅助文字：工具栏、tab、日志、状态栏 |
+| `text-xs` | 12 | 辅助文字：工具栏、tab、日志、状态栏、**表格表头**、Dialog 描述、空状态文案 |
 | `text-[11px]` | 11 | 紧凑信息：InfoPanel key-value 行 |
 | `text-[10px]` | 10 | 时间戳、badge 计数 |
 
@@ -111,7 +111,9 @@
 
 | 类 | 用途 |
 |----|------|
-| `p-6` | 页面外层、Card、Dialog |
+| `p-6` | 页面外层 |
+| `p-5` | Dialog 内容区（`DialogContent` 基础内边距） |
+| `p-4` | Card 内容区 |
 | `p-3` | 侧边栏 nav、通知项 |
 | `p-2` | 侧边栏顶区、错误提示框 |
 | `px-3 py-2` | 顶部工具栏 |
@@ -309,6 +311,16 @@ icon:    'h-10 w-10'
 </Dialog>
 ```
 
+**固定规格**（由 `src/components/ui/dialog.tsx` 统一提供，业务弹窗不要再逐项覆盖）：
+
+| 区域 | 规格 |
+|------|------|
+| `DialogContent` | `p-5` + `gap-4`，宽度只按下方梯度选 `max-w-*` |
+| `DialogTitle` | `text-lg font-semibold` |
+| `DialogDescription` | `text-xs text-muted-foreground` |
+| `DialogFooter` | 右对齐；直属按钮统一 `h-[30px] px-3 py-0 text-[13px]` |
+| 表头 | 弹窗内表格表头统一 `text-xs`（12px），表体保持 `text-sm` |
+
 **宽度梯度**：
 | max-w | 用途 |
 |-------|------|
@@ -342,11 +354,21 @@ icon:    'h-10 w-10'
 
 ### 7.6 空状态
 
+分两种场景，禁止各写一套：
+
+**整块面板空状态**（日志、通知历史、Pack 列表、图表区等有独立空间的面板）：
+
 ```tsx
-<div className="flex flex-1 flex-col items-center justify-center text-muted-foreground gap-2">
+<div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
   <Icon className="size-8 opacity-40" />
   <span className="text-xs">暂无数据</span>
 </div>
+```
+
+**表格 / 列表内联空状态**（设备表、监视变量表、符号列表等行内占位）：只保留 `text-xs` 居中灰字，不放大图标：
+
+```tsx
+<div className="px-2 py-4 text-center text-xs text-muted-foreground">暂无数据</div>
 ```
 
 ### 7.7 选中态视觉

@@ -933,7 +933,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               </tbody>
             </table>
             {groupedSymbols.length === 0 && (
-              <div className="px-2 py-4 text-center text-muted-foreground text-[11px]">
+              <div className="px-2 py-4 text-center text-xs text-muted-foreground">
                 {filter ? '无匹配符号' : '无符号'}
               </div>
             )}

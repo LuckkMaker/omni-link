@@ -162,7 +162,10 @@ function NotificationHistory() {
       </div>
       <div className="overflow-y-auto flex-1">
         {history.length === 0 ? (
-          <div className="px-3 py-8 text-center text-xs text-muted-foreground">暂无通知记录</div>
+          <div className="flex flex-col items-center justify-center gap-2 px-3 py-8 text-muted-foreground">
+            <Bell className="size-8 opacity-40" />
+            <span className="text-xs">暂无通知记录</span>
+          </div>
         ) : (
           history.map((n) => {
             const config = typeConfig[n.type]

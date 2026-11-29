@@ -166,7 +166,7 @@ export function PackDeviceSelectDialog({
         <div className="max-h-[400px] overflow-auto rounded-md border border-border">
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10">
-              <tr className="bg-muted">
+              <tr className="bg-muted text-xs">
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[8%]">选择</th>
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[35%]">设备</th>
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[20%]">内核</th>
@@ -183,7 +183,7 @@ export function PackDeviceSelectDialog({
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-3 py-8 text-center text-xs text-muted-foreground">
                     无匹配设备
                   </td>
                 </tr>

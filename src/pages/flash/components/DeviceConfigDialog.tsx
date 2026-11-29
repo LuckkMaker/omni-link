@@ -114,7 +114,7 @@ export function DeviceConfigDialog({ open, onOpenChange, target, deviceInfo }: D
           </Section>
 
           {!target && !deviceInfo && (
-            <div className="text-center text-sm text-muted-foreground py-8">
+            <div className="text-center text-xs text-muted-foreground py-8">
               暂无设备信息，连接仿真器后可加载实时数据
             </div>
           )}

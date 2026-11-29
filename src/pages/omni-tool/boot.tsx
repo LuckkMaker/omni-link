@@ -257,7 +257,7 @@ export default function BootPage() {
                           ) : (
                             <>
                               <FileText className="size-8 opacity-40" />
-                              <p className="text-sm">无数据</p>
+                              <p className="text-xs">无数据</p>
                             </>
                           )}
                         </div>

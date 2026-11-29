@@ -239,7 +239,7 @@ function RegistersPanel({ uid, connected }: { uid: string | null; connected: boo
             )
           })}
           {registers.length === 0 && (
-            <div className="px-2 py-4 text-center text-muted-foreground">暂无数据</div>
+            <div className="px-2 py-4 text-center text-xs text-muted-foreground">暂无数据</div>
           )}
         </div>
       )}

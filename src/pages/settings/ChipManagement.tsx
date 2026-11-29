@@ -165,8 +165,9 @@ export function ChipManagement() {
               加载中...
             </div>
           ) : packs.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
-              尚未安装任何 CMSIS-Pack
+            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border py-8 text-muted-foreground">
+              <Package className="size-8 opacity-40" />
+              <span className="text-xs">尚未安装任何 CMSIS-Pack</span>
             </div>
           ) : (
             <div className="space-y-2">

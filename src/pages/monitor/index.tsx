@@ -417,13 +417,13 @@ export default function MonitorPage() {
               </div>
             ) : variables.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-2">
-                <Activity className="size-10 text-muted-foreground/40" />
+                <Activity className="size-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">尚未添加监视变量</p>
                 <p className="text-xs text-muted-foreground/70">在右侧边栏加载 ELF 文件并选择变量</p>
               </div>
             ) : !running && samples.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-2">
-                <Activity className="size-10 text-muted-foreground/40" />
+                <Activity className="size-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">
                   {variables.length} 个变量就绪，点击"启动"开始采样
                 </p>
