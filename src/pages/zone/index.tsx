@@ -56,13 +56,13 @@ function RailTab({
       onClick={onClick}
       title={title ?? label}
       className={cn(
-        'flex w-full items-center gap-2 border-l-2 px-3 py-2 text-left text-xs transition-colors',
+        'flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left text-xs transition-colors',
         active
-          ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+          ? 'border-primary bg-[#EEF4FF] font-medium text-primary'
+          : 'border-transparent text-[#374151] hover:bg-black/[0.03]'
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
     </button>
   )
@@ -86,8 +86,8 @@ function BottomTab({
       className={cn(
         'flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-xs transition-colors',
         active
-          ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-muted/30 hover:text-foreground'
+          ? 'border-primary font-medium text-primary'
+          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
       )}
     >
       <Icon className="size-3.5" />

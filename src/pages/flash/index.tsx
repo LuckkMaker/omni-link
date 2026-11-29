@@ -105,14 +105,14 @@ export default function FlashPage() {
       <div
         ref={containerRef}
         className={cn(
-          'flex items-center gap-1 border-b border-border px-3 py-2 shrink-0',
+          'flex items-center gap-1 border-b border-border px-3 py-1.5 shrink-0',
           compact && 'toolbar-compact'
         )}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} className="h-8 gap-1" title="Program firmware to the target">
-              <Upload className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} className="h-[30px] gap-1.5 text-[13px]" title="Program firmware to the target">
+              <Upload className="size-4" />
               <span data-toolbar-label>Program</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -130,8 +130,8 @@ export default function FlashPage() {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy} className="h-8 gap-1" title="Erase flash memory (chip or selected sectors)">
-              <Eraser className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy} className="h-[30px] gap-1.5 text-[13px]" title="Erase flash memory (chip or selected sectors)">
+              <Eraser className="size-4" />
               <span data-toolbar-label>Erase</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -144,8 +144,8 @@ export default function FlashPage() {
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} onClick={doVerify} className="h-8 gap-1.5" title="Verify programmed data against the file">
-          <CheckCircle className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} onClick={doVerify} className="h-[30px] gap-1.5 text-[13px]" title="Verify programmed data against the file">
+          <CheckCircle className="size-4" />
           <span data-toolbar-label>Verify</span>
         </Button>
 
@@ -153,8 +153,8 @@ export default function FlashPage() {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canReadBack} className="h-8 gap-1" title="Read back target memory to a file">
-              <Download className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canReadBack} className="h-[30px] gap-1.5 text-[13px]" title="Read back target memory to a file">
+              <Download className="size-4" />
               <span data-toolbar-label>Read Back</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -168,22 +168,22 @@ export default function FlashPage() {
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doStartApp} className="h-8 gap-1.5" title="Start the application on the target">
-          <Play className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doStartApp} className="h-[30px] gap-1.5 text-[13px]" title="Start the application on the target">
+          <Play className="size-4" />
           <span data-toolbar-label>Start App</span>
         </Button>
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doReset} className="h-8 gap-1.5" title="Reset the target">
-          <RotateCcw className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doReset} className="h-[30px] gap-1.5 text-[13px]" title="Reset the target">
+          <RotateCcw className="size-4" />
           <span data-toolbar-label>Reset</span>
         </Button>
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doCheckBlank} className="h-8 gap-1.5" title="Check if the target memory is blank">
-          <ScanSearch className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doCheckBlank} className="h-[30px] gap-1.5 text-[13px]" title="Check if the target memory is blank">
+          <ScanSearch className="size-4" />
           <span data-toolbar-label>Check Blank</span>
         </Button>
       </div>

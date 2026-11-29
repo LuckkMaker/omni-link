@@ -185,10 +185,14 @@ export default function MainLayout() {
         <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setSidebarOpen}>
           <Sidebar>
             <SidebarHeader>
-              {effectiveSidebarOpen && (
+              {effectiveSidebarOpen ? (
                 <div className="mb-2 flex items-center gap-2 px-2 py-1">
                   <img src={appIcon} alt="OMNI Link" className="size-6 shrink-0" />
                   <span className="app-wordmark truncate text-base font-semibold">OMNI Link</span>
+                </div>
+              ) : (
+                <div className="mb-2 flex justify-center py-1">
+                  <img src={appIcon} alt="OMNI Link" className="size-7 shrink-0" />
                 </div>
               )}
               <DeviceSwitcher collapsed={!effectiveSidebarOpen} />
@@ -205,7 +209,7 @@ export default function MainLayout() {
                         tooltip={item.label}
                       >
                         <NavLink to={item.to}>
-                          <item.icon className="size-4" />
+                          <item.icon className="size-[18px]" />
                           <span>{item.label}</span>
                         </NavLink>
                       </SidebarMenuButton>
@@ -242,7 +246,7 @@ export default function MainLayout() {
                             onClick={() => setOmniExpanded(!omniExpanded)}
                             isActive={isOmniActive}
                           >
-                            <Box className="size-4" />
+                            <Box className="size-[18px]" />
                             <span className="flex-1 text-left">{omniToolItem.label}</span>
                             <ChevronDown
                               className={cn('size-4 transition-transform', omniExpanded && 'rotate-180')}
@@ -296,7 +300,7 @@ export default function MainLayout() {
                           onClick={() => setToolsExpanded(!toolsExpanded)}
                           isActive={isToolsActive}
                         >
-                          <Wrench className="size-4" />
+                          <Wrench className="size-[18px]" />
                           <span className="flex-1 text-left">工具</span>
                           <ChevronDown
                             className={cn('size-4 transition-transform', toolsExpanded && 'rotate-180')}
@@ -328,7 +332,7 @@ export default function MainLayout() {
                         tooltip={item.label}
                       >
                         <NavLink to={item.to}>
-                          <item.icon className="size-4" />
+                          <item.icon className="size-[18px]" />
                           <span>{item.label}</span>
                         </NavLink>
                       </SidebarMenuButton>
