@@ -86,7 +86,7 @@ function BottomTab({
       className={cn(
         'flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-xs transition-colors',
         active
-          ? 'border-primary font-medium text-primary'
+          ? 'border-primary bg-primary/10 font-medium text-primary'
           : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
       )}
     >
