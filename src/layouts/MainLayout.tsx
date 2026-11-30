@@ -185,8 +185,9 @@ export default function MainLayout() {
             <SidebarHeader>
               {effectiveSidebarOpen ? (
                 <div className="mb-2 flex items-center gap-2 px-2 py-1">
+                  <span className="h-5 w-[3px] shrink-0 rounded-sm bg-primary" aria-hidden="true" />
                   <img src={appIcon} alt="OMNI Link" className="size-6 shrink-0" />
-                  <span className="app-wordmark truncate text-base font-semibold">OMNI Link</span>
+                  <span className="app-wordmark truncate text-base">OMNI Link</span>
                 </div>
               ) : (
                 <div className="mb-2 flex justify-center py-1">

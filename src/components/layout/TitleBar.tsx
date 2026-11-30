@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Copy, Minus, PanelLeftClose, PanelLeftOpen, Square, X } from 'lucide-react'
-import appIcon from '../../../assets/images/icon.png'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -12,13 +11,7 @@ import {
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { systemService } from '@/services/system.service'
 import { useNotificationStore } from '@/stores/notification.store'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { AboutDialog } from './AboutDialog'
 
 /** 窗口控制按钮：统一尺寸，关闭按钮 hover 走系统红 */
 const controlClass =
@@ -174,15 +167,7 @@ export function TitleBar({
         </button>
       </div>
 
-      <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
-        <DialogContent className="max-w-xs" onOpenAutoFocus={(e) => e.preventDefault()}>
-          <DialogHeader className="items-center gap-1 py-4 text-center">
-            <img src={appIcon} alt="OMNI Link" className="size-16 shrink-0" draggable={false} />
-            <DialogTitle className="app-wordmark pt-2 text-xl">OMNI Link</DialogTitle>
-            <DialogDescription className="text-xs">版本 v{__APP_VERSION__}</DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     </header>
   )
 }

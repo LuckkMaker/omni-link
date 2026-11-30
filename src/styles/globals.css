@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 应用字标字体：与启动页共用 Tektur（SIL OFL 1.1，许可证见 licenses/Tektur-OFL.txt） */
+@font-face {
+  font-family: 'Tektur';
+  src: url('../assets/fonts/Tektur.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 75% 100%;
+  font-display: block;
+}
+
 @layer base {
   /* ── Genesis 浅色：页面 #FAFAFA + 白色表面，低对比边框 ── */
   :root {
@@ -145,10 +154,118 @@ svg.lucide {
   -webkit-app-region: no-drag;
 }
 
-/* 标题栏应用名（wordmark）：独立字族与字距，与正文区分 */
+/* 标题栏应用名（wordmark）：与启动页一致的 Tektur 字标 */
 .app-wordmark {
-  font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
-  letter-spacing: 0.01em;
+  font-family: 'Tektur', 'Segoe UI Variable Display', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  font-weight: 700;
+  font-stretch: 90%;
+  font-variation-settings: 'wght' 700, 'wdth' 90;
+  letter-spacing: 0.04em;
+}
+
+/* ── 关于弹窗：复刻 splash.html 的机械铭牌 ──────────────
+   固定浅色铭牌，不跟随暗色主题，保证与启动页完全一致。 */
+.about-plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.014) 0 1px, transparent 1px 3px),
+    #f5f5f5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.about-plate-frame {
+  position: absolute;
+  inset: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* 三颗螺钉；右上角由关闭按钮替代 */
+.about-plate-screws {
+  position: absolute;
+  inset: 13px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 3px 3px, #d0d3d7 0 1.2px, #aeb2b7 1.2px 2.1px, transparent 2.6px)
+      left top / 6px 6px no-repeat,
+    radial-gradient(circle at 3px 3px, #d0d3d7 0 1.2px, #aeb2b7 1.2px 2.1px, transparent 2.6px)
+      left bottom / 6px 6px no-repeat,
+    radial-gradient(circle at 3px 3px, #d0d3d7 0 1.2px, #aeb2b7 1.2px 2.1px, transparent 2.6px)
+      right bottom / 6px 6px no-repeat;
+}
+
+/* 左侧主题蓝标记：与启动页一致的 3×26px 居中短条 */
+.about-plate-accent {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 3px;
+  height: 26px;
+  margin-top: -13px;
+  border-radius: 2px;
+  background: #2563eb;
+}
+
+.about-plate-word {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  white-space: pre;
+  font-family: 'Tektur', 'Bahnschrift', sans-serif;
+  font-size: 33px;
+  font-weight: 700;
+  font-stretch: 90%;
+  font-variation-settings: 'wght' 700, 'wdth' 90;
+  line-height: 1;
+}
+
+.about-char {
+  display: inline-block;
+  flex: 0 0 auto;
+  text-align: center;
+  transform-origin: center;
+  color: #c9ccd1;
+}
+
+.about-char.locked {
+  color: #1b1b1b;
+}
+
+.about-char.space {
+  color: transparent;
+}
+
+.about-plate-meta {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2;
+  font-family: 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #6b6b6b;
+  white-space: nowrap;
+}
+
+.about-plate-meta a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.about-plate-meta a:hover {
+  color: #1b1b1b;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* ── Zone 工具栏紧凑模式 ────────────── */
