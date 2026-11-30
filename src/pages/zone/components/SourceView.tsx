@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import { Loader2, X, ChevronLeft, ChevronRight, Save, Undo2, Pencil } from 'lucide-react'
 import { useZoneStore } from '../store'
+import { useUiStore } from '@/stores/ui.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import * as zoneService from '@/services/zone.service'
 import type { HoverInfo, SourceSymbol } from '@/services/zone.service'
@@ -291,6 +292,13 @@ export function SourceView({ uid }: SourceViewProps) {
   const [monacoTheme, setMonacoTheme] = useState<MonacoThemeName>(() =>
     isDarkTheme() ? 'omni-dark' : 'omni-light'
   )
+  const resolvedTheme = useUiStore((s) => s.resolvedTheme)
+  useEffect(() => {
+    const name = applyOmniTheme(true)
+    setMonacoTheme(name)
+    // CSS 变量变化后强制刷新已挂载编辑器，避免 Monaco 复用旧主题定义
+    monaco.editor?.setTheme(name)
+  }, [resolvedTheme])
   // 编辑模式：editing 开关 + 各文件脏标记（未保存的修改）
   const [editing, setEditing] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -730,7 +738,9 @@ export function SourceView({ uid }: SourceViewProps) {
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor
       // 挂载时按应用主题色刷新 Monaco 主题（CSS 变量此时已就绪），并同步当前主题名
-      setMonacoTheme(applyOmniTheme(true))
+      const name = applyOmniTheme(true)
+      setMonacoTheme(name)
+      monaco.editor?.setTheme(name)
       editor.onMouseDown((e) => {
         const pos = e.target.position
         if (!pos) return
@@ -1442,7 +1452,7 @@ export function SourceView({ uid }: SourceViewProps) {
                     'group flex shrink-0 cursor-pointer select-none items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-1 text-xs transition-colors',
                     active
                       ? 'border-primary bg-primary/10 font-medium text-primary'
-                      : 'border-transparent text-muted-foreground hover:bg-muted/30 hover:text-foreground'
+                      : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                   )}
                   title={f}
                   onClick={() => openSourceFile(f)}
@@ -1611,7 +1621,8 @@ export function SourceView({ uid }: SourceViewProps) {
             ariaLabel: '源码编辑器',
             scrollBeyondLastLine: false,
             // 第一优先级改造：开启当前行高亮（只高亮光标所在行，不与 PC 行装饰叠加冲突）
-            renderLineHighlight: 'line',
+            // 无源文件时编辑器为空模型，关闭高亮避免空行出现一行背景条
+            renderLineHighlight: activeSourceFile ? 'line' : 'none',
             contextmenu: false,
             // 第二优先级改造：编辑体验 —— 仅在编辑模式下启用补全、自动闭合括号、多光标
             quickSuggestions: editing ? { other: true, comments: false, strings: false } : false,

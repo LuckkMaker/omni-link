@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Eraser,
   Upload,
@@ -34,6 +34,15 @@ import { CompareDialog } from './components/CompareDialog'
 import { useFlashStore } from '@/stores/flash.store'
 import { useProbeStore } from '@/stores/probe.store'
 import { cn } from '@/lib/utils'
+import { ResizeHandle } from '@/components/LogConsole'
+import { InfoPanel } from './components/InfoPanel'
+
+const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
+const SIDEBAR_DEFAULT_WIDTH = 288 // w-72
+
+function getSidebarMaxWidth(): number {
+  return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
+}
 
 export default function FlashPage() {
   const {
@@ -74,6 +83,15 @@ export default function FlashPage() {
   })
   const isConnected = selectedProbe?.state === 'connected'
 
+  // 右侧信息栏宽度：0 = 完全隐藏；>0 = 展开宽度（上限 = 窗口 1/4），与 Commander 一致
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
+  const handleSidebarResize = useCallback((delta: number) => {
+    setSidebarWidth((w) => Math.max(0, Math.min(getSidebarMaxWidth(), w - delta)))
+  }, [])
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
+  }, [])
+
   const activeTab = useFlashStore((s) => s.tabs.find((t) => t.id === s.activeTabId) ?? null)
   // 可编程条件：file tab 有文件路径，或 device tab 有数据
   const canProgram = activeTab?.type === 'file' && !!activeTab.filePath
@@ -100,19 +118,21 @@ export default function FlashPage() {
   }, [compact])
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0">
+      {/* 左侧主内容：工具栏 + 文件区 */}
+      <div className="flex min-w-0 flex-1 flex-col">
       {/* 顶部工具栏 */}
       <div
         ref={containerRef}
         className={cn(
-          'flex items-center gap-1 border-b border-border px-3 py-2 shrink-0',
+          'flex items-center gap-1 border-b border-border px-3 py-1.5 shrink-0',
           compact && 'toolbar-compact'
         )}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} className="h-8 gap-1" title="Program firmware to the target">
-              <Upload className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} className="h-[30px] gap-1.5 text-[13px]" title="Program firmware to the target">
+              <Upload className="size-4" />
               <span data-toolbar-label>Program</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -130,8 +150,8 @@ export default function FlashPage() {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy} className="h-8 gap-1" title="Erase flash memory (chip or selected sectors)">
-              <Eraser className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy} className="h-[30px] gap-1.5 text-[13px]" title="Erase flash memory (chip or selected sectors)">
+              <Eraser className="size-4" />
               <span data-toolbar-label>Erase</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -144,8 +164,8 @@ export default function FlashPage() {
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} onClick={doVerify} className="h-8 gap-1.5" title="Verify programmed data against the file">
-          <CheckCircle className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canProgram} onClick={doVerify} className="h-[30px] gap-1.5 text-[13px]" title="Verify programmed data against the file">
+          <CheckCircle className="size-4" />
           <span data-toolbar-label>Verify</span>
         </Button>
 
@@ -153,8 +173,8 @@ export default function FlashPage() {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canReadBack} className="h-8 gap-1" title="Read back target memory to a file">
-              <Download className="size-3.5" />
+            <Button variant="ghost" size="sm" disabled={!isConnected || busy || !canReadBack} className="h-[30px] gap-1.5 text-[13px]" title="Read back target memory to a file">
+              <Download className="size-4" />
               <span data-toolbar-label>Read Back</span>
               <ChevronDown className="size-3" />
             </Button>
@@ -168,29 +188,44 @@ export default function FlashPage() {
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doStartApp} className="h-8 gap-1.5" title="Start the application on the target">
-          <Play className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doStartApp} className="h-[30px] gap-1.5 text-[13px]" title="Start the application on the target">
+          <Play className="size-4" />
           <span data-toolbar-label>Start App</span>
         </Button>
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doReset} className="h-8 gap-1.5" title="Reset the target">
-          <RotateCcw className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doReset} className="h-[30px] gap-1.5 text-[13px]" title="Reset the target">
+          <RotateCcw className="size-4" />
           <span data-toolbar-label>Reset</span>
         </Button>
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doCheckBlank} className="h-8 gap-1.5" title="Check if the target memory is blank">
-          <ScanSearch className="size-3.5" />
+        <Button variant="ghost" size="sm" disabled={!isConnected || busy} onClick={doCheckBlank} className="h-[30px] gap-1.5 text-[13px]" title="Check if the target memory is blank">
+          <ScanSearch className="size-4" />
           <span data-toolbar-label>Check Blank</span>
         </Button>
       </div>
 
-      {/* 中间：文件区域（全宽） */}
+      {/* 中间：文件区域 */}
       <div className="flex-1 min-h-0 p-2">
         <FilePanel />
+      </div>
+      </div>
+
+      {/* 右侧：设备 / Flash 信息配置栏（双击分隔条折叠/展开） */}
+      <ResizeHandle
+        direction="horizontal"
+        onResize={handleSidebarResize}
+        onToggle={handleToggleSidebar}
+        expanded={sidebarWidth > 0}
+      />
+      <div
+        className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
+        style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
+      >
+        <InfoPanel />
       </div>
 
       {/* 弹窗 */}

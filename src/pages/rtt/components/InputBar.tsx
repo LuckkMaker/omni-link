@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { useRttStore } from '@/stores/rtt.store'
 import { rttService } from '@/services/rtt.service'
 import { computeChecksumWithRange, type ChecksumType } from '@/utils/checksum'
+import { formatTimestamp } from '@/utils/timestamp'
 
 interface InputBarProps {
   uid: string | null
@@ -27,6 +28,7 @@ function preprocessSend(
   opts: {
     hex: boolean
     newline: boolean
+    timestamp: boolean
     checksum: boolean
     checksumType: ChecksumType
     checksumStart: number
@@ -44,6 +46,13 @@ function preprocessSend(
     }
   } else {
     data = new TextEncoder().encode(text)
+    if (opts.timestamp) {
+      const ts = new TextEncoder().encode(`[${formatTimestamp()}] `)
+      const withTs = new Uint8Array(ts.length + data.length)
+      withTs.set(ts, 0)
+      withTs.set(data, ts.length)
+      data = withTs
+    }
     if (opts.newline) {
       const nl = new TextEncoder().encode('\n')
       const withNl = new Uint8Array(data.length + nl.length)
@@ -72,6 +81,7 @@ export function InputBar({ uid, running }: InputBarProps) {
   // 发送配置（订阅 store，store 负责持久化）
   const sendHex = useRttStore((s) => s.sendHex)
   const sendNewline = useRttStore((s) => s.sendNewline)
+  const sendTimestamp = useRttStore((s) => s.sendTimestamp)
   const sendTiming = useRttStore((s) => s.sendTiming)
   const sendTimingInterval = useRttStore((s) => s.sendTimingInterval)
   const sendChecksum = useRttStore((s) => s.sendChecksum)
@@ -102,6 +112,7 @@ export function InputBar({ uid, running }: InputBarProps) {
       const result = preprocessSend(text, {
         hex: sendHex,
         newline: sendNewline,
+        timestamp: sendTimestamp,
         checksum: sendChecksum,
         checksumType: sendChecksumType,
         checksumStart: sendChecksumStart,
@@ -124,7 +135,7 @@ export function InputBar({ uid, running }: InputBarProps) {
     } finally {
       setSending(false)
     }
-  }, [uid, canSend, text, sendHex, sendNewline, sendChecksum, sendChecksumType, sendChecksumStart, sendChecksumEnd, sendChannel, sendTiming, addBytesSent, setError])
+  }, [uid, canSend, text, sendHex, sendNewline, sendTimestamp, sendChecksum, sendChecksumType, sendChecksumStart, sendChecksumEnd, sendChannel, sendTiming, addBytesSent, setError])
 
   // 定时发送：开启时按间隔自动触发
   useEffect(() => {

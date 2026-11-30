@@ -22,7 +22,9 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'electron/preload.ts')
+          index: resolve(__dirname, 'electron/preload.ts'),
+          // 启动窗口专用 preload：只负责在解码动画结束后通知主进程
+          splash: resolve(__dirname, 'electron/splash-preload.ts')
         }
       }
     }
@@ -36,7 +38,9 @@ export default defineConfig({
       }
     },
     define: {
-      __APP_VERSION__: JSON.stringify(pkg.version)
+      __APP_VERSION__: JSON.stringify(pkg.version),
+      __APP_AUTHOR__: JSON.stringify(pkg.author),
+      __APP_REPO_URL__: JSON.stringify('https://github.com/LuckkMaker/omni-link')
     },
     optimizeDeps: {
       // monaco-editor 的 `?worker` 导入需按源码处理，否则预打包阶段无法解析 worker 后缀
@@ -46,7 +50,9 @@ export default defineConfig({
       emptyOutDir: false,
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/index.html')
+          index: resolve(__dirname, 'src/index.html'),
+          // 冷启动时的独立启动界面（纯静态页，无 React）
+          splash: resolve(__dirname, 'src/splash.html')
         }
       }
     },

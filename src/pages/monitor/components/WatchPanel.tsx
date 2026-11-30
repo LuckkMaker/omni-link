@@ -307,7 +307,7 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
           <tbody>
             {variables.length === 0 ? (
               <tr>
-                <td colSpan={13} className="border border-border px-2 py-4 text-center text-muted-foreground">
+                <td colSpan={13} className="border border-border px-2 py-4 text-center text-xs text-muted-foreground">
                   暂无监视变量
                 </td>
               </tr>

@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react'
+import { Component, useEffect, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import FlashPage from './pages/flash'
@@ -38,9 +38,35 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+/** 主界面首帧绘制后通知主进程关闭启动窗口，避免露出空白应用页 */
+function AppReadySignal() {
+  useEffect(() => {
+    let first = 0
+    let second = 0
+    let timer = 0
+    let cancelled = false
+    first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        // 留出一帧给初始路由重定向（/ → /zone）与首屏内容落位
+        timer = window.setTimeout(() => {
+          if (!cancelled) window.electron?.notifyAppReady?.()
+        }, 120)
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+      window.clearTimeout(timer)
+    }
+  }, [])
+  return null
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
+      <AppReadySignal />
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<Navigate to="/zone" replace />} />

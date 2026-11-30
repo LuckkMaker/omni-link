@@ -127,8 +127,9 @@ export function LogConsole() {
           className="h-full overflow-y-auto px-3 pb-2 font-mono text-xs leading-relaxed outline-none"
         >
           {logs.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-muted-foreground">
-              暂无日志
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+              <Terminal className="size-8 opacity-40" />
+              <span className="text-xs">暂无日志</span>
             </div>
           ) : (
             logs.map((log, i) => (

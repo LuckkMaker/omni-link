@@ -9,19 +9,25 @@
 
 ### 1.1 语义色 Token（CSS 变量）
 
-所有语义色通过 CSS 变量定义在 `src/styles/globals.css` 的 `:root` 中，使用 HSL 格式。Tailwind 配置将这些变量映射为语义类名。
+所有语义色通过 CSS 变量定义在 `src/styles/globals.css` 的 `:root`（浅色）与 `.dark`（暗色）中，使用 HSL 格式。Tailwind 配置将这些变量映射为语义类名。
 
-| Token | HEX | 用途 |
-|-------|-----|------|
-| `--background` | `#ffffff` | 页面背景 |
-| `--foreground` | `#0f172a` | 主文字色（slate-950） |
-| `--card` / `--popover` | `#ffffff` | 卡片/弹窗表面 |
-| `--primary` | `#2563eb` | 主色（blue-600），按钮、激活态 |
-| `--primary-foreground` | `#f8fafc` | 主色上的文字 |
-| `--secondary` / `--muted` / `--accent` | `#f1f5f9` | 次要背景（slate-100） |
-| `--muted-foreground` | `#64748b` | 辅助文字（slate-500） |
-| `--destructive` | `#ef4444` | 危险/错误色（red-500） |
-| `--border` / `--input` | `#e2e8f0` | 边框色（slate-200） |
+| Token | 浅色 HEX | 用途 |
+|-------|----------|------|
+| `--background` | `#fafafa` | 页面背景（纸面灰） |
+| `--foreground` | `#0a0a0a` | 主文字色 |
+| `--card` | `#ffffff` | 卡片表面 |
+| `--popover` | `#ffffff` | 弹窗/下拉表面 |
+| `--primary` | `#2563eb` | 主色（应用蓝），仅用于交互 |
+| `--primary-foreground` | `#ffffff` | 主色上的文字 |
+| `--secondary` / `--muted` | `#f5f5f5` | 次要背景 |
+| `--accent` | `#f1f1f4` | hover / 选中底 |
+| `--muted-foreground` | `#6b6b6b` | 辅助文字 |
+| `--destructive` | `#ef4444` | 危险/错误色 |
+| `--border` / `--input` | `#e8e8ec` | 边框色 |
+| `--sidebar` | `#ffffff` | 左侧栏（白底） |
+| `--statusbar` | `#ffffff` | 底部状态栏（中性面） |
+| `--statusbar-foreground` | `#6b6b6b` | 状态栏文字 |
+| `--statusbar-border` | `#e8e8ec` | 状态栏上边框 |
 
 **规则**：语义色必须使用 token 类名（`bg-primary`、`text-muted-foreground`、`border-border` 等），禁止硬编码。
 
@@ -42,7 +48,20 @@
 - 信息：`text-blue-500`、`text-blue-400`
 - 阶段色：`text-orange-500`、`text-purple-500`、`text-cyan-500`
 
-**例外**：`StatusBar` 使用 `bg-primary text-white` 深色背景，内部用 `bg-white/10`、`text-white/60` 等白色透明度修饰。
+**例外**：`StatusBar` 使用中性 `--statusbar` 面 + `--statusbar-foreground` 文字，内部透明度修饰统一用 `text-statusbar-foreground/60`、`bg-statusbar-foreground/20`，不要再写 `text-white/*`。
+
+### 1.4 暗色主题（`.dark`）
+
+暗色采用 Genesis 中性分层：页面 `#0a0a0a`、侧栏 `#0f0f0f`、卡片 `#141414`、浮层 `#181818`、hover `#1f1f1f`、边框 `#262626`、主文字 `#f5f5f5`、次文字 `#a3a3a3`；主色提亮为 `#3b82f6`。
+
+**规则**：
+- 主题三态 `light / dark / system`，持久化 key `trae.ui.themeMode`；`system` 由 `matchMedia('(prefers-color-scheme: dark)')` 解析。
+- `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
+- 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
+- 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
+- 禁止纯黑 `#000` 与纯白 `#fff` 作为大面积文字/背景。
+- 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
+- 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），随界面明暗自动匹配；无浅色版的色系在浅色界面回退 Slate Light。
 
 ---
 
@@ -52,8 +71,8 @@
 
 | 类 | 用途 |
 |----|------|
-| `rounded-md` | **默认圆角**：按钮、输入框、下拉项、小容器 |
-| `rounded-lg` | Card 组件、拖拽区 |
+| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器 |
+| `rounded-xl` | Card 组件、Dialog 内容区（12px） |
 | `rounded` | 小按钮组、logo 框 |
 | `rounded-sm` | dropdown item、select item（subtle） |
 | `rounded-full` | 状态点、进度条、radio 圈 |
@@ -62,7 +81,7 @@
 **关键规则**：
 - **面板/Section 之间使用直角**（无 `rounded`），仅用 `border` 分隔
 - **交互元素**（按钮、输入框、下拉）使用 `rounded-md`
-- **Card 容器**使用 `rounded-lg`
+- **Card / Dialog** 使用 `rounded-xl`（12px），与 Genesis 规范一致
 - **不要混用**：同一层级的面板必须统一圆角风格
 
 ### 2.2 边框规则
@@ -83,7 +102,7 @@
 | `text-2xl` | 24 | 页面主标题（`font-bold`） |
 | `text-lg` | 18 | Dialog 标题（`font-semibold`） |
 | `text-sm` | 14 | **正文默认**：按钮、输入框、label |
-| `text-xs` | 12 | 辅助文字：工具栏、tab、日志、状态栏 |
+| `text-xs` | 12 | 辅助文字：工具栏、tab、日志、状态栏、**表格表头**、Dialog 描述、空状态文案 |
 | `text-[11px]` | 11 | 紧凑信息：InfoPanel key-value 行 |
 | `text-[10px]` | 10 | 时间戳、badge 计数 |
 
@@ -111,7 +130,9 @@
 
 | 类 | 用途 |
 |----|------|
-| `p-6` | 页面外层、Card、Dialog |
+| `p-6` | 页面外层 |
+| `p-5` | Dialog 内容区（`DialogContent` 基础内边距） |
+| `p-4` | Card 内容区 |
 | `p-3` | 侧边栏 nav、通知项 |
 | `p-2` | 侧边栏顶区、错误提示框 |
 | `px-3 py-2` | 顶部工具栏 |
@@ -309,6 +330,16 @@ icon:    'h-10 w-10'
 </Dialog>
 ```
 
+**固定规格**（由 `src/components/ui/dialog.tsx` 统一提供，业务弹窗不要再逐项覆盖）：
+
+| 区域 | 规格 |
+|------|------|
+| `DialogContent` | `p-5` + `gap-4` + 12px 圆角（`sm:rounded-xl`），宽度只按下方梯度选 `max-w-*` |
+| `DialogTitle` | `text-lg font-semibold` |
+| `DialogDescription` | `text-xs text-muted-foreground` |
+| `DialogFooter` | 右对齐；直属按钮统一 `h-[30px] px-3 py-0 text-[13px]` |
+| 表头 | 弹窗内表格表头统一 `text-xs`（12px），表体保持 `text-sm` |
+
 **宽度梯度**：
 | max-w | 用途 |
 |-------|------|
@@ -342,11 +373,21 @@ icon:    'h-10 w-10'
 
 ### 7.6 空状态
 
+分两种场景，禁止各写一套：
+
+**整块面板空状态**（日志、通知历史、Pack 列表、图表区等有独立空间的面板）：
+
 ```tsx
-<div className="flex flex-1 flex-col items-center justify-center text-muted-foreground gap-2">
+<div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
   <Icon className="size-8 opacity-40" />
   <span className="text-xs">暂无数据</span>
 </div>
+```
+
+**表格 / 列表内联空状态**（设备表、监视变量表、符号列表等行内占位）：只保留 `text-xs` 居中灰字，不放大图标：
+
+```tsx
+<div className="px-2 py-4 text-center text-xs text-muted-foreground">暂无数据</div>
 ```
 
 ### 7.7 选中态视觉

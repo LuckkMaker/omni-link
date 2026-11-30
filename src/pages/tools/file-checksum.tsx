@@ -161,10 +161,10 @@ export default function FileChecksum() {
       {/* 结果 */}
       {result && !computing && (
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle className="text-sm">校验和结果</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 p-4 pt-0">
             <ChecksumRow
               label="CRC32"
               value={result.crc32}

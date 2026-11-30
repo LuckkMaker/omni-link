@@ -127,7 +127,7 @@ export function JLinkDeviceDialog({
         >
           {/* sticky 表头：标题行 + 筛选输入行 */}
           <div className="sticky top-0 z-10">
-            <div className={cn(GRID_CLS, 'bg-muted text-sm font-medium')}>
+            <div className={cn(GRID_CLS, 'bg-muted text-xs font-medium')}>
               <span className="border-b border-r border-border px-2 py-2">制造商</span>
               <span className="border-b border-r border-border px-2 py-2">设备</span>
               <span className="border-b border-r border-border px-2 py-2 text-center">Flash</span>
@@ -167,7 +167,7 @@ export function JLinkDeviceDialog({
               <Loader2 className="size-5 animate-spin" />
             </div>
           ) : items.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">无匹配设备</div>
+            <div className="py-10 text-center text-xs text-muted-foreground">无匹配设备</div>
           ) : (
             <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
               {virtualizer.getVirtualItems().map((vi) => {

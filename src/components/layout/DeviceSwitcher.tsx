@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Usb, ChevronsUpDown, RefreshCw, Link, Box, Check } from 'lucide-react'
+import { Usb, ChevronsUpDown, RefreshCw, Link2, Box, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ConnectionConfigDialog } from '@/components/ConnectionConfigDialog'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +17,7 @@ import { useProbeStore } from '@/stores/probe.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useOmniToolStore } from '@/pages/omni-tool/store'
 import { ENABLE_OMNI_TOOL } from '@/lib/features'
+import { useT, type MessageKey } from '@/i18n'
 import type { ProbeState } from '@shared/types'
 
 /**
@@ -26,11 +27,11 @@ import type { ProbeState } from '@shared/types'
  */
 type Source = 'probe' | 'omni'
 
-const stateLabel: Record<ProbeState, string> = {
-  disconnected: '未连接',
-  connecting: '连接中',
-  connected: '已连接',
-  error: '错误',
+const stateLabelKeys: Record<ProbeState, MessageKey> = {
+  disconnected: 'deviceSwitcher.notConnected',
+  connecting: 'deviceSwitcher.connecting',
+  connected: 'deviceSwitcher.connected',
+  error: 'deviceSwitcher.error',
 }
 
 function formatProbeName(product: string, vendor: string): string {
@@ -40,6 +41,7 @@ function formatProbeName(product: string, vendor: string): string {
 }
 
 export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
+  const t = useT()
   const {
     pendingTarget,
     connecting,
@@ -68,23 +70,14 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   // OMNI 设备下拉是否展开（展开时轮询设备列表，等待 USB 重新枚举）
   const [omniMenuOpen, setOmniMenuOpen] = useState(false)
 
-  // ── 连接来源切换 ──
-  // 默认跟随当前页面（/omni-tool 用 OMNI Tool，其余页面用调试探针）；
-  // 点击设备控件前的图标可手动切换，路由变化时恢复"跟随页面"。
+  // ── 连接来源 ──
+  // 跟随当前页面（/omni-tool 用 OMNI Tool，其余页面用调试探针）。
+  // 侧边栏不再提供手动切换：要连 OMNI Tool 设备时走「连接配置」里的 OMNI Tool tab，
+  // 那个入口直接管理 OMNI 设备池（见 ConnectionConfigDialog）。
   const location = useLocation()
   // OMNI Tool 仅开发环境保留：生产构建固定使用调试探针设备池
-  const routeSource: Source =
+  const source: Source =
     ENABLE_OMNI_TOOL && isOmniToolPath(location.pathname) ? 'omni' : 'probe'
-  const [pinnedSource, setPinnedSource] = useState<Source | null>(null)
-  const source = ENABLE_OMNI_TOOL ? pinnedSource ?? routeSource : 'probe'
-  useEffect(() => {
-    setPinnedSource(null)
-  }, [routeSource])
-
-  const toggleSource = () => {
-    if (!ENABLE_OMNI_TOOL) return
-    setPinnedSource(source === 'probe' ? 'omni' : 'probe')
-  }
 
   // ── OMNI Tool 设备状态（与 /omni-tool 页共用同一 store，单一真相）──
   const omniDevices = useOmniToolStore((s) => s.devices)
@@ -156,7 +149,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
       return
     }
     if (!pendingTarget) {
-      setInitialError('请先选择目标设备')
+      setInitialError(t('deviceSwitcher.selectTargetFirst'))
       setConfigDialogOpen(true)
       return
     }
@@ -175,14 +168,10 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
       ? isOmni
         ? () => useOmniToolStore.getState().disconnect()
         : toggleProbeConnection
-      : toggleSource
+      : () => setConfigDialogOpen(true)
     const title = connected
-      ? '断开连接'
-      : isOmni
-        ? 'OMNI Tool 设备（点击切换为调试探针）'
-        : ENABLE_OMNI_TOOL
-          ? '调试探针（点击切换为 OMNI Tool）'
-          : '调试探针'
+      ? t('deviceSwitcher.disconnect')
+      : t('deviceSwitcher.openConnectionConfig')
 
     return (
       <button
@@ -199,7 +188,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
         {spinning ? (
           <RefreshCw className="size-5 animate-spin" />
         ) : connected ? (
-          <Link className="size-5" />
+          <Link2 className="size-5" />
         ) : isOmni ? (
           <Box className="size-5" />
         ) : (
@@ -212,17 +201,6 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <>
       <div className="flex items-center gap-1">
-        {/* 图标：点击在"调试探针 / OMNI Tool"两个设备池之间切换（仅开发环境） */}
-        {ENABLE_OMNI_TOOL && (
-          <button
-            onClick={toggleSource}
-            title={source === 'probe' ? '切换到 OMNI Tool 设备' : '切换到调试探针'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            {source === 'probe' ? <Usb className="size-5" /> : <Box className="size-5" />}
-          </button>
-        )}
-
         {source === 'omni' ? (
           <>
             {/* OMNI Tool：下拉仅"选择"，连接/断开由右侧按钮执行（与调试探针三段式一致） */}
@@ -235,7 +213,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">OMNI Tool</div>
                     <HoverScrollText
-                      text={omniSerial || '未发现设备'}
+                      text={omniSerial || t('deviceSwitcher.noDeviceFound')}
                       className="text-xs text-muted-foreground"
                     />
                   </div>
@@ -247,17 +225,17 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                   omniConnected ? (
                     /* 列表滞后于会话（设备刚重枚举）：显示当前会话，避免误报"未发现" */
                     <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                      当前会话：{omniSession.port}
-                      <span className="ml-1 opacity-70">（列表刷新中）</span>
+                      {t('deviceSwitcher.currentSession', { port: omniSession.port ?? '' })}
+                      <span className="ml-1 opacity-70">{t('deviceSwitcher.listRefreshing')}</span>
                     </div>
                   ) : omniRefreshing ? (
                     /* 正在扫描：设备刚复位/跳转时枚举尚未完成，给出明确反馈 */
                     <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                      正在扫描 OMNI Tool 设备…
+                      {t('deviceSwitcher.scanning')}
                     </div>
                   ) : (
                     <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                      未发现 OMNI Tool 设备
+                      {t('deviceSwitcher.noOmniToolDevice')}
                     </div>
                   )
                 ) : (
@@ -285,7 +263,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                   onSelect={() => useOmniToolStore.getState().refreshDevicesNow()}
                 >
                   <RefreshCw className={cn('size-3.5', omniRefreshing && 'animate-spin')} />
-                  <span>刷新设备</span>
+                  <span>{t('deviceSwitcher.refreshDevices')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -300,7 +278,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                 }
               }}
               disabled={omniBusy || (!omniConnected && !selectedPort)}
-              title={omniConnected ? '断开连接' : '连接目标设备'}
+              title={omniConnected ? t('deviceSwitcher.disconnect') : t('deviceSwitcher.connectTarget')}
               className={cn(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-50',
                 omniConnected
@@ -311,9 +289,9 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
               {omniBusy ? (
                 <RefreshCw className="size-4 animate-spin" />
               ) : omniConnected ? (
-                <Link className="size-4" />
+                <Link2 className="size-4" />
               ) : (
-                <Link className="size-4" />
+                <Link2 className="size-4" />
               )}
             </button>
           </>
@@ -332,7 +310,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                   text={
                     selectedProbe
                       ? formatProbeName(selectedProbe.product, selectedProbe.vendor)
-                      : '未选择设备'
+                      : t('deviceSwitcher.noDeviceSelected')
                   }
                   className="text-sm font-medium"
                 />
@@ -341,8 +319,8 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                     currentDeviceName
                       ? currentDeviceName
                       : selectedProbe
-                        ? stateLabel[selectedProbe.state]
-                        : '点击选择仿真器'
+                        ? t(stateLabelKeys[selectedProbe.state])
+                        : t('deviceSwitcher.clickToSelectProbe')
                   }
                   className="text-xs text-muted-foreground"
                 />
@@ -357,12 +335,12 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                 disabled={connecting || selectedProbe.state === 'connecting'}
                 title={
                   connecting
-                    ? '处理中...'
+                    ? t('deviceSwitcher.processing')
                     : isConnected
-                      ? '断开连接'
+                      ? t('deviceSwitcher.disconnect')
                       : pendingTarget
-                        ? '连接目标设备'
-                        : '请先选择目标设备'
+                        ? t('deviceSwitcher.connectTarget')
+                        : t('deviceSwitcher.selectTargetFirst')
                 }
                 className={cn(
                   'flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-50',
@@ -374,9 +352,9 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                 {connecting || selectedProbe.state === 'connecting' ? (
                   <RefreshCw className="size-4 animate-spin" />
                 ) : isConnected ? (
-                  <Link className="size-4" />
+                  <Link2 className="size-4" />
                 ) : (
-                  <Link className="size-4" />
+                  <Link2 className="size-4" />
                 )}
               </button>
             )}

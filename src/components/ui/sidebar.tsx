@@ -73,8 +73,8 @@ const Sidebar = React.forwardRef<
       data-collapsible={collapsible}
       data-collapsed={isCollapsed || undefined}
       className={cn(
-        'group/sidebar flex h-full shrink-0 flex-col border-r border-border bg-muted/30 overflow-hidden transition-[width] duration-300 ease-in-out',
-        collapsible === 'icon' ? (open ? 'w-56' : 'w-16') : open ? 'w-56' : 'w-0',
+        'group/sidebar flex h-full shrink-0 flex-col border-r border-border bg-sidebar overflow-hidden transition-[width] duration-300 ease-in-out',
+        collapsible === 'icon' ? (open ? 'w-56' : 'w-14') : open ? 'w-56' : 'w-0',
         className
       )}
       {...props}
@@ -102,7 +102,7 @@ const SidebarContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTM
     <div
       ref={ref}
       data-sidebar="content"
-      className={cn('flex-1 min-h-0 overflow-y-auto p-3 select-none', className)}
+      className={cn('flex-1 min-h-0 overflow-y-auto px-2 py-2 select-none', className)}
       {...props}
     />
   )
@@ -129,7 +129,7 @@ const SidebarGroupLabel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
       ref={ref}
       data-sidebar="group-label"
       className={cn(
-        'mb-1 px-3 text-xs font-medium text-muted-foreground/70 uppercase',
+        'mb-1 px-2 text-xs font-medium text-muted-foreground/70 uppercase',
         className
       )}
       {...props}
@@ -150,7 +150,7 @@ const SidebarMenu = React.forwardRef<HTMLUListElement, React.HTMLAttributes<HTML
     <ul
       ref={ref}
       data-sidebar="menu"
-      className={cn('space-y-1', className)}
+      className={cn('space-y-0.5', className)}
       {...props}
     />
   )
@@ -183,15 +183,16 @@ const SidebarMenuButton = React.forwardRef<
       data-sidebar="menu-button"
       data-active={isActive || undefined}
       className={cn(
-        'flex shrink-0 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-        isCollapsed &&
-          cn(
-            'justify-center px-2',
-            collapseIconOnly && '[&>*:not(svg)]:hidden [&>svg]:size-6'
-          ),
+        'flex shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium',
+        isCollapsed
+          ? cn(
+              'size-9 justify-center rounded-[8px] p-0',
+              collapseIconOnly && '[&>*:not(svg)]:hidden [&>svg]:size-5'
+            )
+          : 'h-[34px] w-full',
         isActive
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+          ? 'bg-primary text-primary-foreground shadow-[0_3px_10px_rgba(37,99,235,0.30)]'
+          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
         className
       )}
       {...props}
@@ -219,7 +220,7 @@ const SidebarMenuSub = React.forwardRef<HTMLUListElement, React.HTMLAttributes<H
       <ul
         ref={ref}
         data-sidebar="menu-sub"
-        className={cn('ml-4 space-y-0.5 border-l border-border pl-2', isCollapsed && 'hidden', className)}
+        className={cn('ml-4 mt-2 space-y-0.5 border-l border-border pl-2', isCollapsed && 'hidden', className)}
         {...props}
       />
     )
@@ -247,8 +248,8 @@ const SidebarMenuSubButton = React.forwardRef<
       className={cn(
         'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
         isActive
-          ? 'bg-primary/10 text-primary'
-          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+          ? 'bg-primary/10 font-medium text-primary'
+          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
         className
       )}
       {...props}

@@ -533,15 +533,13 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     <div className="flex h-full flex-col">
       {/* ① 采样控制 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">采样控制</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样控制</div>
+        <div className="space-y-1.5 p-2">
           {/* [启动/暂停] [停止] */}
           <div className="flex gap-1.5">
             <button
               className={cn(
-                'flex h-7 flex-1 items-center justify-center gap-1 rounded text-[11px] font-medium transition-colors',
+                'flex h-7 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
                 running && !paused
                   ? 'bg-amber-500/15 text-amber-600 hover:bg-amber-500/25'
                   : 'bg-primary text-primary-foreground hover:bg-primary/90',
@@ -556,7 +554,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </button>
             <button
               className={cn(
-                'flex h-7 flex-1 items-center justify-center gap-1 rounded text-[11px] font-medium transition-colors',
+                'flex h-7 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
                 'bg-destructive/10 text-destructive hover:bg-destructive/20',
                 (!running || starting) && 'opacity-40 cursor-not-allowed',
               )}
@@ -569,7 +567,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           {/* Follow */}
           <button
             className={cn(
-              'flex h-7 w-full items-center justify-center gap-1 rounded border text-[11px] transition-colors',
+              'flex h-7 w-full items-center justify-center gap-1 rounded-md border text-xs transition-colors',
               follow ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted/30',
             )}
             onClick={() => setFollow(!follow)}
@@ -582,15 +580,13 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ② 目标设备控制 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">目标设备控制</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">目标设备控制</div>
+        <div className="space-y-1.5 p-2">
           {/* [Run/Halt] [Reset]：直接操作 CPU 内核，与采样独立 */}
           <div className="flex gap-1.5">
             <button
               className={cn(
-                'flex h-7 flex-1 items-center justify-center gap-1 rounded border text-[11px] font-medium transition-colors',
+                'flex h-7 flex-1 items-center justify-center gap-1 rounded-md border text-xs font-medium transition-colors',
                 coreState === 'running'
                   ? 'border-amber-500/50 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20'
                   : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20',
@@ -604,7 +600,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </button>
             <button
               className={cn(
-                'flex h-7 flex-1 items-center justify-center gap-1 rounded border border-border text-[11px] font-medium transition-colors',
+                'flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-border text-xs font-medium transition-colors',
                 'text-muted-foreground hover:bg-muted/30 hover:text-foreground',
                 !isConnected && 'opacity-40 cursor-not-allowed',
               )}
@@ -620,17 +616,15 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ③ 采样配置 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">采样配置</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样配置</div>
+        <div className="space-y-1.5 p-2">
           {/* 传输模式：RTT 同步 / HSS 异步 */}
           <div className="flex items-center rounded-md border border-border p-0.5">
             <button
               onClick={() => !running && setTransport('rtt')}
               disabled={running}
               className={cn(
-                'flex h-6 flex-1 items-center justify-center gap-1 rounded text-[11px] font-medium transition-colors',
+                'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
                 transport === 'rtt' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
                 running && 'opacity-50 cursor-not-allowed',
               )}
@@ -642,7 +636,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               onClick={() => !running && setTransport('swd')}
               disabled={running}
               className={cn(
-                'flex h-6 flex-1 items-center justify-center gap-1 rounded text-[11px] font-medium transition-colors',
+                'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
                 transport === 'swd' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
                 running && 'opacity-50 cursor-not-allowed',
               )}
@@ -653,9 +647,9 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           </div>
           {/* 采样率 */}
           <div className="flex items-center gap-1.5">
-            <span className="shrink-0 w-14 text-[11px] text-muted-foreground">采样率</span>
+            <span className="shrink-0 w-14 text-xs text-muted-foreground">采样率</span>
             <select
-              className="h-7 flex-1 rounded border border-border bg-background px-1 text-[11px]"
+              className="h-7 flex-1 rounded-md border border-border bg-background px-1 text-xs"
               value={rateHz}
               onChange={(e) => setRateHz(Number(e.target.value))}
               disabled={running}
@@ -666,9 +660,9 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           </div>
           {/* 渲染帧率（独立于采样率，控制波形图刷新频率）*/}
           <div className="flex items-center gap-1.5">
-            <span className="shrink-0 w-14 text-[11px] text-muted-foreground">渲染帧率</span>
+            <span className="shrink-0 w-14 text-xs text-muted-foreground">渲染帧率</span>
             <select
-              className="h-7 flex-1 rounded border border-border bg-background px-1 text-[11px]"
+              className="h-7 flex-1 rounded-md border border-border bg-background px-1 text-xs"
               value={fps}
               onChange={(e) => setFps(Number(e.target.value))}
               title="渲染帧率：波形图每秒重绘次数（与采样率独立，降低可减少 CPU 占用）"
@@ -678,9 +672,9 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           </div>
           {/* 时基（div 时间分辨率，控制 X 轴，与鼠标滚轮联动）*/}
           <div className="flex items-center gap-1.5">
-            <span className="shrink-0 w-14 text-[11px] text-muted-foreground">时基</span>
+            <span className="shrink-0 w-14 text-xs text-muted-foreground">时基</span>
             <select
-              className="h-7 flex-1 rounded border border-border bg-background px-1 text-[11px]"
+              className="h-7 flex-1 rounded-md border border-border bg-background px-1 text-xs"
               value={timebase}
               onChange={(e) => setTimebase(Number(e.target.value))}
               title="时基（每格代表的时间，决定 Follow 模式时间窗口宽度 = 时基 × 10 格；鼠标滚轮可步进切换）"
@@ -691,21 +685,21 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           {/* 波形操作：全览 / 清空 / 导出 CSV */}
           <div className="flex items-center gap-1.5 pt-0.5">
             <button
-              className="flex h-7 flex-1 items-center justify-center gap-1 rounded border border-border text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+              className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
               onClick={onFitAll}
               title="全览：关闭 Follow，缩放显示全部已采数据"
             >
               <Maximize2 className="size-3" /> 全览
             </button>
             <button
-              className="flex h-7 flex-1 items-center justify-center gap-1 rounded border border-border text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+              className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
               onClick={onClear}
               title="清空已采集的波形数据（不影响采样运行）"
             >
               <Trash2 className="size-3" /> 清空
             </button>
             <button
-              className="flex h-7 flex-1 items-center justify-center gap-1 rounded border border-border text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+              className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
               onClick={() => setShowExportDialog(true)}
               title="导出当前采样数据为 CSV 文件（可选择时间范围）"
             >
@@ -717,7 +711,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           <div className="flex items-center gap-1.5">
             <button
               className={cn(
-                'flex h-7 flex-1 items-center justify-center gap-1 rounded border text-[11px] font-medium transition-colors',
+                'flex h-7 flex-1 items-center justify-center gap-1 rounded-md border text-xs font-medium transition-colors',
                 yNormalized
                   ? 'border-primary bg-primary/10 text-primary'
                   : 'border-border text-muted-foreground hover:bg-muted/30 hover:text-foreground',
@@ -733,7 +727,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </button>
           </div>
           {transport === 'rtt' && (
-            <div className="flex items-start gap-1 rounded border border-amber-500/30 bg-amber-500/10 p-1.5 text-[10px] text-amber-600">
+            <div className="flex items-start gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 p-1.5 text-[10px] text-amber-600">
               <AlertTriangle className="size-3 shrink-0 mt-0.5" />
               <span>RTT 模式需固件集成 SEGGER_RTT 并按协议写采样数据，变量 id 按添加顺序对应。</span>
             </div>
@@ -743,9 +737,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ④ 变量列表 */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-border px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">变量列表</span>
-        </div>
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">变量列表</div>
         {/* ELF 加载 */}
         <div className="space-y-1.5 border-b border-border p-2">
           <div className="flex gap-1.5">
@@ -754,7 +746,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                 {/* 已加载：重新加载（文件变化时高亮） + 更换文件 */}
                 <button
                   className={cn(
-                    'flex h-7 flex-1 items-center justify-center gap-1.5 rounded border text-xs font-medium transition-colors',
+                    'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md border text-xs font-medium transition-colors',
                     elfChanged
                       ? 'border-amber-500 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20'
                       : 'border-primary bg-primary/10 text-primary hover:bg-primary/20',
@@ -767,7 +759,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                   {loading ? '加载中...' : '重新加载'}
                 </button>
                 <button
-                  className="flex h-7 items-center justify-center gap-1.5 rounded border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+                  className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
                   onClick={handleLoadElf}
                   disabled={!uid || loading || running}
                   title="选择新的 ELF 文件"
@@ -777,7 +769,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               </>
             ) : (
               <button
-                className="flex h-7 w-full items-center justify-center gap-1.5 rounded border border-primary bg-primary/10 text-xs font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
+                className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-primary bg-primary/10 text-xs font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
                 onClick={handleLoadElf}
                 disabled={!uid || loading || running}
               >
@@ -796,7 +788,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             <div className="relative flex-1">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
               <input
-                className="w-full h-6 rounded border border-border bg-background pl-6 pr-2 text-[11px]"
+                className="w-full h-6 rounded-md border border-border bg-background pl-6 pr-2 text-[11px]"
                 placeholder="过滤变量名"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
@@ -827,7 +819,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                         className="cursor-pointer hover:bg-muted/30 border-b border-border"
                         onClick={() => toggleGroup(file)}
                       >
-                        <td colSpan={5} className="px-1 py-1 text-[11px] font-medium">
+                        <td colSpan={5} className="px-1 py-1 text-xs font-medium">
                           <div className="flex items-center gap-1">
                             {collapsed ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
                             <span className="truncate" title={file}>{file.split(/[\\/]/).pop()}</span>
@@ -933,7 +925,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               </tbody>
             </table>
             {groupedSymbols.length === 0 && (
-              <div className="px-2 py-4 text-center text-muted-foreground text-[11px]">
+              <div className="px-2 py-4 text-center text-xs text-muted-foreground">
                 {filter ? '无匹配符号' : '无符号'}
               </div>
             )}
@@ -978,7 +970,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             <div className="space-y-1">
               <label className="text-xs font-medium text-muted-foreground">变量名</label>
               <input
-                className="h-8 w-full rounded border border-border bg-background px-2 text-sm"
+                className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm"
                 placeholder="例如 myVar"
                 value={manualName}
                 onChange={(e) => { setManualName(e.target.value); setManualErr(null) }}
@@ -989,14 +981,14 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <label className="text-xs font-medium text-muted-foreground">地址</label>
               <div className="flex gap-1.5">
                 <input
-                  className="h-8 flex-1 rounded border border-border bg-background px-2 text-sm font-mono"
+                  className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-sm font-mono"
                   placeholder="0x20000000"
                   value={manualAddr}
                   onChange={(e) => { setManualAddr(e.target.value); setManualErr(null) }}
                   onKeyDown={(e) => { if (e.key === 'Enter') handleAddManual() }}
                 />
                 <select
-                  className="h-8 rounded border border-border bg-background px-2 text-sm"
+                  className="h-8 rounded-md border border-border bg-background px-2 text-sm"
                   value={manualType}
                   onChange={(e) => setManualType(e.target.value as MonitorVarType)}
                 >
@@ -1038,7 +1030,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                   <button
                     key={o.v}
                     className={cn(
-                      'h-7 flex-1 rounded border border-border text-[11px] font-medium transition-colors',
+                      'h-7 flex-1 rounded-md border border-border text-xs font-medium transition-colors',
                       exportMode === o.v
                         ? 'border-primary bg-primary/10 text-primary'
                         : 'text-muted-foreground hover:bg-muted/30 hover:text-foreground',
@@ -1052,9 +1044,9 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </div>
             {exportMode === 'recent' && (
               <div className="flex items-center gap-1.5">
-                <span className="shrink-0 w-14 text-[11px] text-muted-foreground">最近</span>
+                <span className="shrink-0 w-14 text-xs text-muted-foreground">最近</span>
                 <select
-                  className="h-7 flex-1 rounded border border-border bg-background px-1 text-[11px]"
+                  className="h-7 flex-1 rounded-md border border-border bg-background px-1 text-xs"
                   value={exportRecentSec}
                   onChange={(e) => setExportRecentSec(Number(e.target.value))}
                 >
@@ -1069,7 +1061,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                 <span className="shrink-0 text-[11px] text-muted-foreground">从</span>
                 <input
                   type="number" min={0} step={0.1}
-                  className="h-7 w-16 rounded border border-border bg-background px-1 text-[11px] font-mono"
+                  className="h-7 w-16 rounded-md border border-border bg-background px-1 text-xs font-mono"
                   value={exportStartSec}
                   onChange={(e) => setExportStartSec(e.target.value)}
                   title="起始时间（秒，相对采样起点）"
@@ -1077,7 +1069,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                 <span className="text-[11px] text-muted-foreground">s 到</span>
                 <input
                   type="number" min={0} step={0.1}
-                  className="h-7 w-16 rounded border border-border bg-background px-1 text-[11px] font-mono"
+                  className="h-7 w-16 rounded-md border border-border bg-background px-1 text-xs font-mono"
                   value={exportEndSec}
                   onChange={(e) => setExportEndSec(e.target.value)}
                   title="结束时间（秒，相对采样起点）"

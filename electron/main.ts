@@ -2,13 +2,119 @@
 // Copyright (c) 2026 LuckkMaker
 // SPDX-License-Identifier: MIT
 
-import { app, BrowserWindow, ipcMain, shell, dialog, clipboard } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, nativeTheme } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { PythonBridge } from './python-bridge'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
+
+// 启动窗口（Splash）状态：解码完成 + 主窗口就绪 + 应用页面首帧完成 后才关闭
+let splashWindow: BrowserWindow | null = null
+let splashDone = false
+let mainReady = false
+// 主界面 React 首帧已绘制（由渲染进程通过 app:ready 通知）
+let appReady = false
+// 启动窗口至少展示 2s（从窗口真正显示开始计时），避免解码刚结束就切走
+const SPLASH_MIN_VISIBLE_MS = 2000
+let splashShownAt = 0
+let splashCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+/** 读取 package.json 的 author 字段，用于启动界面右下角展示 */
+function getPackageAuthor(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf-8')) as {
+      author?: unknown
+    }
+    return typeof pkg.author === 'string' ? pkg.author : ''
+  } catch {
+    return ''
+  }
+}
+
+function createSplashWindow(): void {
+  const version = app.getVersion()
+  const author = getPackageAuthor()
+
+  splashWindow = new BrowserWindow({
+    width: 400,
+    height: 220,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    center: true,
+    skipTaskbar: true,
+    // 主窗口 show() 后会盖住普通窗口，启动页需保持置顶直到应用页面真正就绪
+    alwaysOnTop: true,
+    // 浅色机械铭牌启动界面，窗口底色与页面中性浅灰一致，避免启动白闪
+    backgroundColor: '#f5f5f5',
+    webPreferences: {
+      preload: join(__dirname, '../preload/splash.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  splashWindow.once('ready-to-show', () => {
+    splashWindow?.show()
+    splashShownAt = Date.now()
+    // 窗口真正显示后再开始解码，避免动画在首帧前就跑完
+    splashWindow?.webContents.send('splash:start')
+  })
+
+  // 启动期禁止手动关闭（如 Alt+F4），避免唯一窗口关闭导致应用直接退出
+  splashWindow.on('close', (event) => {
+    if (!mainReady) event.preventDefault()
+  })
+  splashWindow.on('closed', () => {
+    splashWindow = null
+    if (splashCloseTimer) {
+      clearTimeout(splashCloseTimer)
+      splashCloseTimer = null
+    }
+  })
+
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    const params = new URLSearchParams({ version, author })
+    splashWindow.loadURL(
+      `${process.env['ELECTRON_RENDERER_URL']}/splash.html?${params.toString()}`
+    )
+  } else {
+    splashWindow.loadFile(join(__dirname, '../renderer/splash.html'), {
+      query: { version, author }
+    })
+  }
+}
+
+function closeSplash(): void {
+  if (!splashWindow || splashWindow.isDestroyed()) return
+  splashWindow.destroy()
+  splashWindow = null
+}
+
+/** 解码完成、主窗口就绪且应用页面首帧完成后，满足最短展示时长再关闭启动窗口 */
+function maybeCloseSplash(): void {
+  if (!splashWindow || splashWindow.isDestroyed()) return
+  if (!mainReady || !splashDone || !appReady) return
+
+  const elapsed = splashShownAt ? Date.now() - splashShownAt : SPLASH_MIN_VISIBLE_MS
+  const remaining = Math.max(0, SPLASH_MIN_VISIBLE_MS - elapsed)
+  if (remaining === 0) {
+    closeSplash()
+    return
+  }
+  if (splashCloseTimer) return
+
+  splashCloseTimer = setTimeout(() => {
+    splashCloseTimer = null
+    if (mainReady && splashDone && appReady) closeSplash()
+  }, remaining)
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -17,6 +123,8 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    frame: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#fafafa',
     autoHideMenuBar: true,
     title: `OMNI Link v${app.getVersion()}`,
     icon: join(__dirname, '../../assets/images/icon.png'),
@@ -29,8 +137,18 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    mainReady = true
     mainWindow?.show()
+    maybeCloseSplash()
+    // 兜底：应用页面迟迟未上报首帧时，最多再等 6s 强制关闭，避免卡在启动窗口
+    setTimeout(() => {
+      if (!splashDone || !appReady) closeSplash()
+    }, 6000)
   })
+
+  // 自绘标题栏：窗口最大化状态同步给渲染进程（切换最大化/还原图标）
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized-changed', true))
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized-changed', false))
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -111,6 +229,22 @@ function rememberDir(key: string, filePath: string): void {
 }
 
 app.whenReady().then(async () => {
+  // 先展示启动窗口，覆盖 Python 后端启动期间的空窗期
+  createSplashWindow()
+
+  // 解码完成事件可能早于后端启动完成，监听必须在 await 之前注册
+  ipcMain.on('splash:done', () => {
+    splashDone = true
+    maybeCloseSplash()
+  })
+
+  // 主界面 React 首帧绘制完成后才允许关闭启动窗口，避免露出空白应用页
+  ipcMain.on('app:ready', (event) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return
+    appReady = true
+    maybeCloseSplash()
+  })
+
   const toolsDir = resolveToolsDir()
   if (toolsDir) {
     process.env.OMNI_TOOLS_DIR = toolsDir
@@ -134,12 +268,37 @@ app.whenReady().then(async () => {
     return pythonBridge?.getStatus() ?? { running: false, port: null }
   })
 
+  // IPC: 重启 Python 后端（应用菜单手动恢复被 CLI 关闭的后端）
+  ipcMain.handle('python:restart', async () => {
+    if (!pythonBridge) pythonBridge = new PythonBridge()
+    return pythonBridge.restart()
+  })
+
   // IPC: 写入剪贴板文本
   //   生产环境渲染进程以 file:// 加载（非安全上下文），navigator.clipboard 不可用，
   //   故统一走主进程 clipboard 模块，保证复制在 Electron 内始终可用。
   ipcMain.handle('clipboard:write-text', (_event, text: string) => {
     clipboard.writeText(String(text ?? ''))
     return true
+  })
+
+  // IPC: 自绘标题栏的窗口控制（frame: false 后需自行实现最小化/最大化/关闭）
+  ipcMain.on('window:minimize', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.minimize()
+  })
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return false
+    const next = !win.isMaximized()
+    if (next) win.maximize()
+    else win.unmaximize()
+    return next
+  })
+  ipcMain.handle('window:is-maximized', (event) => {
+    return BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false
+  })
+  ipcMain.on('window:close', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.close()
   })
 
   // IPC: 打开文件选择对话框
