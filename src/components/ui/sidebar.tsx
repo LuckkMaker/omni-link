@@ -189,7 +189,7 @@ const SidebarMenuButton = React.forwardRef<
               'size-9 justify-center rounded-[8px] p-0',
               collapseIconOnly && '[&>*:not(svg)]:hidden [&>svg]:size-5'
             )
-          : 'h-[34px]',
+          : 'h-[34px] w-full',
         isActive
           ? 'bg-primary text-primary-foreground shadow-[0_3px_10px_rgba(37,99,235,0.30)]'
           : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -220,7 +220,7 @@ const SidebarMenuSub = React.forwardRef<HTMLUListElement, React.HTMLAttributes<H
       <ul
         ref={ref}
         data-sidebar="menu-sub"
-        className={cn('ml-4 space-y-0.5 border-l border-border pl-2', isCollapsed && 'hidden', className)}
+        className={cn('ml-4 mt-2 space-y-0.5 border-l border-border pl-2', isCollapsed && 'hidden', className)}
         {...props}
       />
     )
