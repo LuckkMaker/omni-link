@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 
 const api = {
+  /** 主界面 React 首帧绘制完成后通知主进程，允许关闭启动窗口 */
+  notifyAppReady: (): void => ipcRenderer.send('app:ready'),
+
   /** 获取 Python 后端服务端口 */
   getPythonPort: (): Promise<number | null> => ipcRenderer.invoke('python:get-port'),
 

@@ -220,6 +220,8 @@ export interface PythonStatus {
 
 /** Electron preload 暴露的 API */
 export interface ElectronAPI {
+  /** 主界面 React 首帧绘制完成后通知主进程，允许关闭启动窗口 */
+  notifyAppReady: () => void
   getPythonPort: () => Promise<number | null>
   getPythonStatus: () => Promise<PythonStatus>
   /** 重启 Python 后端，返回重启后的状态与新端口 */

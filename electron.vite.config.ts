@@ -22,7 +22,9 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'electron/preload.ts')
+          index: resolve(__dirname, 'electron/preload.ts'),
+          // 启动窗口专用 preload：只负责在解码动画结束后通知主进程
+          splash: resolve(__dirname, 'electron/splash-preload.ts')
         }
       }
     }
@@ -46,7 +48,9 @@ export default defineConfig({
       emptyOutDir: false,
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/index.html')
+          index: resolve(__dirname, 'src/index.html'),
+          // 冷启动时的独立启动界面（纯静态页，无 React）
+          splash: resolve(__dirname, 'src/splash.html')
         }
       }
     },
