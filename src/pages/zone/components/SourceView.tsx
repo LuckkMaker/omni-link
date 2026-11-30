@@ -1621,7 +1621,8 @@ export function SourceView({ uid }: SourceViewProps) {
             ariaLabel: '源码编辑器',
             scrollBeyondLastLine: false,
             // 第一优先级改造：开启当前行高亮（只高亮光标所在行，不与 PC 行装饰叠加冲突）
-            renderLineHighlight: 'line',
+            // 无源文件时编辑器为空模型，关闭高亮避免空行出现一行背景条
+            renderLineHighlight: activeSourceFile ? 'line' : 'none',
             contextmenu: false,
             // 第二优先级改造：编辑体验 —— 仅在编辑模式下启用补全、自动闭合括号、多光标
             quickSuggestions: editing ? { other: true, comments: false, strings: false } : false,
