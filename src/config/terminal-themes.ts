@@ -184,7 +184,7 @@ export const TERMINAL_THEMES: TerminalTheme[] = [
   },
   {
     id: 'slate-light',
-    name: 'Slate Light（默认）',
+    name: 'Slate Light',
     isDark: false,
     theme: {
       background: '#f1f5f9',
@@ -312,7 +312,7 @@ export interface TerminalThemeFamily {
   lightThemeId?: string
 }
 
-export const DEFAULT_TERMINAL_THEME_FAMILY: TerminalThemeFamilyId = 'slate'
+export const DEFAULT_TERMINAL_THEME_FAMILY: TerminalThemeFamilyId = 'one'
 
 /** 设置页下拉只展示色系，不再区分 Light / Dark */
 export const TERMINAL_THEME_FAMILIES: TerminalThemeFamily[] = [
