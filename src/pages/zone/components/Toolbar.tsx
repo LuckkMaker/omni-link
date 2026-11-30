@@ -41,13 +41,13 @@ function SplitButton({
         onClick={onClick}
         disabled={disabled}
         title={title}
-        className="h-8 gap-1.5 rounded-r-none"
+        className="h-[30px] gap-1.5 rounded-r-none text-[13px]"
       >
         {main}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" disabled={disabled} className="h-8 w-6 shrink-0 rounded-l-none px-0">
+          <Button variant="ghost" size="sm" disabled={disabled} className="h-[30px] w-6 shrink-0 rounded-l-none px-0">
             <ChevronDown className="size-3 opacity-60" />
           </Button>
         </DropdownMenuTrigger>
@@ -145,7 +145,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
     <div
       ref={containerRef}
       className={cn(
-        'flex shrink-0 items-center gap-1 border-b border-border bg-card px-3 py-2',
+        'flex shrink-0 items-center gap-1 border-b border-border bg-card px-3 py-1.5',
         compact && 'toolbar-compact'
       )}
     >
@@ -153,11 +153,11 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         main={
           <>
             {sessionConnecting ? (
-              <RefreshCw className="size-3.5 animate-spin" />
+              <RefreshCw className="size-4 animate-spin" />
             ) : sessionActive ? (
-              <BugPlay className="size-3.5 text-green-600" />
+              <BugPlay className="size-4 text-green-600" />
             ) : (
-              <BugOff className="size-3.5 text-muted-foreground" />
+              <BugOff className="size-4 text-muted-foreground" />
             )}
             <span data-toolbar-label>{sessionActive ? 'Stop Session' : 'Start Session'}</span>
           </>
@@ -186,7 +186,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => setConfigOpen(true)}
         disabled={busy || sessionConnecting}
-        className="h-8 w-8 px-0"
+        className="h-[30px] w-[30px] px-0"
         title="Debug session configuration"
       >
         <Settings className="size-4" />
@@ -200,7 +200,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && reset(uid, 'halt')}
         disabled={disabled}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title="Reset the CPU"
       >
         <RotateCcw className="size-4" />
@@ -214,10 +214,10 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && continueRun(uid)}
         disabled={disabled || state !== 'halted'}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title={state !== 'halted' ? '目标未暂停，无法启动执行' : 'Start code execution'}
       >
-        <Play className="size-4" />
+        <Play className="size-4 text-green-600" />
         <span data-toolbar-label>Run</span>
       </Button>
       {/* Stop：Stop code execution。目标非运行态（halted/unknown）时禁用——
@@ -228,10 +228,10 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && halt(uid)}
         disabled={disabled || state !== 'running'}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title={state !== 'running' ? '目标未在运行，无需停止' : 'Stop code execution'}
       >
-        <Square className="size-4" />
+        <Square className="size-4 text-red-600" />
         <span data-toolbar-label>Stop</span>
       </Button>
 
@@ -243,7 +243,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && step(uid, 'into')}
         disabled={disabled}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title="Step one line"
       >
         <ArrowDown className="size-4" />
@@ -255,7 +255,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && step(uid, 'over')}
         disabled={disabled}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title="Step over the current line"
       >
         <CornerDownRight className="size-4" />
@@ -267,7 +267,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && step(uid, 'out')}
         disabled={stepOutDisabled}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title={
           state === 'halted' && !currentFunction
             ? '当前行不在函数内，无法 Step Out'
@@ -286,7 +286,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => uid && clearBreakpoints(uid)}
         disabled={disabled}
-        className="h-8 gap-1.5"
+        className="h-[30px] gap-1.5 text-[13px]"
         title="Kill all breakpoints in current target"
       >
         <CircleSlash className="size-4" />
@@ -302,7 +302,7 @@ export function Toolbar({ uid, connected }: ToolbarProps) {
         size="sm"
         onClick={() => setRefreshMode(periodicActive ? 'on_stop' : 'periodic_always')}
         disabled={!sessionActive}
-        className={cn('h-8 gap-1.5', periodicActive && 'text-primary')}
+        className={cn('h-[30px] gap-1.5 text-[13px]', periodicActive && 'text-primary')}
         title={
           !sessionActive
             ? '启动调试会话后可用'

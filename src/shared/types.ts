@@ -220,8 +220,12 @@ export interface PythonStatus {
 
 /** Electron preload 暴露的 API */
 export interface ElectronAPI {
+  /** 主界面 React 首帧绘制完成后通知主进程，允许关闭启动窗口 */
+  notifyAppReady: () => void
   getPythonPort: () => Promise<number | null>
   getPythonStatus: () => Promise<PythonStatus>
+  /** 重启 Python 后端，返回重启后的状态与新端口 */
+  restartPython: () => Promise<PythonStatus>
   /** 打开文件选择对话框
    *
    *  opts.extensions：指定过滤后缀（如 ['elf','axf']），不传时默认 bin/hex/elf/axf + 所有文件（兼容 Flash 页）。
@@ -233,6 +237,16 @@ export interface ElectronAPI {
   getPathForFile: (file: File) => string
   /** 写入剪贴板文本（生产环境 file:// 下 navigator.clipboard 不可用，走主进程） */
   writeClipboardText: (text: string) => Promise<boolean>
+  /** 最小化窗口（自绘标题栏） */
+  windowMinimize: () => void
+  /** 切换最大化/还原，返回切换后的状态 */
+  windowToggleMaximize: () => Promise<boolean>
+  /** 当前是否最大化 */
+  windowIsMaximized: () => Promise<boolean>
+  /** 关闭窗口 */
+  windowClose: () => void
+  /** 订阅窗口最大化状态变化，返回取消订阅函数 */
+  onWindowMaximizedChange: (callback: (maximized: boolean) => void) => () => void
 }
 
 declare global {

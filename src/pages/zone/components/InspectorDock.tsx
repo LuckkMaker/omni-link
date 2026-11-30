@@ -32,13 +32,13 @@ function RailTab({
       onClick={onClick}
       title={title ?? label}
       className={cn(
-        'flex w-full items-center gap-2 border-l-2 px-3 py-2 text-left text-xs transition-colors',
+        'flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left text-xs transition-colors',
         active
           ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
     </button>
   )
@@ -239,7 +239,7 @@ function RegistersPanel({ uid, connected }: { uid: string | null; connected: boo
             )
           })}
           {registers.length === 0 && (
-            <div className="px-2 py-4 text-center text-muted-foreground">暂无数据</div>
+            <div className="px-2 py-4 text-center text-xs text-muted-foreground">暂无数据</div>
           )}
         </div>
       )}

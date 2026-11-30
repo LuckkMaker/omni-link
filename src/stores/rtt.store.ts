@@ -66,6 +66,8 @@ const LOCAL_ECHO_KEY = 'rtt:localEcho'
 // ── 发送配置持久化 ──────────────────────────
 const SEND_HEX_KEY = 'rtt:sendHex'
 const SEND_NEWLINE_KEY = 'rtt:sendNewline'
+const SEND_TIMESTAMP_KEY = 'rtt:sendTimestamp'
+const RECEIVE_TIMESTAMP_KEY = 'rtt:receiveTimestamp'
 const SEND_TIMING_KEY = 'rtt:sendTiming'
 const SEND_TIMING_INTERVAL_KEY = 'rtt:sendTimingInterval'
 const SEND_CHECKSUM_KEY = 'rtt:sendChecksum'
@@ -169,6 +171,8 @@ interface RttState {
   error: string | null
   /** 显示模式 */
   displayMode: DisplayMode
+  /** 接收时间戳：每行接收数据前追加时间戳（文本显示模式生效） */
+  receiveTimestamp: boolean
   /** 输入模式：bar=InputBar 发送，terminal=终端直接输入 */
   inputMode: InputMode
   /** 本地回显（仅 terminal 输入模式生效；下位机不回显时使用） */
@@ -189,6 +193,8 @@ interface RttState {
   sendHex: boolean
   /** 发送时追加换行 */
   sendNewline: boolean
+  /** 发送时间戳：发送内容前追加时间戳（文本发送模式生效） */
+  sendTimestamp: boolean
   /** 定时发送开关 */
   sendTiming: boolean
   /** 定时发送间隔（ms） */
@@ -233,6 +239,7 @@ interface RttState {
   resetStats: () => void
   setError: (error: string | null) => void
   setDisplayMode: (mode: DisplayMode) => void
+  setReceiveTimestamp: (on: boolean) => void
   setInputMode: (mode: InputMode) => void
   setLocalEcho: (on: boolean) => void
   setAutoWrap: (autoWrap: boolean) => void
@@ -249,6 +256,7 @@ interface RttState {
   // 发送配置 setter
   setSendHex: (on: boolean) => void
   setSendNewline: (on: boolean) => void
+  setSendTimestamp: (on: boolean) => void
   setSendTiming: (on: boolean) => void
   setSendTimingInterval: (n: number) => void
   setSendChecksum: (on: boolean) => void
@@ -305,6 +313,7 @@ export const useRttStore = create<RttState>((set, get) => ({
   bytesSent: 0,
   error: null,
   displayMode: 'text',
+  receiveTimestamp: loadBool(RECEIVE_TIMESTAMP_KEY, false),
   inputMode: loadInputMode(),
   localEcho: loadLocalEcho(),
   autoWrap: true,
@@ -316,7 +325,8 @@ export const useRttStore = create<RttState>((set, get) => ({
 
   // 发送配置初始值（持久化）
   sendHex: loadBool(SEND_HEX_KEY, false),
-  sendNewline: loadBool(SEND_NEWLINE_KEY, true),
+  sendNewline: loadBool(SEND_NEWLINE_KEY, false),
+  sendTimestamp: loadBool(SEND_TIMESTAMP_KEY, false),
   sendTiming: loadBool(SEND_TIMING_KEY, false),
   sendTimingInterval: loadNum(SEND_TIMING_INTERVAL_KEY, 1000),
   sendChecksum: loadBool(SEND_CHECKSUM_KEY, false),
@@ -346,6 +356,10 @@ export const useRttStore = create<RttState>((set, get) => ({
   resetStats: () => set({ bytesReceived: 0, bytesSent: 0 }),
   setError: (error) => set({ error }),
   setDisplayMode: (mode) => set({ displayMode: mode }),
+  setReceiveTimestamp: (on) => {
+    try { localStorage.setItem(RECEIVE_TIMESTAMP_KEY, on ? '1' : '0') } catch { /* ignore */ }
+    set({ receiveTimestamp: on })
+  },
   setInputMode: (mode) => {
     try { localStorage.setItem(INPUT_MODE_KEY, mode) } catch { /* ignore */ }
     set({ inputMode: mode })
@@ -380,6 +394,10 @@ export const useRttStore = create<RttState>((set, get) => ({
   setSendNewline: (on) => {
     try { localStorage.setItem(SEND_NEWLINE_KEY, on ? '1' : '0') } catch { /* ignore */ }
     set({ sendNewline: on })
+  },
+  setSendTimestamp: (on) => {
+    try { localStorage.setItem(SEND_TIMESTAMP_KEY, on ? '1' : '0') } catch { /* ignore */ }
+    set({ sendTimestamp: on })
   },
   setSendTiming: (on) => {
     try { localStorage.setItem(SEND_TIMING_KEY, on ? '1' : '0') } catch { /* ignore */ }

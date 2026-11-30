@@ -184,7 +184,7 @@ export const TERMINAL_THEMES: TerminalTheme[] = [
   },
   {
     id: 'slate-light',
-    name: 'Slate Light（默认）',
+    name: 'Slate Light',
     isDark: false,
     theme: {
       background: '#f1f5f9',
@@ -301,29 +301,75 @@ export const TERMINAL_THEMES: TerminalTheme[] = [
 /** 默认主题 ID */
 export const DEFAULT_TERMINAL_THEME_ID = 'slate-light'
 
-/** localStorage 存储 key */
-const STORAGE_KEY = 'trae.terminalThemeId'
+/** 色系 ID：设置页只选色系，具体亮/暗版本由界面主题决定 */
+export type TerminalThemeFamilyId = 'slate' | 'solarized' | 'one' | 'dracula' | 'monokai' | 'campbell'
 
-/** 获取当前主题 ID（从 localStorage 读取，默认 slate-dark） */
-export function getStoredThemeId(): string {
+export interface TerminalThemeFamily {
+  id: TerminalThemeFamilyId
+  name: string
+  darkThemeId: string
+  /** 没有浅色版的色系（Dracula / Monokai / Campbell）在浅色界面回退 Slate Light */
+  lightThemeId?: string
+}
+
+export const DEFAULT_TERMINAL_THEME_FAMILY: TerminalThemeFamilyId = 'one'
+
+/** 设置页下拉只展示色系，不再区分 Light / Dark */
+export const TERMINAL_THEME_FAMILIES: TerminalThemeFamily[] = [
+  { id: 'slate', name: 'Slate', darkThemeId: 'slate-dark', lightThemeId: 'slate-light' },
+  { id: 'solarized', name: 'Solarized', darkThemeId: 'solarized-dark', lightThemeId: 'solarized-light' },
+  { id: 'one', name: 'One', darkThemeId: 'one-dark', lightThemeId: 'one-light' },
+  { id: 'dracula', name: 'Dracula', darkThemeId: 'dracula' },
+  { id: 'monokai', name: 'Monokai', darkThemeId: 'monokai' },
+  { id: 'campbell', name: 'Windows Terminal (Campbell)', darkThemeId: 'campbell' },
+]
+
+/** localStorage 存储 key（旧：具体主题 ID；新：色系 ID） */
+const STORAGE_KEY = 'trae.terminalThemeId'
+const FAMILY_STORAGE_KEY = 'trae.terminalThemeFamily'
+
+/** 获取当前色系 ID；首次升级时从旧的主题 ID 迁移 */
+export function getStoredThemeFamilyId(): TerminalThemeFamilyId {
   try {
-    const id = localStorage.getItem(STORAGE_KEY)
-    if (id && TERMINAL_THEMES.some((t) => t.id === id)) {
-      return id
+    const familyId = localStorage.getItem(FAMILY_STORAGE_KEY) as TerminalThemeFamilyId | null
+    if (familyId && TERMINAL_THEME_FAMILIES.some((f) => f.id === familyId)) {
+      return familyId
+    }
+    const legacyThemeId = localStorage.getItem(STORAGE_KEY)
+    if (legacyThemeId) {
+      return getFamilyIdForTheme(legacyThemeId)
     }
   } catch {
     // localStorage 不可用时忽略
   }
-  return DEFAULT_TERMINAL_THEME_ID
+  return DEFAULT_TERMINAL_THEME_FAMILY
 }
 
-/** 存储主题 ID 到 localStorage */
-export function storeThemeId(themeId: string): void {
+/** 存储色系 ID 到 localStorage */
+export function storeThemeFamilyId(familyId: TerminalThemeFamilyId): void {
   try {
-    localStorage.setItem(STORAGE_KEY, themeId)
+    localStorage.setItem(FAMILY_STORAGE_KEY, familyId)
   } catch {
     // 忽略
   }
+}
+
+/** 把旧的具体主题 ID 映射到色系 */
+export function getFamilyIdForTheme(themeId: string): TerminalThemeFamilyId {
+  const family = TERMINAL_THEME_FAMILIES.find(
+    (f) => f.darkThemeId === themeId || f.lightThemeId === themeId,
+  )
+  return family?.id ?? DEFAULT_TERMINAL_THEME_FAMILY
+}
+
+/** 根据色系 + 当前界面明暗取具体终端主题 */
+export function getThemeForFamily(
+  familyId: TerminalThemeFamilyId,
+  isDark: boolean,
+): TerminalTheme {
+  const family = TERMINAL_THEME_FAMILIES.find((f) => f.id === familyId) ?? TERMINAL_THEME_FAMILIES[0]
+  if (isDark) return getThemeById(family.darkThemeId)
+  return getThemeById(family.lightThemeId ?? 'slate-light')
 }
 
 /** 根据 ID 获取主题，找不到则返回默认主题 */

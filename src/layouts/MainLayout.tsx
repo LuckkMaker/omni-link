@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug, PanelLeftClose, PanelLeftOpen, Box, Upload, Flame } from 'lucide-react'
+import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug, Box, Upload, Flame } from 'lucide-react'
 import appIcon from '../../assets/images/icon.png'
 import { cn } from '@/lib/utils'
 import {
@@ -8,7 +8,6 @@ import {
   Sidebar,
   SidebarHeader,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarMenu,
   SidebarMenuItem,
@@ -31,9 +30,10 @@ import { useOmniToolStore } from '@/pages/omni-tool/store'
 import { OMNI_TOOL_SECTIONS, isOmniToolPath } from '@/pages/omni-tool/sections'
 import { resetApiClient } from '@/services/api'
 import { ENABLE_OMNI_TOOL } from '@/lib/features'
+import { useT } from '@/i18n'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
-import { InfoPanel } from '@/pages/flash/components/InfoPanel'
 import { StatusBar } from '@/components/layout/StatusBar'
+import { TitleBar } from '@/components/layout/TitleBar'
 import { NotificationContainer } from '@/components/NotificationContainer'
 import { ResizeHandle } from '@/components/LogConsole'
 import { GlobalLogArea } from '@/components/GlobalLogConsole'
@@ -43,15 +43,6 @@ import ZonePage from '@/pages/zone'
 /** 全局日志区最小高度（0 = 完全隐藏）与默认展开高度 */
 const LOG_MIN_HEIGHT = 0
 const LOG_DEFAULT_EXPANDED = 200
-
-const navItems = [
-  { to: '/zone', label: 'Zone', icon: Bug },
-  { to: '/flash', label: 'Flash', icon: Download },
-  { to: '/commander', label: 'Commander', icon: SquareTerminal },
-  { to: '/rtt', label: 'RTT Viewer', icon: Logs },
-  { to: '/monitor', label: 'Monitor', icon: SquareActivity },
-  { to: '/settings', label: '设置', icon: Settings },
-]
 
 // OMNI Tool：独立顶层入口，置于"工具"分组之上（不并入 /tools 子菜单）
 // 其下再分两个子功能：Boot（给自身刷固件）/ Flasher（在线烧录外部目标）
@@ -70,7 +61,17 @@ const toolsSubItems = [
 ]
 
 export default function MainLayout() {
-  const { status, port } = useBackendStatus()
+  const t = useT()
+  const navItems = [
+    { to: '/zone', label: 'Zone', icon: Bug },
+    { to: '/flash', label: 'Flash', icon: Download },
+    { to: '/commander', label: 'Commander', icon: SquareTerminal },
+    { to: '/rtt', label: 'RTT Viewer', icon: Logs },
+    { to: '/monitor', label: 'Monitor', icon: SquareActivity },
+    { to: '/settings', label: t('nav.settings'), icon: Settings },
+  ]
+
+  const { status, port, epoch } = useBackendStatus()
   useProbeWs(port)
   useRttSession()  // 全局 RTT 会话管理（切换页面不停止）
 
@@ -96,6 +97,18 @@ export default function MainLayout() {
   useEffect(() => {
     setSidebarOpen(!isConnected)
   }, [isConnected])
+
+  // Ctrl+B 快捷切换侧边栏（与标题栏折叠按钮一致）
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
+      if (e.key.toLowerCase() !== 'b') return
+      e.preventDefault()
+      setSidebarOpen((open) => !open)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
 
   // Commander keep-alive：首次进入 /commander 才挂载，之后切走仅隐藏（display:none），
   // 保留 xterm 实例与命令历史，切回时触发 resize 让 FitAddon 重算尺寸。
@@ -160,41 +173,28 @@ export default function MainLayout() {
       fetchTargets()
       fetchJlinkDevices()
     }
-  }, [status, fetchProbes, fetchTargets, fetchJlinkDevices])
+  }, [status, epoch, fetchProbes, fetchTargets, fetchJlinkDevices])
 
   return (
     <div className="flex h-screen w-full flex-col">
+      <TitleBar
+        sidebarOpen={effectiveSidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(!effectiveSidebarOpen)}
+      />
       <div className="flex flex-1 min-h-0">
         <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setSidebarOpen}>
           <Sidebar>
             <SidebarHeader>
               {effectiveSidebarOpen ? (
-                <div className="mb-1 flex items-center gap-1">
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    title="收起侧边栏"
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
-                  >
-                    <img src={appIcon} alt="OMNI Link" className="size-5 shrink-0" />
-                    <span className="truncate text-sm font-semibold">OMNI Link</span>
-                  </button>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    title="收起侧边栏"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <PanelLeftClose className="size-4" />
-                  </button>
+                <div className="mb-2 flex items-center gap-2 px-2 py-1">
+                  <span className="h-5 w-[3px] shrink-0 rounded-sm bg-primary" aria-hidden="true" />
+                  <img src={appIcon} alt="OMNI Link" className="size-6 shrink-0" />
+                  <span className="app-wordmark truncate text-base">OMNI Link</span>
                 </div>
               ) : (
-                <button
-                  onClick={() => setSidebarOpen(true)}
-                  title="展开侧边栏"
-                  className="group mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-accent"
-                >
-                  <img src={appIcon} alt="OMNI Link" className="size-5 group-hover:hidden" />
-                  <PanelLeftOpen className="hidden size-5 text-muted-foreground group-hover:block" />
-                </button>
+                <div className="mb-2 flex justify-center py-1">
+                  <img src={appIcon} alt="OMNI Link" className="size-7 shrink-0" />
+                </div>
               )}
               <DeviceSwitcher collapsed={!effectiveSidebarOpen} />
             </SidebarHeader>
@@ -210,7 +210,7 @@ export default function MainLayout() {
                         tooltip={item.label}
                       >
                         <NavLink to={item.to}>
-                          <item.icon className="size-4" />
+                          <item.icon className="size-[18px]" />
                           <span>{item.label}</span>
                         </NavLink>
                       </SidebarMenuButton>
@@ -247,7 +247,7 @@ export default function MainLayout() {
                             onClick={() => setOmniExpanded(!omniExpanded)}
                             isActive={isOmniActive}
                           >
-                            <Box className="size-4" />
+                            <Box className="size-[18px]" />
                             <span className="flex-1 text-left">{omniToolItem.label}</span>
                             <ChevronDown
                               className={cn('size-4 transition-transform', omniExpanded && 'rotate-180')}
@@ -301,8 +301,8 @@ export default function MainLayout() {
                           onClick={() => setToolsExpanded(!toolsExpanded)}
                           isActive={isToolsActive}
                         >
-                          <Wrench className="size-4" />
-                          <span className="flex-1 text-left">工具</span>
+                          <Wrench className="size-[18px]" />
+                          <span className="flex-1 text-left">{t('nav.tools')}</span>
                           <ChevronDown
                             className={cn('size-4 transition-transform', toolsExpanded && 'rotate-180')}
                           />
@@ -333,7 +333,7 @@ export default function MainLayout() {
                         tooltip={item.label}
                       >
                         <NavLink to={item.to}>
-                          <item.icon className="size-4" />
+                          <item.icon className="size-[18px]" />
                           <span>{item.label}</span>
                         </NavLink>
                       </SidebarMenuButton>
@@ -342,12 +342,6 @@ export default function MainLayout() {
                 </SidebarMenu>
               </SidebarGroup>
             </SidebarContent>
-
-            {!effectiveSidebarOpen ? null : (
-              <SidebarFooter className="max-h-[45%] overflow-y-auto border-t border-border">
-                <InfoPanel />
-              </SidebarFooter>
-            )}
           </Sidebar>
         </SidebarProvider>
         <main className="relative flex-1 min-h-0 flex flex-col overflow-hidden">

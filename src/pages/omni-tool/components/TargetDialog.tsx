@@ -112,7 +112,7 @@ export function TargetDialog() {
         <div className="overflow-auto rounded-md border border-border max-h-80">
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10">
-              <tr className="bg-muted">
+              <tr className="bg-muted text-xs">
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[26%]">型号</th>
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[18%]">Flash 起始</th>
                 <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[18%]">Flash 结束</th>
@@ -151,7 +151,7 @@ export function TargetDialog() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-3 py-8 text-center text-xs text-muted-foreground">
                     无匹配芯片
                   </td>
                 </tr>

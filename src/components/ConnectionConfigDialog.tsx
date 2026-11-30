@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Cpu, FileCode2, Settings2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,9 @@ import {
 } from '@/components/ui/select'
 import { TargetDeviceDialog } from '@/components/TargetDeviceDialog'
 import { JLinkDeviceDialog } from '@/components/JLinkDeviceDialog'
+import { useOmniToolStore } from '@/pages/omni-tool/store'
+import { omniPersonalityBadge } from '@/pages/omni-tool/service'
+import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import { useProbeStore, SPEED_OPTIONS, CONNECT_MODE_OPTIONS } from '@/stores/probe.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import type { JLinkDeviceInfo } from '@shared/types'
@@ -176,6 +180,19 @@ export function ConnectionConfigDialog({
     localStorage.getItem(RUN_TO_MAIN_KEY) === '1'
   )
 
+  // 主 tab：Link（调试探针）/ OMNI Tool（工具自身 CDC 口）。
+  // 仅 config 模式显示双 tab：start 模式专注调试会话，不掺入 OMNI Tool。
+  const showOmniTab = ENABLE_OMNI_TOOL && !showElf
+  const [mainTab, setMainTab] = useState<'link' | 'omni'>('link')
+  const onOmniTab = showOmniTab && mainTab === 'omni'
+
+  // OMNI Tool 设备状态（与 /omni-tool 页共用同一 store，单一真相）
+  const omniDevices = useOmniToolStore((s) => s.devices)
+  const omniSession = useOmniToolStore((s) => s.session)
+  const omniSelectedPort = useOmniToolStore((s) => s.selectedPort)
+  const omniRefreshing = useOmniToolStore((s) => s.refreshing)
+  const omniBusy = useOmniToolStore((s) => s.busy)
+
   // ── 派生值（须在所有 useState 之后声明，避免引用未初始化） ──
   // 设备已连接点击 Start：需先选 ELF → 会话 tab 可执行文件处做引导（抖动/高亮）
   const needElf = showElf && startOnConfirm && startConnected && !elfPath
@@ -196,11 +213,20 @@ export function ConnectionConfigDialog({
     if (open) {
       // 默认 tab：Start 且设备已连接 → 聚焦「会话」引导选 ELF；Start 未连接 → 先确认连接；齿轮 → 会话
       setActiveTab(startOnConfirm ? (startConnected ? 'session' : 'connect') : 'session')
+      setMainTab('link')
       setErrorMsg(initialError ?? null)
       setProbeError(null)
       setElfError(null)
     }
-  }, [open, status, initialError, startOnConfirm, startConnected, fetchProbes, fetchDevices, deviceList.length])
+  }, [open, status, initialError, startOnConfirm, startConnected, showOmniTab, fetchProbes, fetchDevices, deviceList.length])
+
+  // OMNI Tool tab：进入时扫描一次，之后仅由刷新按钮手动触发。
+  // 不做定时轮询——每次扫描都会切换 refreshing 并替换 devices 数组，
+  // 会让设备下拉反复重渲染，出现闪烁。
+  useEffect(() => {
+    if (!open || !onOmniTab || !status) return
+    useOmniToolStore.getState().refreshDevicesNow()
+  }, [open, onOmniTab, status])
 
   // 打开且为 J-Link 探针时，确保全量设备库已加载（MainLayout 启动时已预取，此处兜底补拉）
   useEffect(() => {
@@ -358,6 +384,27 @@ export function ConnectionConfigDialog({
             <DialogTitle>{showElf ? '调试会话配置' : '连接配置'}</DialogTitle>
           </DialogHeader>
 
+          {/* 主 tab：Link（调试探针）/ OMNI Tool，风格与设置页 tab 一致 */}
+          {showOmniTab && (
+            <div className="flex gap-1 border-b border-border">
+              {(['link', 'omni'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setMainTab(tab)}
+                  className={cn(
+                    'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
+                    mainTab === tab
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
+                  )}
+                >
+                  {tab === 'link' ? 'Link' : 'OMNI Tool'}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* 连接/会话 两个 tab（仅 start 模式），风格与设置页 tab 一致 */}
           {showElf && (
             <div className="flex gap-1 border-b border-border">
@@ -365,10 +412,10 @@ export function ConnectionConfigDialog({
                 type="button"
                 onClick={() => setActiveTab('connect')}
                 className={cn(
-                  'border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                  'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
                   activeTab === 'connect'
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 )}
               >
                 连接
@@ -377,10 +424,10 @@ export function ConnectionConfigDialog({
                 type="button"
                 onClick={() => setActiveTab('session')}
                 className={cn(
-                  'border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                  'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
                   activeTab === 'session'
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 )}
               >
                 会话
@@ -389,7 +436,7 @@ export function ConnectionConfigDialog({
           )}
 
           {/* 连接配置（mode='config' 或 start 模式的「连接」tab） */}
-          {(!showElf || activeTab === 'connect') && (
+          {!onOmniTab && (!showElf || activeTab === 'connect') && (
           <>
           {/* 仿真器选择 + 刷新 */}
           <div className="min-w-0 space-y-2">
@@ -559,7 +606,7 @@ export function ConnectionConfigDialog({
           )}
 
           {/* 会话配置（仅 zone 页「会话」tab 显示） */}
-          {showElf && activeTab === 'session' && (
+          {!onOmniTab && showElf && activeTab === 'session' && (
           <>
           {/* ELF 文件选择 */}
           <div className="min-w-0 space-y-2">
@@ -610,7 +657,91 @@ export function ConnectionConfigDialog({
           </>
           )}
 
+          {/* OMNI Tool 设备：扫描 / 选择 / 连接（config 模式的主 tab，与 Link tab 同构） */}
+          {onOmniTab && (
+          <>
+          <div className="min-w-0 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">OMNI Tool 设备</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => useOmniToolStore.getState().refreshDevicesNow()}
+                disabled={omniRefreshing || omniBusy}
+              >
+                <RefreshCw className={cn('size-4', omniRefreshing && 'animate-spin')} />
+              </Button>
+            </div>
+            <Select
+              value={omniSelectedPort ?? ''}
+              onValueChange={(v) => useOmniToolStore.getState().selectPort(v)}
+              disabled={omniDevices.length === 0 || omniSession.connected}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue placeholder={omniRefreshing ? '扫描中...' : '未发现 OMNI Tool 设备'} />
+              </SelectTrigger>
+              <SelectContent>
+                {omniDevices.map((d) => (
+                  <SelectItem key={d.port} value={d.port}>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        OMNI Tool {d.serial_number || d.port}
+                      </span>
+                      <Badge
+                        variant={d.personality === 'app' ? 'secondary' : 'outline'}
+                        className="shrink-0"
+                      >
+                        {omniPersonalityBadge[d.personality]}
+                      </Badge>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {omniSession.connected
+                ? `已连接 ${omniSession.port}（${omniPersonalityBadge[omniSession.personality]}）`
+                : '选择设备后点击“连接设备”'}
+            </p>
+          </div>
+          </>
+          )}
+
           {/* 操作按钮 */}
+          {onOmniTab ? (
+            <div className="flex items-center justify-between pt-2">
+              <Button variant="outline" onClick={handleCancel}>
+                取消
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={handleConfirm} disabled={omniBusy}>
+                  确认
+                </Button>
+                {omniSession.connected ? (
+                  <Button
+                    variant="destructive"
+                    className="gap-2"
+                    disabled={omniBusy}
+                    onClick={() => void useOmniToolStore.getState().disconnect()}
+                  >
+                    断开连接
+                  </Button>
+                ) : (
+                  <Button
+                    className="gap-2"
+                    disabled={omniBusy || !omniSelectedPort}
+                    onClick={() => {
+                      if (omniSelectedPort) {
+                        void useOmniToolStore.getState().connect(omniSelectedPort)
+                      }
+                    }}
+                  >
+                    {omniBusy ? '连接中…' : '连接设备'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : (
             <div className="flex items-center justify-between pt-2">
               <Button variant="outline" onClick={handleCancel}>
                 取消
@@ -652,6 +783,7 @@ export function ConnectionConfigDialog({
                 )}
               </div>
             </div>
+          )}
         </DialogContent>
       </Dialog>
 

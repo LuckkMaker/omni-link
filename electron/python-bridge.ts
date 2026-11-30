@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from 'child_process'
+import { spawn, execFile, ChildProcess } from 'child_process'
 import { join } from 'path'
 import { existsSync, readFileSync } from 'fs'
 
@@ -75,6 +75,9 @@ export class PythonBridge {
       const timeout = setTimeout(() => {
         if (!resolved) {
           resolved = true
+          this.terminate(this.proc)
+          this.proc = null
+          this.ready = null
           reject(new Error('Python backend startup timeout (30s)'))
         }
       }, 30000)
@@ -82,14 +85,25 @@ export class PythonBridge {
       this.proc.stdout?.on('data', (data: Buffer) => {
         const text = data.toString().trim()
         if (!resolved && text.startsWith('{')) {
-          // 首行 JSON 包含端口信息
+          // 首行 JSON 包含端口信息（此时 uvicorn 可能还没开始监听，需再做健康检查）
           try {
             const info = JSON.parse(text)
             if (info.port) {
               resolved = true
-              this.port = info.port
               clearTimeout(timeout)
-              resolve(info.port)
+              const spawned = this.proc
+              this.waitForHealth(info.port)
+                .then(() => {
+                  this.port = info.port
+                  resolve(info.port)
+                })
+                .catch((err: Error) => {
+                  this.terminate(spawned)
+                  this.proc = null
+                  this.port = null
+                  this.ready = null
+                  reject(err)
+                })
               return
             }
           } catch {
@@ -124,14 +138,98 @@ export class PythonBridge {
     return this.ready
   }
 
-  /** 停止 Python 后端 */
+  /** 停止 Python 后端（连同其派生的子进程一起终止） */
   stop(): void {
     if (this.proc) {
-      this.proc.kill('SIGTERM')
+      this.terminate(this.proc)
       this.proc = null
       this.port = null
       this.ready = null
     }
+  }
+
+  /**
+   * 重启 Python 后端（例如被 `omni backend stop` 关闭后手动恢复）。
+   * 先等待旧进程真正退出，再拉起新进程，避免开发模式固定端口被占用。
+   */
+  async restart(): Promise<PythonStatus> {
+    await this.stopAndWait()
+    this.proc = null
+    this.port = null
+    this.ready = null
+    const port = await this.start()
+    return { running: true, port }
+  }
+
+  /** 终止当前子进程及其子进程，并等待退出 */
+  private async stopAndWait(): Promise<void> {
+    const proc = this.proc
+    if (!proc) return
+    this.terminate(proc)
+    await this.waitForExit(proc, 5000)
+    if (proc.exitCode === null && proc.signalCode === null) {
+      try {
+        proc.kill('SIGKILL')
+      } catch {
+        // 进程可能已退出
+      }
+      await this.waitForExit(proc, 2000)
+    }
+  }
+
+  /**
+   * 终止进程树。
+   * Windows 上 venv/uv 的 python.exe 启动器会再派生真正跑 uvicorn 的子进程，
+   * 只杀父进程会留下子进程继续占用端口，因此必须用 taskkill /T 递归终止。
+   */
+  private terminate(proc: ChildProcess | null): void {
+    if (!proc || !proc.pid) return
+    if (process.platform === 'win32') {
+      execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], () => {
+        // 进程可能已退出，忽略错误
+      })
+      return
+    }
+    try {
+      proc.kill('SIGTERM')
+    } catch {
+      // 进程可能已退出
+    }
+  }
+
+  /** 等待后端 /api/health 可访问，确认 uvicorn 已真正开始监听 */
+  private async waitForHealth(port: number, timeoutMs = 15000): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      if (!this.proc || this.proc.exitCode !== null) {
+        throw new Error('Python backend exited during startup')
+      }
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
+          signal: AbortSignal.timeout(1000)
+        })
+        if (res.ok) return
+      } catch {
+        // 尚未监听，继续等待
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    throw new Error(`Python backend health check timeout (${timeoutMs}ms)`)
+  }
+
+  private waitForExit(proc: ChildProcess, timeoutMs: number): Promise<void> {
+    if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      let settled = false
+      const finish = (): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve()
+      }
+      const timer = setTimeout(finish, timeoutMs)
+      proc.once('exit', finish)
+    })
   }
 
   /**

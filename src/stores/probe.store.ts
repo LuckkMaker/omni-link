@@ -115,6 +115,8 @@ interface ProbeStore {
   fetchTargets: () => Promise<void>
   /** 拉取设备目录 */
   fetchDevices: () => Promise<void>
+  /** 直接写入设备目录（复用外部已拉取的结果，避免重复请求 /api/devices） */
+  setDeviceList: (devices: DeviceInfo[]) => void
   /** 拉取 J-Link 设备库全量列表（应用加载时调用一次） */
   fetchJlinkDevices: () => Promise<void>
   /** 选中仿真器 */
@@ -221,6 +223,8 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       console.error('[probe.store] fetchDevices failed:', err)
     }
   },
+
+  setDeviceList: (devices) => set({ deviceList: devices }),
 
   fetchJlinkDevices: async () => {
     // 已加载则跳过，避免重复拉取全量设备库

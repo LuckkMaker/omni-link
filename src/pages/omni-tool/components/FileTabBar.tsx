@@ -25,10 +25,10 @@ export function FileTabBar() {
           onClick={() => selectTab(tab.id)}
           title={tab.kind === 'file' ? tab.filePath : tab.title}
           className={cn(
-            'group flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-t-md border-b-2 px-2.5 py-1 text-xs transition-colors',
+            'group flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-1 text-xs transition-colors',
             activeTabId === tab.id
               ? 'border-primary bg-primary/10 font-medium text-primary'
-              : 'border-transparent text-muted-foreground hover:bg-muted/30 hover:text-foreground'
+              : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
           )}
         >
           {tab.kind === 'device' ? (

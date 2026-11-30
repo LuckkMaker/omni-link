@@ -355,87 +355,92 @@ export function CommandSidebar({
 
   return (
     <div className="flex h-full w-full flex-col bg-muted/30">
-      {/* Header：清屏 + 重置上下文 */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-border p-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onClear}
-          className="h-7 flex-1 gap-1.5 text-xs"
-          title="清屏 (Ctrl+L)"
-        >
-          <Eraser className="size-3.5 text-muted-foreground" />
-          Clear
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!connected}
-          onClick={onResetContext}
-          className="h-7 flex-1 gap-1.5 text-xs"
-          title="重置命令上下文（目标切换后使用）"
-        >
-          <RotateCcw className="size-3.5 text-muted-foreground" />
-          Reset
-        </Button>
+      {/* 终端控制：清屏 + 重置上下文 */}
+      <div className="shrink-0 border-b border-border">
+        <div className="bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
+          终端控制
+        </div>
+        <div className="flex items-center gap-1 p-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClear}
+            className="h-7 flex-1 gap-1.5 text-xs"
+            title="清屏 (Ctrl+L)"
+          >
+            <Eraser className="size-3.5 text-muted-foreground" />
+            Clear
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!connected}
+            onClick={onResetContext}
+            className="h-7 flex-1 gap-1.5 text-xs"
+            title="重置命令上下文（目标切换后使用）"
+          >
+            <RotateCcw className="size-3.5 text-muted-foreground" />
+            Reset
+          </Button>
+        </div>
       </div>
 
       {/* 路径转换工具 */}
-      <div className="shrink-0 border-b border-border p-2">
-        <div className="mb-1 flex items-center gap-1 px-1 text-xs font-medium text-muted-foreground">
+      <div className="shrink-0 border-b border-border">
+        <div className="bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
           路径转换
         </div>
-        <input
-          type="text"
-          value={pathInput}
-          onChange={(e) => setPathInput(e.target.value)}
-          placeholder="粘贴 Windows 路径..."
-          className="h-7 w-full rounded border border-border bg-background px-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-        {convertedPath && (
-          <div className="mt-1 space-y-1">
-            <div className="rounded bg-muted/60 px-2 py-1">
-              <code className="text-[10px] font-mono text-foreground/90 break-all">
-                {convertedPath}
-              </code>
+        <div className="p-2">
+          <input
+            type="text"
+            value={pathInput}
+            onChange={(e) => setPathInput(e.target.value)}
+            placeholder="粘贴 Windows 路径..."
+            className="h-7 w-full rounded border border-border bg-background px-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+          {convertedPath && (
+            <div className="mt-1 space-y-1">
+              <div className="rounded bg-muted/60 px-2 py-1">
+                <code className="text-[10px] font-mono text-foreground/90 break-all">
+                  {convertedPath}
+                </code>
+              </div>
+              <div className="flex gap-1">
+                <button
+                  onClick={handleCopyPath}
+                  className="flex flex-1 items-center justify-center gap-1 rounded bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors"
+                >
+                  {pathCopied ? (
+                    <>
+                      <Check className="size-2.5" />
+                      已复制
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-2.5" />
+                      复制
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={handleInsertPath}
+                  disabled={!connected}
+                  className="flex flex-1 items-center justify-center gap-1 rounded bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors disabled:opacity-40"
+                  title={connected ? '插入 load 命令' : '需要连接设备'}
+                >
+                  <Download className="size-2.5" />
+                  插入 load
+                </button>
+              </div>
             </div>
-            <div className="flex gap-1">
-              <button
-                onClick={handleCopyPath}
-                className="flex flex-1 items-center justify-center gap-1 rounded bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors"
-              >
-                {pathCopied ? (
-                  <>
-                    <Check className="size-2.5" />
-                    已复制
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-2.5" />
-                    复制
-                  </>
-                )}
-              </button>
-              <button
-                onClick={handleInsertPath}
-                disabled={!connected}
-                className="flex flex-1 items-center justify-center gap-1 rounded bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors disabled:opacity-40"
-                title={connected ? '插入 load 命令' : '需要连接设备'}
-              >
-                <Download className="size-2.5" />
-                插入 load
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Quick Commands 区 */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 border-b border-border px-2 py-1.5">
-          <span className="px-1 text-xs font-medium text-muted-foreground">
-            快捷命令
-          </span>
+        <div className="shrink-0 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
+          快捷命令
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           {Object.entries(quickGroups).map(([group, cmds]) => (
