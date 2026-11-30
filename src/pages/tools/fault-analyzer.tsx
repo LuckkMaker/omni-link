@@ -655,17 +655,17 @@ export default function FaultAnalyzer() {
     cfsrVal !== 0 || hfsrVal !== 0 || dfsrVal !== 0 || stackFrame !== null
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4">
-      {/* 工具栏（flex-wrap：避免窄窗口下按钮被挤出可视区） */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-border px-1 py-2 shrink-0">
+    <div className="flex h-full min-h-0 flex-col">
+      {/* 顶部工具栏（与 Zone / Flash 页保持一致：card 背景 + 30px 按钮） */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-card px-3 py-1.5">
         <Button
           variant="ghost"
           size="sm"
           disabled={!isConnected || loading}
           onClick={handleAnalyze}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
         >
-          {loading ? <RefreshCw className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+          {loading ? <RefreshCw className="size-4 animate-spin" /> : <Play className="size-4" />}
           开始分析
         </Button>
 
@@ -674,10 +674,10 @@ export default function FaultAnalyzer() {
           size="sm"
           disabled={!isConnected || loading}
           onClick={handleReadCurrent}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
           title="不复位目标，读取当前暂停状态"
         >
-          <Crosshair className="size-3.5" />
+          <Crosshair className="size-4" />
           读当前状态
         </Button>
 
@@ -688,9 +688,9 @@ export default function FaultAnalyzer() {
           size="sm"
           disabled={!hasData || loading}
           onClick={handleClear}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
         >
-          <Eraser className="size-3.5" />
+          <Eraser className="size-4" />
           清空数据
         </Button>
 
@@ -701,9 +701,9 @@ export default function FaultAnalyzer() {
           size="sm"
           disabled={!isConnected || loading}
           onClick={handleReset}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
         >
-          <RotateCcw className="size-3.5" />
+          <RotateCcw className="size-4" />
           Reset
         </Button>
 
@@ -714,9 +714,9 @@ export default function FaultAnalyzer() {
           size="sm"
           disabled={!isConnected || loading}
           onClick={handleHalt}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
         >
-          <Square className="size-3.5" />
+          <Square className="size-4" />
           Halt
         </Button>
 
@@ -727,124 +727,129 @@ export default function FaultAnalyzer() {
           size="sm"
           disabled={!isConnected || loading}
           onClick={handleReg}
-          className="h-8 gap-1.5"
+          className="h-[30px] gap-1.5 text-[13px]"
         >
-          <ListOrdered className="size-3.5" />
+          <ListOrdered className="size-4" />
           Core Reg
         </Button>
       </div>
 
-      {/* 诊断结论（新增 · 置顶，不替代四个 fault section） */}
-      <FaultSummary
-        regs={regs}
-        stackFrame={stackFrame}
-        analyzeInfo={analyzeInfo}
-        hasData={hasData}
-      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-5xl space-y-4 p-4">
 
-      {/* 1. CPU capture during exception（保留结构 + 内部增强） */}
-      <Card>
-        <CardHeader className="p-4 pb-2">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            CPU capture during exception
-            {stackFrame && (
-              <SourceBadge source={stackFrame.source} />
+        {/* 诊断结论（新增 · 置顶，不替代四个 fault section） */}
+        <FaultSummary
+          regs={regs}
+          stackFrame={stackFrame}
+          analyzeInfo={analyzeInfo}
+          hasData={hasData}
+        />
+
+        {/* 1. CPU capture during exception（保留结构 + 内部增强） */}
+        <Card>
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              CPU capture during exception
+              {stackFrame && (
+                <SourceBadge source={stackFrame.source} />
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            {stackFrame ? (
+              <div className="space-y-3">
+                <div className="text-xs text-muted-foreground">
+                  异常栈帧（从 {stackFrame.stackUsed.toUpperCase()} = 0x{stackFrame.sp} 读取
+                  {stackFrame.excReturn
+                    ? ` · EXC_RETURN=0x${stackFrame.excReturn}`
+                    : ''}
+                  {stackFrame.excReturn
+                    ? ` → 使用 ${stackFrame.stackUsed.toUpperCase()}`
+                    : ''}
+                  ）
+                </div>
+                <div className="grid grid-cols-4 gap-3">
+                  <StackReg label="R0" value={stackFrame.r0} />
+                  <StackReg label="R1" value={stackFrame.r1} />
+                  <StackReg label="R2" value={stackFrame.r2} />
+                  <StackReg label="R3" value={stackFrame.r3} />
+                  <StackReg label="R12" value={stackFrame.r12} />
+                  <StackReg label="LR" value={stackFrame.lr} highlight />
+                  <StackReg label="PC" value={stackFrame.pc} highlight />
+                  <StackReg label="xPSR" value={stackFrame.xpsr} />
+                </div>
+                <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
+                  <span className="text-muted-foreground">故障地址（PC）: </span>
+                  <span className="font-mono text-primary">0x{stackFrame.pc}</span>
+                  <span className="ml-4 text-muted-foreground">返回地址（LR）: </span>
+                  <span className="font-mono text-primary">0x{stackFrame.lr}</span>
+                </div>
+                <XpsrBits xpsr={stackFrame.xpsr} />
+              </div>
+            ) : (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                {isConnected
+                  ? '点击「开始分析」自动捕获异常现场（Vector Catch，无需固件支持）'
+                  : '连接探针后可从目标读取异常现场'}
+              </div>
             )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-4 pt-0">
-          {stackFrame ? (
-            <div className="space-y-3">
-              <div className="text-xs text-muted-foreground">
-                异常栈帧（从 {stackFrame.stackUsed.toUpperCase()} = 0x{stackFrame.sp} 读取
-                {stackFrame.excReturn
-                  ? ` · EXC_RETURN=0x${stackFrame.excReturn}`
-                  : ''}
-                {stackFrame.excReturn
-                  ? ` → 使用 ${stackFrame.stackUsed.toUpperCase()}`
-                  : ''}
-                ）
-              </div>
-              <div className="grid grid-cols-4 gap-3">
-                <StackReg label="R0" value={stackFrame.r0} />
-                <StackReg label="R1" value={stackFrame.r1} />
-                <StackReg label="R2" value={stackFrame.r2} />
-                <StackReg label="R3" value={stackFrame.r3} />
-                <StackReg label="R12" value={stackFrame.r12} />
-                <StackReg label="LR" value={stackFrame.lr} highlight />
-                <StackReg label="PC" value={stackFrame.pc} highlight />
-                <StackReg label="xPSR" value={stackFrame.xpsr} />
-              </div>
-              <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
-                <span className="text-muted-foreground">故障地址（PC）: </span>
-                <span className="font-mono text-primary">0x{stackFrame.pc}</span>
-                <span className="ml-4 text-muted-foreground">返回地址（LR）: </span>
-                <span className="font-mono text-primary">0x{stackFrame.lr}</span>
-              </div>
-              <XpsrBits xpsr={stackFrame.xpsr} />
-            </div>
-          ) : (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              {isConnected
-                ? '点击「开始分析」自动捕获异常现场（Vector Catch，无需固件支持）'
-                : '连接探针后可从目标读取异常现场'}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* 2. System Handler Control（单列显示） */}
-      <FaultSection
-        title="System Handler Control"
-        register="SHCSR"
-        value={shcsrVal}
-        bits={SHCSR_BITS}
-      />
+        {/* 2. System Handler Control（单列显示） */}
+        <FaultSection
+          title="System Handler Control"
+          register="SHCSR"
+          value={shcsrVal}
+          bits={SHCSR_BITS}
+        />
 
-      {/* 3. Debug Faults（单列显示） */}
-      <FaultSection
-        title="Debug Faults"
-        register="DFSR"
-        value={dfsrVal}
-        bits={DFSR_BITS}
-      />
+        {/* 3. Debug Faults（单列显示） */}
+        <FaultSection
+          title="Debug Faults"
+          register="DFSR"
+          value={dfsrVal}
+          bits={DFSR_BITS}
+        />
 
-      {/* 4. Hard Faults（保留） */}
-      <FaultSection
-        title="Hard Faults"
-        register="HFSR"
-        value={hfsrVal}
-        bits={HFSR_BITS}
-      />
+        {/* 4. Hard Faults（保留） */}
+        <FaultSection
+          title="Hard Faults"
+          register="HFSR"
+          value={hfsrVal}
+          bits={HFSR_BITS}
+        />
 
-      {/* 5. Usage Faults（保留） */}
-      <FaultSection
-        title="Usage Faults"
-        register="UFSR"
-        value={ufsrVal}
-        bits={UFSR_BITS}
-      />
+        {/* 5. Usage Faults（保留） */}
+        <FaultSection
+          title="Usage Faults"
+          register="UFSR"
+          value={ufsrVal}
+          bits={UFSR_BITS}
+        />
 
-      {/* 6. Bus Faults（保留） */}
-      <FaultSection
-        title="Bus Faults"
-        register="BFSR"
-        value={bfsrVal}
-        bits={BFSR_BITS}
-      />
+        {/* 6. Bus Faults（保留） */}
+        <FaultSection
+          title="Bus Faults"
+          register="BFSR"
+          value={bfsrVal}
+          bits={BFSR_BITS}
+        />
 
-      {/* 7. Memory Management Faults（保留） */}
-      <FaultSection
-        title="Memory Management Faults"
-        register="MMFSR"
-        value={mmfsrVal}
-        bits={MMFSR_BITS}
-      />
+        {/* 7. Memory Management Faults（保留） */}
+        <FaultSection
+          title="Memory Management Faults"
+          register="MMFSR"
+          value={mmfsrVal}
+          bits={MMFSR_BITS}
+        />
 
-      {/* Reg 弹窗（多 tab：通用 / 特殊 / 原始输出） */}
-      {regOutput !== null && (
-        <RegDialog output={regOutput} onClose={() => setRegOutput(null)} />
-      )}
+        {/* Reg 弹窗（多 tab：通用 / 特殊 / 原始输出） */}
+        {regOutput !== null && (
+          <RegDialog output={regOutput} onClose={() => setRegOutput(null)} />
+        )}
+        </div>
+      </div>
     </div>
   )
 }
