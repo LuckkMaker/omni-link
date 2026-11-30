@@ -8,7 +8,6 @@ import {
   Sidebar,
   SidebarHeader,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarMenu,
   SidebarMenuItem,
@@ -32,7 +31,6 @@ import { OMNI_TOOL_SECTIONS, isOmniToolPath } from '@/pages/omni-tool/sections'
 import { resetApiClient } from '@/services/api'
 import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
-import { InfoPanel } from '@/pages/flash/components/InfoPanel'
 import { StatusBar } from '@/components/layout/StatusBar'
 import { TitleBar } from '@/components/layout/TitleBar'
 import { NotificationContainer } from '@/components/NotificationContainer'
@@ -341,12 +339,6 @@ export default function MainLayout() {
                 </SidebarMenu>
               </SidebarGroup>
             </SidebarContent>
-
-            {!effectiveSidebarOpen ? null : (
-              <SidebarFooter className="max-h-[45%] overflow-y-auto border-t border-border">
-                <InfoPanel />
-              </SidebarFooter>
-            )}
           </Sidebar>
         </SidebarProvider>
         <main className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
