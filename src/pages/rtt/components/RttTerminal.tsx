@@ -9,6 +9,7 @@ import { useUiStore } from '@/stores/ui.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { rttService } from '@/services/rtt.service'
 import { writeClipboard } from '@/lib/clipboard'
+import { formatTimestamp } from '@/utils/timestamp'
 
 /** 终端对外暴露的 API */
 export interface RttTerminalApi {
@@ -68,6 +69,42 @@ function formatHexDump(data: Uint8Array, offset = 0): string {
   return result
 }
 
+/**
+ * 写入接收文本；开启时间戳时在每行行首追加 `[HH:mm:ss.SSS] `。
+ * 通过 lineStartRef 跨数据块记录是否处于行首，保证被拆分的半行只打一次时间戳。
+ */
+function writeReceivedText(
+  term: XTerm,
+  text: string,
+  withTimestamp: boolean,
+  lineStartRef: React.MutableRefObject<boolean>,
+): void {
+  if (!withTimestamp) {
+    term.write(text)
+    if (text) lineStartRef.current = /[\r\n]$/.test(text)
+    return
+  }
+  const segs = text.split('\n')
+  let out = ''
+  for (let i = 0; i < segs.length; i++) {
+    let seg = segs[i]
+    const isLast = i === segs.length - 1
+    if (!isLast) {
+      // 完整行：去掉 CRLF 的 \r，统一补 \n
+      if (seg.endsWith('\r')) seg = seg.slice(0, -1)
+      if (lineStartRef.current && seg) out += `${COLOR.dim}[${formatTimestamp()}]${COLOR.reset} `
+      out += `${seg}\n`
+      lineStartRef.current = true
+    } else if (seg) {
+      if (lineStartRef.current) out += `${COLOR.dim}[${formatTimestamp()}]${COLOR.reset} `
+      out += seg
+      // 仅以 \r 结尾（旧 Mac 换行）时视作已完成一行
+      lineStartRef.current = seg.endsWith('\r')
+    }
+  }
+  if (out) term.write(out)
+}
+
 export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
   function RttTerminal({ uid, running, tabId, inputMode, localEcho }, ref) {
     const containerRef = useRef<HTMLDivElement>(null)
@@ -83,6 +120,13 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
     const displayMode = useRttStore((s) => s.displayMode)
     const displayModeRef = useRef(displayMode)
     displayModeRef.current = displayMode
+
+    // 接收时间戳开关（ref 供增量写入闭包读取）
+    const receiveTimestamp = useRttStore((s) => s.receiveTimestamp)
+    const receiveTimestampRef = useRef(receiveTimestamp)
+    receiveTimestampRef.current = receiveTimestamp
+    /** 接收文本是否处于行首（跨数据块保持） */
+    const lineStartRef = useRef(true)
 
     // 当前 Tab 的数据缓冲（订阅更新）
     const tabDataBuffer = useRttStore((s) => {
@@ -149,6 +193,7 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
         useRttStore.getState().clearTabData(tabId)
         writtenBufferCountRef.current = 0
         writtenBytesRef.current = 0
+        lineStartRef.current = true
         termRef.current?.clear()
       },
       focus: () => termRef.current?.focus(),
@@ -340,7 +385,7 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
           term.write(formatHexDump(buf, writtenBytesRef.current))
         } else {
           const text = new TextDecoder('utf-8', { fatal: false }).decode(buf)
-          term.write(text)
+          writeReceivedText(term, text, receiveTimestampRef.current, lineStartRef)
         }
         writtenBytesRef.current += buf.length
         writtenBufferCountRef.current++
@@ -376,14 +421,10 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
     useEffect(() => {
       writtenBufferCountRef.current = 0
       writtenBytesRef.current = 0
+      lineStartRef.current = true
       termRef.current?.clear()
     }, [tabId])
 
-    return (
-      <>
-        <div ref={containerRef} className="rtt-terminal h-full w-full overflow-hidden" />
-        <style>{`.rtt-terminal .xterm { padding-left: 8px; }`}</style>
-      </>
-    )
+    return <div ref={containerRef} className="h-full w-full overflow-hidden" />
   }
 )

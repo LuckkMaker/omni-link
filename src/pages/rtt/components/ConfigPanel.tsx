@@ -124,11 +124,13 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     starting,
     scanMode,
     displayMode,
+    receiveTimestamp,
     inputMode,
     localEcho,
     recordToFile,
     sendHex,
     sendNewline,
+    sendTimestamp,
     sendTiming,
     sendTimingInterval,
     sendChecksum,
@@ -136,11 +138,13 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     sendChecksumStart,
     sendChecksumEnd,
     setDisplayMode,
+    setReceiveTimestamp,
     setInputMode,
     setLocalEcho,
     setRecordToFile,
     setSendHex,
     setSendNewline,
+    setSendTimestamp,
     setSendTiming,
     setSendTimingInterval,
     setSendChecksum,
@@ -460,23 +464,35 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
           </button>
         </div>
 
-        {/* 本地回显：复选框 + 文字（仅终端模式） */}
-        {inputMode === 'terminal' && (
-          <CheckRow
-            label="本地回显"
-            checked={localEcho}
-            onCheckedChange={setLocalEcho}
-            title="开启后输入立即显示在终端。下位机 shell 通常会回显，无需开启；仅当下位机不回显时开启"
-          />
-        )}
+        {/* 本地回显 / HEX 显示 / 时间戳：2x2 网格，与发送配置一致 */}
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+          {/* 本地回显：复选框 + 文字（仅终端模式） */}
+          {inputMode === 'terminal' && (
+            <CheckRow
+              label="本地回显"
+              checked={localEcho}
+              onCheckedChange={setLocalEcho}
+              title="开启后输入立即显示在终端。下位机 shell 通常会回显，无需开启；仅当下位机不回显时开启"
+            />
+          )}
 
-        {/* HEX 显示：复选框 + 文字 */}
-        <CheckRow
-          label="HEX 显示"
-          checked={displayMode === 'hex'}
-          onCheckedChange={(v) => setDisplayMode(v ? 'hex' : 'text')}
-          title="以十六进制格式显示接收数据"
-        />
+          {/* HEX 显示：复选框 + 文字 */}
+          <CheckRow
+            label="HEX 显示"
+            checked={displayMode === 'hex'}
+            onCheckedChange={(v) => setDisplayMode(v ? 'hex' : 'text')}
+            title="以十六进制格式显示接收数据"
+          />
+
+          {/* 接收时间戳：每行数据前追加时间戳（HEX 显示下不适用） */}
+          <CheckRow
+            label="时间戳"
+            checked={receiveTimestamp}
+            onCheckedChange={setReceiveTimestamp}
+            disabled={displayMode === 'hex'}
+            title="每行接收数据前追加时间戳（HEX 显示下不可用）"
+          />
+        </div>
 
         <div className="grid grid-cols-2 gap-1.5 pt-0.5">
           <Button variant="outline" size="sm" onClick={handleClear} className="h-7 text-[11px]" title="清屏：保留数据缓冲">
@@ -508,8 +524,8 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
         </div>
         <div className="space-y-1 p-2 pt-0">
 
-        {/* HEX 发送 + 回车换行：两个独立 CheckRow 并列保持视觉一致 */}
-        <div className="grid grid-cols-2 gap-x-2">
+        {/* HEX 发送 / 回车换行 / 时间戳：2x2 网格 */}
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
           <CheckRow
             label="HEX 发送"
             checked={sendHex}
@@ -523,6 +539,14 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
             onCheckedChange={setSendNewline}
             disabled={!running || sendHex}
             title="发送时追加换行符"
+          />
+          {/* 发送时间戳：发送内容前追加时间戳（HEX 发送下不适用） */}
+          <CheckRow
+            label="时间戳"
+            checked={sendTimestamp}
+            onCheckedChange={setSendTimestamp}
+            disabled={!running || sendHex}
+            title="输入栏发送文本时在内容前追加时间戳"
           />
         </div>
 
@@ -543,7 +567,7 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
             value={sendTimingInterval}
             onChange={(e) => setSendTimingInterval(Number(e.target.value))}
             disabled={!sendTiming || !running}
-            className="h-5 w-16 text-[11px] font-mono"
+            className="h-5 flex-1 px-1.5 text-[11px] font-mono"
             title="定时发送间隔（ms）"
           />
           <span className="text-[10px] text-muted-foreground">ms</span>
