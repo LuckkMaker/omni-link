@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { Terminal, Trash2, Download, ChevronUp, ChevronLeft } from 'lucide-react'
+import { Terminal, Trash2, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
@@ -164,8 +164,8 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
  *  折叠态（onToggle 存在且 expanded===false）升级为可见把手：
  *  - 尺寸加粗（8px）+ 浅色背景，在页面中可见
  *  - 中间把手条加宽，颜色更明显
- *  - 叠加方向箭头图标，提示展开方向
  *  - tooltip 提示"双击展开"
+ *  折叠/展开样式在水平与垂直方向保持一致（不额外绘制方向箭头）。
  *  展开态保持原 1.5px 细条样式，低视觉干扰。
  */
 export function ResizeHandle({
@@ -249,12 +249,6 @@ export function ResizeHandle({
               ? 'w-1 h-12 bg-primary/50 group-hover:bg-primary/70'
               : 'w-0.5 h-8 bg-border group-hover:bg-primary/40')
       )} />
-      {/* 折叠态叠加方向箭头图标 */}
-      {isCollapsed && (
-        isVertical
-          ? <ChevronUp className="absolute size-3 text-muted-foreground group-hover:text-primary" />
-          : <ChevronLeft className="absolute size-3 text-muted-foreground group-hover:text-primary" />
-      )}
     </div>
   )
 }
