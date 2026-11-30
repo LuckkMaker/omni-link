@@ -225,9 +225,7 @@ export default function FlashPage() {
         className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
         style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <InfoPanel />
-        </div>
+        <InfoPanel />
       </div>
 
       {/* 弹窗 */}

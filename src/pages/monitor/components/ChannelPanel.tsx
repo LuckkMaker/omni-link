@@ -533,10 +533,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     <div className="flex h-full flex-col">
       {/* ① 采样控制 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">采样控制</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样控制</div>
+        <div className="space-y-1.5 p-2">
           {/* [启动/暂停] [停止] */}
           <div className="flex gap-1.5">
             <button
@@ -582,10 +580,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ② 目标设备控制 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">目标设备控制</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">目标设备控制</div>
+        <div className="space-y-1.5 p-2">
           {/* [Run/Halt] [Reset]：直接操作 CPU 内核，与采样独立 */}
           <div className="flex gap-1.5">
             <button
@@ -620,10 +616,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ③ 采样配置 */}
       <div className="border-b border-border">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">采样配置</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样配置</div>
+        <div className="space-y-1.5 p-2">
           {/* 传输模式：RTT 同步 / HSS 异步 */}
           <div className="flex items-center rounded-md border border-border p-0.5">
             <button
@@ -743,9 +737,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
       {/* ④ 变量列表 */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-border px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">变量列表</span>
-        </div>
+        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">变量列表</div>
         {/* ELF 加载 */}
         <div className="space-y-1.5 border-b border-border p-2">
           <div className="flex gap-1.5">

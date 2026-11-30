@@ -346,10 +346,8 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     <div className="flex flex-col overflow-y-auto text-xs">
       {/* ① 会话控制：左侧启停按钮，右侧控制块扫描模式（"更多"展开设置） */}
       <div className="border-b border-border last:border-b-0">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">会话控制</span>
-        </div>
-        <div className="p-2 pt-0">
+        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">会话控制</div>
+        <div className="p-2">
           {/* 与下方"目标设备控制"、"清屏/清空"保持同一列宽（50/50），跨区域对齐 */}
           <div className="grid grid-cols-2 gap-1.5">
             {running ? (
@@ -396,10 +394,8 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
 
       {/* ② 目标设备控制 */}
       <div className="border-b border-border last:border-b-0">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">目标设备控制</span>
-        </div>
-        <div className="space-y-1.5 p-2 pt-0">
+        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">目标设备控制</div>
+        <div className="space-y-1.5 p-2">
           {/* [Run/Halt] [Reset]：直接操作 CPU 内核，与 RTT 轮询独立 */}
           <div className="flex gap-1.5">
             <Button
@@ -433,10 +429,8 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
 
       {/* ③ 接收配置 */}
       <div className="border-b border-border last:border-b-0">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">接收配置</span>
-        </div>
-        <div className="space-y-1 p-2 pt-0">
+        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">接收配置</div>
+        <div className="space-y-1 p-2">
 
         {/* 输入模式切换（segmented） */}
         <div className="flex items-center rounded-md border border-border p-0.5">
@@ -519,10 +513,8 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
 
       {/* ④ 发送配置 */}
       <div className="border-b border-border last:border-b-0">
-        <div className="px-2 py-1.5">
-          <span className="text-xs font-medium text-muted-foreground">发送配置</span>
-        </div>
-        <div className="space-y-1 p-2 pt-0">
+        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">发送配置</div>
+        <div className="space-y-1 p-2">
 
         {/* HEX 发送 / 回车换行 / 时间戳：2x2 网格 */}
         <div className="grid grid-cols-2 gap-x-2 gap-y-1">

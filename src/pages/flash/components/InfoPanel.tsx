@@ -22,12 +22,14 @@ function Row({
   )
 }
 
-/** 右侧栏分区：固定的 muted 标题行 + 内容，与 Commander / RTT / Monitor 的配置栏一致 */
+/** 右侧栏分区：吸顶的 muted 标题条 + 内容，与其它页面右栏一致 */
 function PanelSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="border-b border-border last:border-b-0">
-      <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{title}</div>
-      <div className="space-y-0.5 px-2 pb-2">{children}</div>
+      <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
+        {title}
+      </div>
+      <div className="space-y-0.5 px-2 pt-1.5 pb-2">{children}</div>
     </div>
   )
 }
@@ -113,7 +115,7 @@ export function InfoPanel() {
   }
 
   return (
-    <div className="flex flex-col overflow-y-auto text-xs">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto text-xs">
       {/* 设备信息：字段排列与设备配置弹窗一致 */}
       <PanelSection title="设备信息">
         <Row label="厂商" value={vendor} />
