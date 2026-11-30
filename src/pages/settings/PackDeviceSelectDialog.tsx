@@ -13,6 +13,7 @@ import { Loader2 } from 'lucide-react'
 import { previewPack, importPack, getPackDevices, updatePackDevices } from '@/services/pack.service'
 import { useNotificationStore } from '@/stores/notification.store'
 import { totalRamKb, ramRegionsTooltip } from '@/lib/device-utils'
+import { useT } from '@/i18n'
 import type { PackDevice } from '@shared/types'
 
 interface PackDeviceSelectDialogProps {
@@ -38,6 +39,7 @@ export function PackDeviceSelectDialog({
   target,
 }: PackDeviceSelectDialogProps) {
   const notify = useNotificationStore((s) => s.push)
+  const t = useT()
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [devices, setDevices] = useState<PackDevice[]>([])
@@ -61,11 +63,11 @@ export function PackDeviceSelectDialog({
         setSelected(new Set(result.devices.filter((d) => d.imported).map((d) => d.part_number)))
       }
     } catch (e) {
-      notify({ type: 'error', title: '加载设备列表失败', message: e instanceof Error ? e.message : String(e) })
+      notify({ type: 'error', title: t('chips.notify.loadDevicesFailed'), message: e instanceof Error ? e.message : String(e) })
     } finally {
       setLoading(false)
     }
-  }, [mode, target, notify])
+  }, [mode, target, notify, t])
 
   useEffect(() => {
     if (open && target) {
@@ -102,7 +104,7 @@ export function PackDeviceSelectDialog({
 
   const handleSubmit = async () => {
     if (selected.size === 0) {
-      notify({ type: 'warning', title: '请至少选择一个设备' })
+      notify({ type: 'warning', title: t('packDialog.notify.selectAtLeastOne') })
       return
     }
     setSubmitting(true)
@@ -112,18 +114,18 @@ export function PackDeviceSelectDialog({
         const result = await importPack(target, selectedParts)
         notify({
           type: 'success',
-          title: 'Pack 导入成功',
-          message: `${result.pack.name} — ${result.device_count} 个设备`,
+          title: t('packDialog.notify.importSuccess'),
+          message: t('packDialog.notify.importSuccessDetail', { name: result.pack.name, count: result.device_count }),
         })
       } else {
         const result = await updatePackDevices(target, selectedParts)
         const parts = []
-        if (result.added.length > 0) parts.push(`新增 ${result.added.length} 个`)
-        if (result.removed.length > 0) parts.push(`移除 ${result.removed.length} 个`)
+        if (result.added.length > 0) parts.push(t('packDialog.notify.added', { count: result.added.length }))
+        if (result.removed.length > 0) parts.push(t('packDialog.notify.removed', { count: result.removed.length }))
         notify({
           type: 'success',
-          title: '设备选择已更新',
-          message: parts.length > 0 ? parts.join('，') : '无变更',
+          title: t('packDialog.notify.updated'),
+          message: parts.length > 0 ? parts.join(t('packDialog.notify.listSeparator')) : t('packDialog.notify.noChanges'),
         })
       }
       onOpenChange(false)
@@ -131,7 +133,7 @@ export function PackDeviceSelectDialog({
     } catch (e) {
       notify({
         type: 'error',
-        title: mode === 'import' ? 'Pack 导入失败' : '更新失败',
+        title: mode === 'import' ? t('packDialog.notify.importFailed') : t('packDialog.notify.updateFailed'),
         message: e instanceof Error ? e.message : String(e),
       })
     } finally {
@@ -144,22 +146,22 @@ export function PackDeviceSelectDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'import' ? '选择要导入的设备' : '编辑 Pack 设备选择'}
+            {mode === 'import' ? t('packDialog.title.import') : t('packDialog.title.edit')}
           </DialogTitle>
         </DialogHeader>
 
         <div className="flex items-center gap-3 py-2">
           <span className="text-sm text-muted-foreground whitespace-nowrap">
-            已选 {selected.size} / {devices.length}
+            {t('packDialog.selectedCount', { selected: selected.size, total: devices.length })}
           </span>
-          <Button variant="outline" size="sm" onClick={toggleAll} disabled={loading || devices.length === 0}>
-            {selected.size === filtered.length && filtered.length > 0 ? '取消全选' : '全选'}
+          <Button variant="outline" size="sm" className="h-8" onClick={toggleAll} disabled={loading || devices.length === 0}>
+            {selected.size === filtered.length && filtered.length > 0 ? t('packDialog.deselectAll') : t('packDialog.selectAll')}
           </Button>
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="筛选设备..."
-            className="h-8 max-w-xs text-sm"
+            placeholder={t('packDialog.filterPlaceholder')}
+            className="h-8 max-w-xs text-xs"
           />
         </div>
 
@@ -167,11 +169,11 @@ export function PackDeviceSelectDialog({
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10">
               <tr className="bg-muted text-xs">
-                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[8%]">选择</th>
-                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[35%]">设备</th>
-                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[20%]">内核</th>
-                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[18%]">Flash</th>
-                <th className="border-b border-border px-2 py-2 text-center font-medium w-[19%]">RAM</th>
+                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[8%]">{t('packDialog.col.select')}</th>
+                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[35%]">{t('deviceTable.device')}</th>
+                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[20%]">{t('deviceTable.core')}</th>
+                <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[18%]">{t('deviceTable.flash')}</th>
+                <th className="border-b border-border px-2 py-2 text-center font-medium w-[19%]">{t('deviceTable.ram')}</th>
               </tr>
             </thead>
             <tbody>
@@ -184,7 +186,7 @@ export function PackDeviceSelectDialog({
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-xs text-muted-foreground">
-                    无匹配设备
+                    {t('deviceTable.empty')}
                   </td>
                 </tr>
               ) : (
@@ -218,18 +220,18 @@ export function PackDeviceSelectDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting || selected.size === 0}>
             {submitting ? (
               <>
                 <Loader2 className="mr-2 size-4 animate-spin" />
-                处理中...
+                {t('packDialog.submitting')}
               </>
             ) : mode === 'import' ? (
-              `导入选中的 ${selected.size} 个设备`
+              t('packDialog.importSelected', { count: selected.size })
             ) : (
-              '保存选择'
+              t('packDialog.saveSelection')
             )}
           </Button>
         </DialogFooter>

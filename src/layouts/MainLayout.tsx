@@ -30,6 +30,7 @@ import { useOmniToolStore } from '@/pages/omni-tool/store'
 import { OMNI_TOOL_SECTIONS, isOmniToolPath } from '@/pages/omni-tool/sections'
 import { resetApiClient } from '@/services/api'
 import { ENABLE_OMNI_TOOL } from '@/lib/features'
+import { useT } from '@/i18n'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
 import { StatusBar } from '@/components/layout/StatusBar'
 import { TitleBar } from '@/components/layout/TitleBar'
@@ -42,15 +43,6 @@ import ZonePage from '@/pages/zone'
 /** 全局日志区最小高度（0 = 完全隐藏）与默认展开高度 */
 const LOG_MIN_HEIGHT = 0
 const LOG_DEFAULT_EXPANDED = 200
-
-const navItems = [
-  { to: '/zone', label: 'Zone', icon: Bug },
-  { to: '/flash', label: 'Flash', icon: Download },
-  { to: '/commander', label: 'Commander', icon: SquareTerminal },
-  { to: '/rtt', label: 'RTT Viewer', icon: Logs },
-  { to: '/monitor', label: 'Monitor', icon: SquareActivity },
-  { to: '/settings', label: '设置', icon: Settings },
-]
 
 // OMNI Tool：独立顶层入口，置于"工具"分组之上（不并入 /tools 子菜单）
 // 其下再分两个子功能：Boot（给自身刷固件）/ Flasher（在线烧录外部目标）
@@ -69,6 +61,16 @@ const toolsSubItems = [
 ]
 
 export default function MainLayout() {
+  const t = useT()
+  const navItems = [
+    { to: '/zone', label: 'Zone', icon: Bug },
+    { to: '/flash', label: 'Flash', icon: Download },
+    { to: '/commander', label: 'Commander', icon: SquareTerminal },
+    { to: '/rtt', label: 'RTT Viewer', icon: Logs },
+    { to: '/monitor', label: 'Monitor', icon: SquareActivity },
+    { to: '/settings', label: t('nav.settings'), icon: Settings },
+  ]
+
   const { status, port, epoch } = useBackendStatus()
   useProbeWs(port)
   useRttSession()  // 全局 RTT 会话管理（切换页面不停止）
@@ -300,7 +302,7 @@ export default function MainLayout() {
                           isActive={isToolsActive}
                         >
                           <Wrench className="size-[18px]" />
-                          <span className="flex-1 text-left">工具</span>
+                          <span className="flex-1 text-left">{t('nav.tools')}</span>
                           <ChevronDown
                             className={cn('size-4 transition-transform', toolsExpanded && 'rotate-180')}
                           />

@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useT } from '@/i18n'
 
 const TARGET = 'OMNI Link'
 const RANDOM_PHASE_MS = 700
@@ -134,6 +135,7 @@ function useDecodeWord() {
 }
 
 function AboutPlate() {
+  const t = useT()
   const wordRef = useDecodeWord()
 
   return (
@@ -145,7 +147,7 @@ function AboutPlate() {
       {/* 右上角用关闭按钮替代第四颗螺钉 */}
       <DialogClose
         className="absolute right-2 top-2 z-10 flex size-5 items-center justify-center rounded-sm text-[#6b6b6b] transition-colors hover:bg-black/5 hover:text-[#1b1b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        aria-label="关闭"
+        aria-label={t('common.close')}
       >
         <X className="size-3" />
       </DialogClose>
@@ -158,9 +160,9 @@ function AboutPlate() {
         </a>
       </div>
 
-      <DialogTitle className="sr-only">关于 OMNI Link</DialogTitle>
+      <DialogTitle className="sr-only">{t('about.title')}</DialogTitle>
       <DialogDescription className="sr-only">
-        版本 {__APP_VERSION__}，作者 {__APP_AUTHOR__}，GitHub 仓库链接
+        {t('about.description', { version: __APP_VERSION__, author: __APP_AUTHOR__ })}
       </DialogDescription>
     </div>
   )

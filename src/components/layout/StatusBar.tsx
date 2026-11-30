@@ -6,6 +6,7 @@ import { useNotificationStore, type Notification } from '@/stores/notification.s
 import { useRttStore } from '@/stores/rtt.store'
 import { useMonitorStore } from '@/stores/monitor.store'
 import { useZoneStore } from '@/stores/zone.store'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 const typeConfig = {
@@ -57,6 +58,7 @@ function DropdownSelector({
   onSelect: (value: string | number) => void
   disabled?: boolean
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -76,7 +78,7 @@ function DropdownSelector({
         onClick={() => { if (!disabled) setOpen(!open) }}
         disabled={disabled}
         className="flex items-center gap-1 px-2 py-0.5 text-xs hover:bg-statusbar-foreground/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        title={disabled ? '断开连接后才能修改' : label}
+        title={disabled ? t('status.lockedUntilDisconnect') : label}
       >
         <span className="text-statusbar-foreground/60">{label}:</span>
         <span className="text-statusbar-foreground font-medium">{value}</span>
@@ -109,6 +111,7 @@ function DropdownSelector({
 
 /** 通知历史面板 */
 function NotificationHistory() {
+  const t = useT()
   const { history, clearHistory, removeFromHistory, setHistoryVisible } = useNotificationStore()
   const ref = useRef<HTMLDivElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -143,12 +146,12 @@ function NotificationHistory() {
       className="absolute bottom-full right-0 mb-1 w-96 max-h-[400px] flex flex-col rounded-md border border-border bg-popover text-popover-foreground shadow-xl z-[100] select-text"
     >
       <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-        <span className="text-sm font-medium">通知历史</span>
+        <span className="text-sm font-medium">{t('status.notificationHistory')}</span>
         <div className="flex items-center gap-1">
           <button
             onClick={clearHistory}
             className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-            title="清空历史"
+            title={t('status.clearHistory')}
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -164,7 +167,7 @@ function NotificationHistory() {
         {history.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 px-3 py-8 text-muted-foreground">
             <Bell className="size-8 opacity-40" />
-            <span className="text-xs">暂无通知记录</span>
+            <span className="text-xs">{t('status.emptyHistory')}</span>
           </div>
         ) : (
           history.map((n) => {
@@ -187,14 +190,14 @@ function NotificationHistory() {
                         ? 'text-green-500'
                         : 'text-muted-foreground/0 group-hover:text-muted-foreground hover:!text-foreground'
                     )}
-                    title="复制此通知"
+                    title={t('status.copyNotification')}
                   >
                     {copiedId === n.id ? <Check className="size-3" /> : <Copy className="size-3" />}
                   </button>
                   <button
                     onClick={() => removeFromHistory(n.id)}
                     className="p-0.5 text-muted-foreground/0 group-hover:text-muted-foreground hover:!text-destructive transition-colors"
-                    title="删除此通知"
+                    title={t('status.deleteNotification')}
                   >
                     <X className="size-3" />
                   </button>
@@ -209,6 +212,7 @@ function NotificationHistory() {
 }
 
 export function StatusBar() {
+  const t = useT()
   const pendingInterface = useProbeStore((s) => s.pendingInterface)
   const pendingSpeed = useProbeStore((s) => s.pendingSpeed)
   const setPendingInterface = useProbeStore((s) => s.setPendingInterface)
@@ -320,7 +324,7 @@ export function StatusBar() {
         {isOnZonePage && (
           <>
             <div className="w-px h-3 bg-statusbar-foreground/20" />
-            <div className="flex items-center gap-1 px-2" title="调试会话状态">
+            <div className="flex items-center gap-1 px-2" title={t('status.debugSession')}>
               {zoneConnecting ? (
                 <Loader2 className="size-3 animate-spin text-statusbar-foreground/80" />
               ) : zoneActive ? (
@@ -341,7 +345,7 @@ export function StatusBar() {
               </span>
             </div>
             {zonePc !== null && zonePc !== undefined && (
-              <div className="flex items-center gap-1 px-2" title="程序计数器">
+              <div className="flex items-center gap-1 px-2" title={t('status.programCounter')}>
                 <span className="text-statusbar-foreground/80 font-mono">
                   PC=0x{(zonePc ?? 0).toString(16).toUpperCase().padStart(8, '0')}
                 </span>
@@ -354,23 +358,23 @@ export function StatusBar() {
         {rttRunning && (
           <>
             <div className="w-px h-3 bg-statusbar-foreground/20" />
-            <div className="flex items-center gap-1 px-2" title="RTT 会话运行中">
+            <div className="flex items-center gap-1 px-2" title={t('status.rttRunning')}>
               <Activity className="size-3 text-green-600 dark:text-green-400 animate-pulse" />
               <span className="text-statusbar-foreground/80">RTT</span>
             </div>
-            <div className="flex items-center gap-1 px-2" title={`接收：${rttBytesReceived} 字节`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.rttReceived', { bytes: rttBytesReceived })}>
               <ArrowDownToLine className="size-3 text-blue-600 dark:text-blue-300" />
               <span className="text-statusbar-foreground/80 font-mono">{fmtBytes(rttBytesReceived)}</span>
             </div>
-            <div className="flex items-center gap-1 px-2" title={`发送：${rttBytesSent} 字节`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.rttSent', { bytes: rttBytesSent })}>
               <ArrowUpFromLine className="size-3 text-amber-600 dark:text-amber-300" />
               <span className="text-statusbar-foreground/80 font-mono">{fmtBytes(rttBytesSent)}</span>
             </div>
             {rttRecordToFile && (
-              <span className="text-amber-600 dark:text-amber-300 px-1" title="正在录制到文件">●REC</span>
+              <span className="text-amber-600 dark:text-amber-300 px-1" title={t('status.recording')}>●REC</span>
             )}
             {rttSendTiming && (
-              <span className="text-amber-600 dark:text-amber-300 px-1" title="定时发送中">⏱</span>
+              <span className="text-amber-600 dark:text-amber-300 px-1" title={t('status.timerSending')}>⏱</span>
             )}
           </>
         )}
@@ -379,43 +383,54 @@ export function StatusBar() {
         {monRunning && (
           <>
             <div className="w-px h-3 bg-statusbar-foreground/20" />
-            <div className="flex items-center gap-1 px-2" title="Monitor 采样运行中">
+            <div className="flex items-center gap-1 px-2" title={t('status.monitorRunning')}>
               <Activity className={cn('size-3 text-green-600 dark:text-green-400', !monPaused && 'animate-pulse')} />
               <span className="text-statusbar-foreground/80">Monitor</span>
             </div>
             {monPaused && (
-              <div className="flex items-center gap-1 px-2" title="采样已暂停">
-                <span className="text-amber-600 dark:text-amber-300 text-[10px]">已暂停</span>
+              <div className="flex items-center gap-1 px-2" title={t('status.monitorPaused')}>
+                <span className="text-amber-600 dark:text-amber-300 text-[10px]">{t('status.monitorPausedLabel')}</span>
               </div>
             )}
             {monFollow && !monPaused && (
-              <div className="flex items-center gap-1 px-2" title="Follow 模式：X 轴自动跟随最新数据">
+              <div className="flex items-center gap-1 px-2" title={t('status.monitorFollow')}>
                 <span className="text-blue-600 dark:text-blue-300 text-[10px]">Follow</span>
               </div>
             )}
             {monCoreState === 'halted' && (
-              <div className="flex items-center gap-1 px-2" title="目标内核已暂停">
-                <span className="text-amber-600 dark:text-amber-300 text-[10px]">内核暂停</span>
+              <div className="flex items-center gap-1 px-2" title={t('status.coreHalted')}>
+                <span className="text-amber-600 dark:text-amber-300 text-[10px]">{t('status.coreHaltedLabel')}</span>
               </div>
             )}
-            <div className="flex items-center gap-1 px-2" title={`采样模式：${monTransport === 'rtt' ? 'RTT 同步' : 'HSS 异步'}`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.sampleMode', {
+              mode: monTransport === 'rtt' ? t('status.sampleModeRtt') : t('status.sampleModeHss'),
+            })}>
               <span className="text-statusbar-foreground/60 text-[10px]">{monTransport === 'rtt' ? 'RTT' : 'HSS'}</span>
             </div>
-            <div className="flex items-center gap-1 px-2" title={`采样率：${monRateHz} Hz（实际 ${monActualRateHz.toFixed(1)} Hz）`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.sampleRate', { rate: monRateHz, actual: monActualRateHz.toFixed(1) })}>
               <span className="text-statusbar-foreground/60 text-[10px]">{monRateHz >= 1000 ? `${monRateHz / 1000}kHz` : `${monRateHz}Hz`}</span>
               {monActualRateHz > 0 && (
                 <span
                   className={cn('text-[10px]', monActualRateHz < monRateHz * 0.8 ? 'text-amber-600 dark:text-amber-300' : 'text-statusbar-foreground/60')}
-                  title={monActualRateHz < monRateHz * 0.8 ? '实际采样率低于设定值，HSS 模式可能受 SWD 带宽限制' : '实际采样率'}
+                  title={
+                    monActualRateHz < monRateHz * 0.8
+                      ? t('status.sampleRateLow')
+                      : t('status.sampleRateActual')
+                  }
                 >
-                  (实际{monActualRateHz >= 1000 ? `${(monActualRateHz / 1000).toFixed(1)}kHz` : `${monActualRateHz.toFixed(0)}Hz`})
+                  {t('status.sampleRateShort', {
+                    value:
+                      monActualRateHz >= 1000
+                        ? `${(monActualRateHz / 1000).toFixed(1)}kHz`
+                        : `${monActualRateHz.toFixed(0)}Hz`,
+                  })}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1 px-2" title={`监视变量：${monVarCount}`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.monitoredVars', { count: monVarCount })}>
               <span className="text-statusbar-foreground/60 text-[10px]">{monVarCount} vars</span>
             </div>
-            <div className="flex items-center gap-1 px-2" title={`已采集：${monSampleCount} 个采样点`}>
+            <div className="flex items-center gap-1 px-2" title={t('status.samplesCollected', { count: monSampleCount })}>
               <span className="text-statusbar-foreground/60 text-[10px] font-mono">{monSampleCount} pts</span>
             </div>
           </>
@@ -433,7 +448,7 @@ export function StatusBar() {
               'flex items-center gap-1 px-2 py-0.5 rounded transition-colors',
               historyVisible ? 'bg-statusbar-foreground/20' : 'hover:bg-statusbar-foreground/10'
             )}
-            title="通知历史"
+            title={t('status.notificationHistory')}
           >
             <Bell className="size-3.5" />
             {history.length > 0 && (

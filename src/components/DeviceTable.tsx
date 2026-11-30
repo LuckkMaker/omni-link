@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { totalRamKb, ramRegionsTooltip } from '@/lib/device-utils'
 import type { DeviceInfo } from '@shared/types'
+import { useT, type MessageKey } from '@/i18n'
 
 /** 格式化 Flash/RAM 大小：KB → 可读字符串 */
 export function formatSize(kb: number): string {
@@ -12,17 +13,17 @@ export function formatSize(kb: number): string {
 }
 
 /** 设备来源的展示标签与配色 */
-const SOURCE_META: Record<DeviceInfo['source'], { label: string; cls: string }> = {
-  builtin: { label: '内置', cls: 'text-sky-700 bg-sky-100 dark:text-sky-300 dark:bg-sky-950' },
-  pack: { label: 'Pack', cls: 'text-muted-foreground bg-muted' },
-  flm: { label: 'FLM', cls: 'text-violet-700 bg-violet-100 dark:text-violet-300 dark:bg-violet-950' },
+const SOURCE_META: Record<DeviceInfo['source'], { labelKey: MessageKey; cls: string }> = {
+  builtin: { labelKey: 'deviceTable.sourceBuiltin', cls: 'text-sky-700 bg-sky-100 dark:text-sky-300 dark:bg-sky-950' },
+  pack: { labelKey: 'deviceTable.sourcePack', cls: 'text-muted-foreground bg-muted' },
+  flm: { labelKey: 'deviceTable.sourceFlm', cls: 'text-violet-700 bg-violet-100 dark:text-violet-300 dark:bg-violet-950' },
 }
 
-const SOURCE_FILTER_OPTIONS: { value: '' | DeviceInfo['source']; label: string }[] = [
-  { value: '', label: '全部' },
-  { value: 'builtin', label: '内置' },
-  { value: 'pack', label: 'Pack' },
-  { value: 'flm', label: 'FLM' },
+const SOURCE_FILTER_OPTIONS: { value: '' | DeviceInfo['source']; labelKey: MessageKey }[] = [
+  { value: '', labelKey: 'deviceTable.sourceAll' },
+  { value: 'builtin', labelKey: 'deviceTable.sourceBuiltin' },
+  { value: 'pack', labelKey: 'deviceTable.sourcePack' },
+  { value: 'flm', labelKey: 'deviceTable.sourceFlm' },
 ]
 
 /** 列筛选输入框 */
@@ -33,11 +34,12 @@ function ColumnFilter({
   value: string
   onChange: (v: string) => void
 }) {
+  const t = useT()
   return (
     <Input
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder="筛选..."
+      placeholder={t('deviceTable.filterPlaceholder')}
       className="h-7 w-full text-xs text-center"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
@@ -53,6 +55,7 @@ function SourceFilter({
   value: '' | DeviceInfo['source']
   onChange: (v: '' | DeviceInfo['source']) => void
 }) {
+  const t = useT()
   return (
     <select
       value={value}
@@ -62,7 +65,7 @@ function SourceFilter({
     >
       {SOURCE_FILTER_OPTIONS.map((o) => (
         <option key={o.value} value={o.value}>
-          {o.label}
+          {t(o.labelKey)}
         </option>
       ))}
     </select>
@@ -101,6 +104,7 @@ export function DeviceTable({
   showFilters = true,
   showCount = true,
 }: DeviceTableProps) {
+  const t = useT()
   const [filters, setFilters] = useState<{
     vendor: string
     device: string
@@ -141,12 +145,12 @@ export function DeviceTable({
           <thead className="sticky top-0 z-10">
             {/* 表头行 — 用 div 包裹确保不透明背景覆盖 */}
             <tr className="bg-muted text-xs">
-              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[22%]">制造商</th>
-              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[24%]">设备</th>
-              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[12%]">来源</th>
-              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[12%]">内核</th>
-              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[15%]">Flash</th>
-              <th className="border-b border-border px-2 py-2 text-center font-medium w-[15%]">RAM</th>
+              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[22%]">{t('deviceTable.vendor')}</th>
+              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[24%]">{t('deviceTable.device')}</th>
+              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[12%]">{t('deviceTable.source')}</th>
+              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[12%]">{t('deviceTable.core')}</th>
+              <th className="border-b border-r border-border px-2 py-2 text-center font-medium w-[15%]">{t('deviceTable.flash')}</th>
+              <th className="border-b border-border px-2 py-2 text-center font-medium w-[15%]">{t('deviceTable.ram')}</th>
             </tr>
             {/* 筛选输入行 */}
             {showFilters && (
@@ -182,7 +186,7 @@ export function DeviceTable({
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-xs text-muted-foreground">
-                  无匹配设备
+                  {t('deviceTable.empty')}
                 </td>
               </tr>
             ) : (
@@ -212,7 +216,7 @@ export function DeviceTable({
                           src.cls
                         )}
                       >
-                        {src.label}
+                        {t(src.labelKey)}
                       </span>
                     </td>
                     <td className="border-r border-border/50 px-3 py-2 text-center text-muted-foreground">{d.core}</td>
@@ -234,7 +238,10 @@ export function DeviceTable({
       {showCount && (
         <div className="flex items-center justify-end">
           <span className="text-xs text-muted-foreground">
-            共 {loading ? '—' : filtered.length} / {devices.length} 个设备
+            {t('deviceTable.count', {
+              matched: loading ? '—' : filtered.length,
+              total: devices.length,
+            })}
           </span>
         </div>
       )}

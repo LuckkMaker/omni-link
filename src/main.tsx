@@ -6,7 +6,7 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { Toaster } from '@/components/ui/sonner'
-import { initUiTheme, useUiStore } from '@/stores/ui.store'
+import { initUiLanguage, initUiTheme, useUiStore } from '@/stores/ui.store'
 import './styles/globals.css'
 
 // 运行时设置窗口标题（含应用版本号）。
@@ -16,6 +16,9 @@ document.title = `OMNI Link v${__APP_VERSION__}`
 
 // 在 React 渲染前同步主题，避免暗色启动时白闪
 initUiTheme()
+
+// 同步 <html lang>（语言本身由 useUiStore 持久化，切换即时生效）
+initUiLanguage()
 
 // 「跟随系统」模式下监听系统明暗变化
 if (typeof window !== 'undefined' && window.matchMedia) {

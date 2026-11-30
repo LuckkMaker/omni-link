@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Info, CheckCircle2, AlertTriangle, XCircle, Loader2, X, Ban } from 'lucide-react'
 import { useNotificationStore, type Notification } from '@/stores/notification.store'
 import { useFlashStore } from '@/stores/flash.store'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 const typeConfig = {
@@ -13,6 +14,7 @@ const typeConfig = {
 } as const
 
 function NotificationItem({ notification }: { notification: Notification }) {
+  const t = useT()
   const { dismiss } = useNotificationStore()
   const config = typeConfig[notification.type]
   const Icon = config.icon
@@ -83,7 +85,7 @@ function NotificationItem({ notification }: { notification: Notification }) {
               className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive transition-colors"
             >
               <Ban className="size-3" />
-              取消
+              {t('common.cancel')}
             </button>
           </div>
         </div>

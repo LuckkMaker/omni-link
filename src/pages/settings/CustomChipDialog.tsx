@@ -19,6 +19,7 @@ import {
 import { Loader2, FileCode, FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { createCustomDevice, extractFlmInfo } from '@/services/device.service'
 import { useNotificationStore } from '@/stores/notification.store'
+import { useT } from '@/i18n'
 import type { CustomDeviceCreate, DeviceRamRegion } from '@shared/types'
 
 interface CustomChipDialogProps {
@@ -96,13 +97,14 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
   const [creating, setCreating] = useState(false)
   const [extracting, setExtracting] = useState(false)
   const notify = useNotificationStore((s) => s.push)
+  const t = useT()
 
   const update = (key: keyof FormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
   const handleSelectFlm = async () => {
-    const path = await window.electron.openFileDialog({ extensions: ['FLM'], title: '选择 FLM Flash 算法文件', pathKey: 'flm' })
+    const path = await window.electron.openFileDialog({ extensions: ['FLM'], title: t('customChip.dialog.selectFlmFile'), pathKey: 'flm' })
     if (!path) return
     update('flm_path', path)
 
@@ -115,8 +117,8 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
     } catch {
       notify({
         type: 'warning',
-        title: 'FLM 参数提取失败',
-        message: '请手动填写 Flash 基地址与大小，留空则使用 FLM 定义的范围',
+        title: t('customChip.notify.extractFailed'),
+        message: t('customChip.notify.extractFailedHint'),
       })
     } finally {
       setExtracting(false)
@@ -162,8 +164,8 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
   }
 
   const handleSubmit = async () => {
-    if (!form.flm_path) { notify({ type: 'warning', title: '请先选择 FLM 文件' }); return }
-    if (!form.part_number) { notify({ type: 'warning', title: '请输入芯片型号' }); return }
+    if (!form.flm_path) { notify({ type: 'warning', title: t('customChip.notify.flmRequired') }); return }
+    if (!form.part_number) { notify({ type: 'warning', title: t('customChip.notify.partRequired') }); return }
 
     setCreating(true)
     try {
@@ -181,12 +183,12 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
         ram_regions,
       }
       await createCustomDevice(req)
-      notify({ type: 'success', title: `自定义芯片 ${form.part_number} 创建成功` })
+      notify({ type: 'success', title: t('customChip.notify.created', { part: form.part_number }) })
       setForm({ ...EMPTY_FORM, ram_rows: [...EMPTY_FORM.ram_rows] })
       onOpenChange(false)
       onSuccess()
     } catch (e) {
-      notify({ type: 'error', title: '创建自定义芯片失败', message: e instanceof Error ? e.message : String(e) })
+      notify({ type: 'error', title: t('customChip.notify.createFailed'), message: e instanceof Error ? e.message : String(e) })
     } finally {
       setCreating(false)
     }
@@ -206,63 +208,63 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileCode className="size-4" />
-            添加自定义芯片
+            {t('customChip.title')}
           </DialogTitle>
         </DialogHeader>
 
         <div className="-mx-1.5 px-1.5 space-y-4 py-2 max-h-[70vh] overflow-y-auto">
           {/* FLM 文件选择 */}
           <div className="space-y-1.5">
-            <Label>FLM Flash 算法文件</Label>
+            <Label>{t('customChip.field.flmFile')}</Label>
             <div className="flex items-center gap-2">
               <Input
                 value={form.flm_path}
-                placeholder="选择 .FLM 文件..."
-                className="font-mono text-xs"
+                placeholder={t('customChip.placeholder.flmFile')}
+                className="h-8 font-mono text-xs"
                 readOnly
               />
-              <Button variant="outline" size="sm" onClick={handleSelectFlm} disabled={extracting}>
+              <Button variant="outline" size="sm" className="h-8" onClick={handleSelectFlm} disabled={extracting}>
                 {extracting ? <Loader2 className="size-3.5 animate-spin" /> : <FolderOpen className="size-3.5" />}
-                选择文件
+                {t('customChip.action.chooseFile')}
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              FLM 文件包含 Flash 擦除/编程算法，可从芯片厂商获取或从 CMSIS-Pack 中提取
+              {t('customChip.hint.flmFile')}
             </p>
           </div>
 
           {/* 基本信息分组 */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>芯片型号 <span className="text-red-500">*</span></Label>
+              <Label>{t('customChip.field.partNumber')} <span className="text-red-500">*</span></Label>
               <Input
                 value={form.part_number}
                 onChange={(e) => update('part_number', e.target.value)}
                 placeholder="my-custom-mcu"
-                className="font-mono text-xs"
+                className="h-8 font-mono text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label>显示名称</Label>
+              <Label>{t('customChip.field.displayName')}</Label>
               <Input
                 value={form.display_name}
                 onChange={(e) => update('display_name', e.target.value)}
-                placeholder="留空则使用型号"
-                className="text-xs"
+                placeholder={t('customChip.placeholder.displayName')}
+                className="h-8 text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label>厂商</Label>
+              <Label>{t('deviceTable.vendor')}</Label>
               <Input
                 value={form.vendor}
                 onChange={(e) => update('vendor', e.target.value)}
-                className="text-xs"
+                className="h-8 text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label>内核</Label>
+              <Label>{t('deviceTable.core')}</Label>
               <Select value={form.core} onValueChange={(v) => update('core', v)}>
-                <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {CORE_OPTIONS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
@@ -272,59 +274,59 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
 
           {/* Flash 区域分组 */}
           <div className="rounded-md border border-border p-3 space-y-3">
-            <p className="text-xs font-medium text-muted-foreground">Flash 区域</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('customChip.flashRegion')}</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">基地址</Label>
+                <Label className="text-xs">{t('customChip.field.flashBase')}</Label>
                 <Input
                   value={form.flash_base_address}
                   onChange={(e) => update('flash_base_address', e.target.value)}
-                  placeholder="自动从 FLM 提取"
-                  className="font-mono text-xs"
+                  placeholder={t('customChip.placeholder.autoFromFlm')}
+                  className="h-8 font-mono text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">大小 (KB)</Label>
+                <Label className="text-xs">{t('customChip.field.sizeKb')}</Label>
                 <Input
                   type="number"
                   value={form.flash_size}
                   onChange={(e) => update('flash_size', e.target.value)}
-                  placeholder="自动从 FLM 提取"
-                  className="text-xs tabular-nums"
+                  placeholder={t('customChip.placeholder.autoFromFlm')}
+                  className="h-8 text-xs tabular-nums"
                 />
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              留空则使用 FLM 文件定义的 Flash 范围，页/扇区大小也由 FLM 决定
+              {t('customChip.hint.flashRange')}
             </p>
           </div>
 
           {/* RAM 区域分组（支持多个） */}
           <div className="rounded-md border border-border p-3 space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-muted-foreground">RAM 区域</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('customChip.ramRegion')}</p>
               <Button variant="ghost" size="sm" onClick={addRamRow} className="h-6 px-2 text-xs">
                 <Plus className="size-3 mr-1" />
-                添加
+                {t('customChip.action.add')}
               </Button>
             </div>
             {form.ram_rows.map((row, idx) => (
               <div key={idx} className="flex items-end gap-2">
                 <div className="space-y-1.5 flex-1">
-                  <Label className="text-xs">基地址 {idx + 1}</Label>
+                  <Label className="text-xs">{t('customChip.field.ramBase', { index: idx + 1 })}</Label>
                   <Input
                     value={row.start}
                     onChange={(e) => updateRamRow(idx, { start: e.target.value })}
-                    className="font-mono text-xs"
+                    className="h-8 font-mono text-xs"
                   />
                 </div>
                 <div className="space-y-1.5 w-24">
-                  <Label className="text-xs">大小 (KB)</Label>
+                  <Label className="text-xs">{t('customChip.field.sizeKb')}</Label>
                   <Input
                     type="number"
                     value={row.length_kb}
                     onChange={(e) => updateRamRow(idx, { length_kb: e.target.value })}
-                    className="text-xs tabular-nums"
+                    className="h-8 text-xs tabular-nums"
                   />
                 </div>
                 <label className="flex items-center gap-1 text-xs text-muted-foreground pb-2 whitespace-nowrap cursor-pointer">
@@ -334,7 +336,7 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
                     onChange={() => updateRamRow(idx, { is_default: true })}
                     className="size-3"
                   />
-                  默认
+                  {t('customChip.default')}
                 </label>
                 {form.ram_rows.length > 1 && (
                   <Button
@@ -349,16 +351,16 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
               </div>
             ))}
             <p className="text-xs text-muted-foreground">
-              一个芯片可能有多个 RAM 区域（如 SRAM + CCM），标记为「默认」的区域将作为主 RAM
+              {t('customChip.hint.ramRegions')}
             </p>
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)}>取消</Button>
+          <Button variant="outline" onClick={() => handleOpenChange(false)}>{t('common.cancel')}</Button>
           <Button onClick={handleSubmit} disabled={creating}>
             {creating ? <Loader2 className="size-4 animate-spin" /> : null}
-            添加芯片
+            {t('customChip.action.submit')}
           </Button>
         </DialogFooter>
       </DialogContent>
