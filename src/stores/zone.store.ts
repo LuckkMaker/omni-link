@@ -153,6 +153,8 @@ interface ZoneStore {
   sessionStatus: 'idle' | 'connecting' | 'active'
   /** 会话版本号：每次 start/stop/断开时递增，用于拦截跨会话的僵尸异步回调（如被 stop 中断的 startSession 仍置 active） */
   sessionNonce: number
+  /** 当前调试会话绑定的探针 uid：与"顶部选中的探针"解耦，避免探针列表刷新/切换导致会话与检查器串到别的探针 */
+  sessionUid: string | null
 
   // ── 断点 ───────────────────────────────────
   breakpoints: SourceBreakpoint[]
@@ -228,6 +230,12 @@ interface ZoneStore {
   reset: (uid: string, mode?: ZoneResetMode) => Promise<void>
   /** 停止调试会话（断开探针连接） */
   stopSession: (uid: string) => Promise<void>
+  /**
+   * 仅本地结束会话 UI 状态（不访问后端）。
+   * 统一供 stopSession 成功、探针断开/拔出、启动中途失联等场景复用，
+   * 避免"从设备图标断开"与"Stop Session"两条路径清理范围不一致。
+   */
+  endSessionLocal: () => void
   refreshStatus: (uid: string) => Promise<void>
 
   /** 源码断点：切换某行断点并刷新列表 */
@@ -278,6 +286,7 @@ export const useZoneStore = create<ZoneStore>()(
       state: 'disconnected',
       sessionStatus: 'idle',
       sessionNonce: 0,
+      sessionUid: null,
       pc: null,
       currentFunction: null,
       busy: false,
@@ -599,6 +608,38 @@ export const useZoneStore = create<ZoneStore>()(
         }
       },
 
+      endSessionLocal: () => {
+        const hadSession = get().sessionStatus !== 'idle' || get().sessionUid !== null
+        const nonce = get().sessionNonce + 1
+        set({
+          state: 'disconnected',
+          sessionStatus: 'idle',
+          sessionUid: null,
+          sessionNonce: nonce,
+          pc: null,
+          currentFunction: null,
+          busy: false,
+          breakpoints: [],
+          // 断开即停止周期刷新（按钮仅在会话 active 时可切换，此处复位避免残留高亮）
+          refreshMode: 'on_stop',
+          // 只有真正结束了会话才清 ELF 派生数据；单纯断开探针（从未启动会话）时
+          // 保留用户已加载的符号，避免无意义地反复重载。
+          ...(hadSession
+            ? {
+                elfPath: null,
+                sourceFiles: [],
+                openFiles: [],
+                activeSourceFile: null,
+                closedByUser: [],
+                followSource: true,
+                disasmAvailable: false,
+              }
+            : {}),
+        })
+        // 解除会话探针锁定：之后设备选择器可正常跟随用户选择
+        useProbeStore.getState().pinProbe(null)
+      },
+
       stopSession: async (uid) => {
         // 递增会话版本号：使任何进行中的 startSession 回调失效，防止「点 stop 后，旧 start 仍在
         // 烧录/复位，随后又回头把 sessionStatus 置回 active」的僵尸启动覆盖 stop 状态。
@@ -606,26 +647,8 @@ export const useZoneStore = create<ZoneStore>()(
         set({ busy: true, error: null, sessionNonce: nonce })
         try {
           await probeService.disconnectProbe(uid)
-          // 停止会话：全量重置会话态。ELF 派生数据（elfPath/sourceFiles/openFiles/activeSourceFile）
-          // 与 PC 跟随状态（closedByUser/followSource/pc/currentFunction）必须一并清空——
-          // 否则下次 start 时 elfLoaded 不翻转、fetch 面板不重拉，且被用户关闭过的文件会一直
-          // 阻塞运行指示自动跟随，导致「面板加载不到内容 / 运行指示跳转不到对应文件」。
-          set({
-            state: 'disconnected',
-            sessionStatus: 'idle',
-            pc: null,
-            currentFunction: null,
-            busy: false,
-            breakpoints: [],
-            elfPath: null,
-            sourceFiles: [],
-            openFiles: [],
-            activeSourceFile: null,
-            closedByUser: [],
-            followSource: true,
-            // 停止会话时自动停止周期刷新（按钮仅在会话 active 时可切换，此处复位避免残留高亮）
-            refreshMode: 'on_stop',
-          })
+          // 停止会话：全量重置会话态（与"探针断开"共用同一套复位逻辑）
+          get().endSessionLocal()
           zoneLog('info', 'Zone Stop debug session')
           useNotificationStore.getState().push({
             type: 'success',
@@ -791,7 +814,10 @@ export const useZoneStore = create<ZoneStore>()(
         // 若期间被 stopSession/断开 bump 过（版本号已变），则本次启动的烧录/复位/刷新回调
         // 一律作废，避免旧会话在 stop 之后回头把 sessionStatus 置回 active。
         const nonce = get().sessionNonce + 1
-        set({ busy: true, error: null, followSource: true, sessionStatus: 'connecting', sessionNonce: nonce })
+        set({ busy: true, error: null, followSource: true, sessionStatus: 'connecting', sessionNonce: nonce, sessionUid: uid })
+        // 锁定会话探针：调试期间顶部设备选择器/状态栏必须跟随会话探针，
+        // 不能被探针列表的瞬态变化切到其他探针（如同时插着的 J-Link）
+        useProbeStore.getState().pinProbe(uid)
         // 每个会话启动方式绑定所需连接模式
         const connectMode: ConnectMode = mode === 'download_reset' ? 'halt' : 'attach'
         const labels: Record<ZoneStartMode, string> = {
@@ -827,11 +853,15 @@ export const useZoneStore = create<ZoneStore>()(
             target,
           })
           useNotificationStore.getState().update(notifId, { message: '正在加载 ELF 符号...' })
+          zoneLog('info', `Zone Load ELF uid=${uid} path=${path}`)
           // 2. 加载 ELF 符号（静默模式，避免与下方会话通知重复弹窗）
           const ok = await get().loadElf(uid, path, true)
           if (!ok) {
             // loadElf 失败：恢复 idle（其内部已写 busy:false/error），避免停留在 connecting
-            if (get().sessionNonce === nonce) set({ sessionStatus: 'idle' })
+            if (get().sessionNonce === nonce) {
+              set({ sessionStatus: 'idle' })
+              useProbeStore.getState().pinProbe(null)
+            }
             useNotificationStore.getState().dismiss(notifId)
             return false
           }
@@ -887,7 +917,10 @@ export const useZoneStore = create<ZoneStore>()(
           const fallback = err instanceof Error ? err.message : 'Start session failed'
           const msg = detail ?? fallback
           // 仅当仍由本次启动负责状态（未被 stop 覆盖）时才写回 idle/error
-          if (get().sessionNonce === nonce) set({ busy: false, error: msg, sessionStatus: 'idle' })
+          if (get().sessionNonce === nonce) {
+            set({ busy: false, error: msg, sessionStatus: 'idle', sessionUid: null })
+            useProbeStore.getState().pinProbe(null)
+          }
           useNotificationStore.getState().update(notifId, {
             type: 'error',
             title: '会话启动失败',

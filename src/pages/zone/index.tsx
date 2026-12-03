@@ -105,8 +105,25 @@ export default function ZonePage() {
     const uid = s.selectedUid
     return uid ? s.probes.find((p) => p.uid === uid) ?? null : null
   })
-  const isConnected = selectedProbe?.state === 'connected'
-  const uid = selectedProbe?.uid ?? null
+  // 会话启动后，检查器/反汇编/断点必须始终绑定"会话的探针"，而不是顶部当前选中的探针。
+  // 否则探针列表刷新（如 ST-Link 被 WinUSB 独占后短暂从枚举消失再出现）把 selectedUid
+  // 切到另一支探针（如 J-Link）时，这里会误判"未连接"，整页会话状态被重置成 disconnected
+  // （表现就是加载后界面显示 link 断开、断点报"探针未连接"）。
+  const sessionUid = useZoneStore((s) => s.sessionUid)
+  const sessionStatus = useZoneStore((s) => s.sessionStatus)
+  const sessionProbe = useProbeStore((s) =>
+    sessionUid ? s.probes.find((p) => p.uid === sessionUid) ?? null : null
+  )
+  const isConnected = sessionUid
+    // 会话绑定的探针暂时从列表消失（枚举/独占瞬态）时保持连接态，避免误重置会话；
+    // 会话进行中探针出现瞬态 connecting（如配置弹窗再次点"连接"，后端实际是复用连接）
+    // 也不视为断开，否则会把正常会话误复位成 idle。
+    ? (sessionProbe
+        ? sessionProbe.state === 'connected' ||
+          (sessionProbe.state === 'connecting' && sessionStatus !== 'idle')
+        : true)
+    : selectedProbe?.state === 'connected'
+  const uid = sessionUid ?? selectedProbe?.uid ?? null
 
   // 左侧 dock 宽度（0 = 隐藏）
   const [sourceWidth, setSourceWidth] = useState(SOURCE_PANEL_DEFAULT)
@@ -128,24 +145,15 @@ export default function ZonePage() {
 
   // 连接断开时重置调试状态，避免残留
   const refreshStatus = useZoneStore((s) => s.refreshStatus)
-  const setState = useZoneStore((s) => s.setState)
-  const setBreakpoints = useZoneStore((s) => s.setBreakpoints)
   useEffect(() => {
     if (isConnected && uid) {
       void refreshStatus(uid)
     } else {
-      setState('disconnected')
-      // 断开/重连后清除调试会话状态与断点，避免 UI 残留；并递增版本号，
-      // 使发起于旧会话的僵尸异步回调（如仍在烧录/刷新的 startSession）失效
-      useZoneStore.setState((s) => ({
-        sessionStatus: 'idle',
-        sessionNonce: s.sessionNonce + 1,
-        // 断开即停止会话：周期刷新一并复位，避免按钮残留高亮
-        refreshMode: 'on_stop',
-      }))
-      useZoneStore.getState().breakpoints.length > 0 && setBreakpoints([])
+      // 探针断开/拔出（含启动中途失联）：统一走 zone.store 的全量会话复位，
+      // 与 "Stop Session" 使用同一套清理逻辑，避免两条断开路径清理范围不一致。
+      useZoneStore.getState().endSessionLocal()
     }
-  }, [isConnected, uid, refreshStatus, setState, setBreakpoints])
+  }, [isConnected, uid, refreshStatus])
 
   // 跟踪 PC 所在函数：暂停时把 PC 解析为函数名，供 Step Out 按钮禁用判断（非函数行禁用）
   const setCurrentFunction = useZoneStore((s) => s.setCurrentFunction)
@@ -174,7 +182,7 @@ export default function ZonePage() {
   // 状态不会自动同步到 store —— 必须主动轮询才能把 run→halt 的转变反映到 state/pc，
   // 否则断点命中后界面仍停留在"运行中"，表现为"没停在断点处"。
   // 仅会话 active 时轮询：连接/启动/停止过渡期不查询，避免旧会话的过期状态经轮询写入。
-  const sessionStatus = useZoneStore((s) => s.sessionStatus)
+  // 仅会话 active 时轮询：连接/启动/停止过渡期不查询，避免旧会话的过期状态经轮询写入。
   useEffect(() => {
     if (!isConnected || !uid || sessionStatus !== 'active') return
     // 250ms 轮询：断点命中（目标自行 halt）的检测延迟从 ≤1s 降到 ≤250ms，

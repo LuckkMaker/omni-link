@@ -568,13 +568,15 @@ export async function zoneDisasm(
   uid: string,
   address: number,
   length = 64,
-  maxInstructions = 32
+  maxInstructions = 32,
+  elfPath?: string | null
 ): Promise<DisasmResult> {
   const client = await api()
   const { data } = await client.post(`/api/probes/${uid}/zone/disasm`, {
     address,
     length,
     max_instructions: maxInstructions,
+    ...(elfPath ? { elf_path: elfPath } : {}),
   })
   return data as DisasmResult
 }

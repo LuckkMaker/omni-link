@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { wsClient } from '@/services/ws'
 import { useProbeStore } from '@/stores/probe.store'
+import { useZoneStore } from '@/stores/zone.store'
 import { useFlashStore } from '@/stores/flash.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { useLogStore } from '@/stores/log.store'
@@ -50,13 +51,26 @@ export function useProbeWs(port: number | null): void {
     const unsubDisconnected = wsClient.on('probe.disconnected', (data) => {
       const d = data as ProbeDisconnectedData
       store.onProbeDisconnected(d.uid)
+      // 会话探针断开：显式结束本地会话。不能只依赖 probes 列表推导——
+      // 探针条目已从列表移除时（独占/枚举瞬态），页面侧会按"暂时缺失"保持连接态，
+      // 导致会话停留在 active 的假状态。
+      const zs = useZoneStore.getState()
+      if (zs.sessionStatus === 'active' && zs.sessionUid === d.uid) {
+        zs.endSessionLocal()
+      }
     })
 
     // 订阅仿真器热插拔 — 刷新仿真器列表
     const unsubAdded = wsClient.on('probe.added', () => {
       store.fetchProbes()
     })
-    const unsubRemoved = wsClient.on('probe.removed', () => {
+    const unsubRemoved = wsClient.on('probe.removed', (data) => {
+      // 会话探针被拔出：立即结束本地会话（等列表刷新时条目已消失，页面侧无法再判断）
+      const d = data as { uid?: string }
+      const zs = useZoneStore.getState()
+      if (d.uid && zs.sessionStatus === 'active' && zs.sessionUid === d.uid) {
+        zs.endSessionLocal()
+      }
       store.fetchProbes()
     })
 

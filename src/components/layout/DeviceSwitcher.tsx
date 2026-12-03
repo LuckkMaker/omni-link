@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
 import { useProbeStore } from '@/stores/probe.store'
+import { useZoneStore } from '@/stores/zone.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useOmniToolStore } from '@/pages/omni-tool/store'
 import { ENABLE_OMNI_TOOL } from '@/lib/features'
@@ -56,7 +57,19 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   const { status } = useBackendStatus()
   const selectedProbe = getSelectedProbe()
   const target = getSelectedTarget()
-  const isConnected = selectedProbe?.state === 'connected'
+  // 会话进行中（connecting/active）时以会话为准：后端已确认持有会话，
+  // 即使探针列表快照/瞬态事件把该探针状态覆盖成非 connected，也不应显示"未连接"。
+  const zoneSessionUid = useZoneStore((s) => s.sessionUid)
+  const zoneSessionStatus = useZoneStore((s) => s.sessionStatus)
+  const sessionHoldsProbe =
+    zoneSessionUid !== null && zoneSessionUid === selectedProbe?.uid && zoneSessionStatus !== 'idle'
+  // 展示/交互用状态：会话持有该探针时固定按 connected 处理
+  const effectiveState: ProbeState | undefined = selectedProbe
+    ? sessionHoldsProbe
+      ? 'connected'
+      : selectedProbe.state
+    : undefined
+  const isConnected = effectiveState === 'connected'
 
   // 当前设备显示名
   const currentDeviceName = target
@@ -144,7 +157,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   // 连接/断开（调试探针）
   const toggleProbeConnection = () => {
     if (!selectedProbe) return
-    if (selectedProbe.state === 'connected') {
+    if (effectiveState === 'connected') {
       disconnectProbe(selectedProbe.uid)
       return
     }
@@ -153,7 +166,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
       setConfigDialogOpen(true)
       return
     }
-    if (selectedProbe.state === 'disconnected' || selectedProbe.state === 'error') {
+    if (effectiveState === 'disconnected' || effectiveState === 'error') {
       connectProbe(selectedProbe.uid)
     }
   }
@@ -163,7 +176,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   if (collapsed) {
     const isOmni = ENABLE_OMNI_TOOL && source === 'omni'
     const connected = isOmni ? omniConnected : isConnected
-    const spinning = isOmni ? omniBusy : connecting || selectedProbe?.state === 'connecting'
+    const spinning = isOmni ? omniBusy : connecting || effectiveState === 'connecting'
     const onClick = connected
       ? isOmni
         ? () => useOmniToolStore.getState().disconnect()
@@ -318,8 +331,8 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                   text={
                     currentDeviceName
                       ? currentDeviceName
-                      : selectedProbe
-                        ? t(stateLabelKeys[selectedProbe.state])
+                      : effectiveState
+                        ? t(stateLabelKeys[effectiveState])
                         : t('deviceSwitcher.clickToSelectProbe')
                   }
                   className="text-xs text-muted-foreground"
@@ -332,7 +345,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
             {selectedProbe && (
               <button
                 onClick={toggleProbeConnection}
-                disabled={connecting || selectedProbe.state === 'connecting'}
+                disabled={connecting || effectiveState === 'connecting'}
                 title={
                   connecting
                     ? t('deviceSwitcher.processing')
@@ -349,7 +362,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                 )}
               >
-                {connecting || selectedProbe.state === 'connecting' ? (
+                {connecting || effectiveState === 'connecting' ? (
                   <RefreshCw className="size-4 animate-spin" />
                 ) : isConnected ? (
                   <Link2 className="size-4" />

@@ -219,6 +219,10 @@ export function StatusBar() {
   const setPendingSpeed = useProbeStore((s) => s.setPendingSpeed)
   const selectedUid = useProbeStore((s) => s.selectedUid)
   const probes = useProbeStore((s) => s.probes)
+  // Zone 会话绑定的探针优先：会话启动后状态栏必须跟随会话探针，
+  // 不能因探针列表瞬态变化（Windows WinUSB 独占导致枚举短暂缺失）显示成未连接
+  const zoneSessionUid = useZoneStore((s) => s.sessionUid)
+  const zoneSessionStatus = useZoneStore((s) => s.sessionStatus)
   const { history, historyVisible, toggleHistory } = useNotificationStore()
 
   // RTT 统计信息（运行时显示在中间）
@@ -239,9 +243,19 @@ export function StatusBar() {
   const monSampleCount = useMonitorStore((s) => s.samples.length)
   const monTransport = useMonitorStore((s) => s.transport)
 
-  const probe = probes.find((p) => p.uid === selectedUid) ?? null
-  const isConnected = probe?.state === 'connected'
-  const isConnecting = probe?.state === 'connecting'
+  const activeUid = zoneSessionUid ?? selectedUid
+  const probe = probes.find((p) => p.uid === activeUid) ?? null
+  // 会话已绑定但探针条目暂缺（独占/重连瞬间）：按会话状态保持"已连接"，避免误报 Disconnected
+  const sessionBound = zoneSessionUid !== null
+  // 会话进行中（connecting/active）即视为持有连接：避免探针列表快照/瞬态事件
+  // 把该探针状态覆盖成非 connected 时，状态栏误报 Disconnected
+  const sessionHoldsProbe = sessionBound && zoneSessionStatus !== 'idle'
+  const isConnected = probe
+    ? probe.state === 'connected' || sessionHoldsProbe
+    : sessionBound
+  const isConnecting =
+    !isConnected &&
+    (probe?.state === 'connecting' || (sessionBound && zoneSessionStatus === 'connecting'))
   const speedLabel = SPEED_OPTIONS.find((s) => s.value === pendingSpeed)?.label ?? `${pendingSpeed} Hz`
   const interfaceDisabled = isConnected || isConnecting
 
@@ -251,7 +265,7 @@ export function StatusBar() {
   const zoneState = useZoneStore((s) => s.state)
   const zonePc = useZoneStore((s) => s.pc)
   const zoneBusy = useZoneStore((s) => s.busy)
-  const zoneSession = useZoneStore((s) => s.sessionStatus)
+  const zoneSession = zoneSessionStatus
   // 基于会话生命周期描述状态，区分「会话未启动」与「目标已连接」：
   // connecting/busy → 连接中；active → 目标 halted/running；idle → 无会话
   const zoneConnecting = zoneSession === 'connecting' || zoneBusy

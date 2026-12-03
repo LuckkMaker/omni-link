@@ -26,6 +26,29 @@ function probeLog(level: 'info' | 'warning' | 'error', message: string) {
 /** 调试接口类型 */
 export type DebugInterface = 'swd' | 'jtag'
 
+/**
+ * 运行期见过的探针 uid（不持久化）。
+ * 用于区分两种情况：
+ *  - 探针暂时从枚举消失（WinUSB 独占 / 停止会话后的短暂重枚举）→ 必须保留当前选中项；
+ *  - 用户真的换了另一支探针 → 也绝不自动切走，否则会在错误的板子上烧录固件。
+ * 只有从未选过探针时才自动选列表第一个。
+ */
+const seenProbeUids = new Set<string>()
+
+/** 计算刷新列表后的选中探针：锁定 > 曾见过/仍在列表 > 列表第一个 */
+function resolveSelectedUid(
+  probes: ProbeWithState[],
+  selectedUid: string | null,
+  pinnedUid: string | null
+): string | null {
+  for (const p of probes) seenProbeUids.add(p.uid)
+  if (pinnedUid) return pinnedUid
+  if (selectedUid && (probes.some((p) => p.uid === selectedUid) || seenProbeUids.has(selectedUid))) {
+    return selectedUid
+  }
+  return probes.length > 0 ? probes[0].uid : null
+}
+
 /** 连接模式选项 */
 export const CONNECT_MODE_OPTIONS: { label: string; value: ConnectMode; desc: string }[] = [
   {
@@ -71,6 +94,8 @@ interface ProbeStore {
   probes: ProbeWithState[]
   /** 当前选中的仿真器 UID */
   selectedUid: string | null
+  /** 会话锁定的仿真器 UID：调试会话期间固定选中它，探针列表瞬态变化不得自动切走 */
+  pinnedUid: string | null
   /** pyOCD 支持的目标型号列表 */
   targetList: string[]
   /** 设备目录（来自 device_info.json） */
@@ -121,6 +146,8 @@ interface ProbeStore {
   fetchJlinkDevices: () => Promise<void>
   /** 选中仿真器 */
   selectProbe: (uid: string | null) => void
+  /** 锁定/解除锁定会话探针（uid 非空时同时选中它） */
+  pinProbe: (uid: string | null) => void
   /** 设置连接前配置 */
   setPendingTarget: (partNumber: string | null) => void
   setPendingInterface: (iface: DebugInterface) => void
@@ -151,6 +178,7 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
   // ── 初始状态 ──────────────────────────
   probes: [],
   selectedUid: null,
+  pinnedUid: null,
   targetList: [],
   deviceList: [],
   jlinkDevices: [],
@@ -187,12 +215,17 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
     set({ loadingProbes: true, error: null })
     try {
       const probes = await probeService.listProbes()
-      // 未选中仿真器时，默认选中第一个
-      const currentUid = get().selectedUid
-      const autoUid = currentUid && probes.some((p) => p.uid === currentUid)
-        ? currentUid
-        : probes.length > 0 ? probes[0].uid : null
-      set({ probes, selectedUid: autoUid, loadingProbes: false })
+      // 选中项保持策略（见 resolveSelectedUid）：
+      // 1) 会话锁定的探针优先；
+      // 2) 保持用户当前选择——即使本轮枚举暂时看不到它（WinUSB 独占/停止后短暂重枚举），
+      //    也不自动切到另一支探针，避免"在 J-Link 连接的板子上烧录 G474 固件"这类事故；
+      // 3) 从未选过时才回退第一个。
+      const { selectedUid, pinnedUid } = get()
+      set({
+        probes,
+        selectedUid: resolveSelectedUid(probes, selectedUid, pinnedUid),
+        loadingProbes: false,
+      })
     } catch (err) {
       const msg = err instanceof Error ? err.message : '获取仿真器列表失败'
       set({ loadingProbes: false, error: msg })
@@ -240,6 +273,13 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
   },
 
   selectProbe: (uid) => set({ selectedUid: uid }),
+
+  pinProbe: (uid) =>
+    set((state) => ({
+      pinnedUid: uid,
+      // 锁定时同步选中，让顶部设备选择器/状态栏立刻跟随会话探针
+      selectedUid: uid ?? state.selectedUid,
+    })),
 
   setPendingTarget: (partNumber) => set({ pendingTarget: partNumber }),
   setPendingInterface: (iface) => set({ pendingInterface: iface }),
@@ -372,17 +412,13 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
   onProbeList: (probes) => {
     set((state) => ({
       probes,
-      // 保持已选中的仿真器（如果仍然存在）
-      selectedUid:
-        state.selectedUid && probes.some((p) => p.uid === state.selectedUid)
-          ? state.selectedUid
-          : probes.length > 0
-            ? probes[0].uid
-            : null,
+      // 与 fetchProbes 一致：锁定/当前选择优先，列表瞬态变化不切走选中项
+      selectedUid: resolveSelectedUid(probes, state.selectedUid, state.pinnedUid),
     }))
   },
 
   onProbeConnected: (uid, target) => {
+    const known = get().probes.some((p) => p.uid === uid)
     set((state) => ({
       probes: state.probes.map((p) =>
         p.uid === uid
@@ -390,6 +426,9 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
           : p
       ),
     }))
+    // 探针被独占期间可能已从列表移除：重连成功后主动刷新一次，
+    // 让"已连接"能落回列表（后端会把持有活动会话的探针补回枚举结果）
+    if (!known) void get().fetchProbes()
   },
 
   onProbeDisconnected: (uid) => {

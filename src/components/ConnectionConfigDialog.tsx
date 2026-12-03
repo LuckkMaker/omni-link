@@ -78,6 +78,9 @@ function genericCoreName(devices: JLinkDeviceInfo[], core: string | undefined | 
 /** localStorage key：记录「运行到 main()」开关，跨会话保持一致（含已连接快速启动路径） */
 export const RUN_TO_MAIN_KEY = 'omni_link_run_to_main'
 
+/** localStorage key：记录上次使用的 ELF/AXF 路径，启动会话时预填，避免每次重新选择 */
+export const LAST_ELF_KEY = 'omni_link_last_elf'
+
 interface ConnectionConfigDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -220,6 +223,14 @@ export function ConnectionConfigDialog({
     }
   }, [open, status, initialError, startOnConfirm, startConnected, showOmniTab, fetchProbes, fetchDevices, deviceList.length])
 
+  // 启动会话时预填上次使用的 ELF/AXF（仍可点击"选择"更换）。
+  // 仅在打开对话框时执行一次：后续连接状态变化不会覆盖用户已选的文件。
+  useEffect(() => {
+    if (!open || !startOnConfirm) return
+    const saved = localStorage.getItem(LAST_ELF_KEY)
+    if (saved) setElfPath(saved)
+  }, [open, startOnConfirm])
+
   // OMNI Tool tab：进入时扫描一次，之后仅由刷新按钮手动触发。
   // 不做定时轮询——每次扫描都会切换 refreshing 并替换 devices 数组，
   // 会让设备下拉反复重渲染，出现闪烁。
@@ -304,6 +315,8 @@ export function ConnectionConfigDialog({
     if (path) {
       setElfPath(path)
       setElfError(null)
+      // 记住最近使用的固件，下次启动会话时预填
+      localStorage.setItem(LAST_ELF_KEY, path)
     }
   }
 
@@ -322,6 +335,8 @@ export function ConnectionConfigDialog({
       const path = elfPath
       const runToMainValue = runToMain
       localStorage.setItem(RUN_TO_MAIN_KEY, runToMain ? '1' : '0')
+      // 记住本次启动使用的固件路径（下一次启动直接预填，仍可更换）
+      localStorage.setItem(LAST_ELF_KEY, path)
       onOpenChange(false)
       setErrorMsg(null)
       setProbeError(null)

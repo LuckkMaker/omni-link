@@ -37,6 +37,8 @@ interface LogConsoleProps {
 /** 共享日志控制台组件，可被 Flash / RTT / Commander 等页面复用 */
 export function LogConsole({ logs, onClear, title = '日志', headerExtra }: LogConsoleProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  // 鼠标是否在日志区域内：Ctrl+A 只在"人在日志区操作"时拦截
+  const hoverRef = useRef(false)
 
   // 自动滚动到底部
   useEffect(() => {
@@ -45,18 +47,35 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     }
   }, [logs])
 
-  // Ctrl+A 全选日志区内所有文本
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
-      e.preventDefault()
+  // Ctrl+A 全选日志区内所有文本。
+  // 用 document 级监听：点击日志区后焦点可能落在 body/其他控件上，只挂在容器上的
+  // onKeyDown 不会触发，浏览器默认的"全选整页"就会把日志区外的内容一起选中。
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      if (e.key.toLowerCase() !== 'a') return
       const el = scrollRef.current
       if (!el) return
+      // 正在输入框/下拉里操作时不拦截
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return
+      }
+      // 仅当鼠标悬停在日志区，或焦点在日志区内时，把全选范围限定为日志内容
+      if (!hoverRef.current && !el.contains(document.activeElement)) return
+      e.preventDefault()
       const range = document.createRange()
       range.selectNodeContents(el)
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
+      el.focus({ preventScroll: true })
     }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
   // Ctrl+C 复制选中文本
@@ -133,8 +152,14 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
         <div
           ref={scrollRef}
           tabIndex={0}
-          onKeyDown={handleKeyDown}
           onCopy={handleCopy}
+          onMouseEnter={() => {
+            hoverRef.current = true
+          }}
+          onMouseLeave={() => {
+            hoverRef.current = false
+          }}
+          onMouseDown={() => scrollRef.current?.focus()}
           className="h-full overflow-y-auto px-3 pb-2 font-mono text-xs leading-relaxed outline-none"
         >
           {logs.length === 0 ? (
