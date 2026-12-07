@@ -28,7 +28,7 @@
 | `/api/probes/{uid}/target` | GET | 获取当前目标信息 |
 | `/api/probes/{uid}/target` | POST | 手动设置目标芯片型号 |
 | `/api/probes/{uid}/status` | GET | 获取探针状态 |
-| `/api/probes/{uid}/state` | GET | 探针生命周期快照（连接态、固件代际、RTT/Monitor 状态、当前活动） |
+| `/api/probes/{uid}/state` | GET | 探针生命周期快照（连接态、固件代际、RTT/Monitor 状态、暂停归属、当前活动） |
 | `/api/probes/refresh` | POST | 手动刷新探针列表 |
 | `/api/targets` | GET | 列出所有支持的 MCU 型号 |
 | `/api/targets/{part_number}` | GET | 获取指定 MCU 信息 |
