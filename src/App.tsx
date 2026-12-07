@@ -14,6 +14,7 @@ import FaultAnalyzer from './pages/tools/fault-analyzer'
 import MapAnalyzer from './pages/tools/map-analyzer'
 import NumberConverter from './pages/tools/number-converter'
 import FileChecksum from './pages/tools/file-checksum'
+import { GlobalConfirmDialog } from './components/GlobalConfirmDialog'
 import { ENABLE_OMNI_TOOL } from './lib/features'
 
 /** 临时错误边界：捕获渲染错误并显示，避免白屏无法诊断（定位后移除） */
@@ -67,6 +68,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppReadySignal />
+      <GlobalConfirmDialog />
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<Navigate to="/zone" replace />} />

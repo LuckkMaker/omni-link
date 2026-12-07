@@ -1,16 +1,21 @@
 import { create } from 'zustand'
 import type { ProbeWithState, TargetInfo, DeviceInfo, JLinkDeviceInfo } from '@shared/types'
 import * as probeService from '@/services/probe.service'
-import type { ConnectMode } from '@/services/probe.service'
+import { isConnectCancelled, type ConnectMode } from '@/services/probe.service'
 import { listTargets } from '@/services/target.service'
 import { listDevices, listAllJLinkDevices } from '@/services/device.service'
 import { useNotificationStore } from './notification.store'
 import { useLogStore } from './log.store'
 
-/** 从 FastAPI 错误响应中提取后端返回的 detail（字符串）错误详情 */
+/** 从 FastAPI 错误响应中提取后端返回的 detail（字符串或结构化对象的 message） */
 function extractApiDetail(err: unknown): string | null {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
-  return typeof detail === 'string' ? detail : null
+  if (typeof detail === 'string') return detail
+  if (detail && typeof detail === 'object') {
+    const message = (detail as { message?: unknown }).message
+    if (typeof message === 'string') return message
+  }
+  return null
 }
 
 /** 写全局日志（探针连接/断开归属 system 来源） */
@@ -328,6 +333,18 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       }
       probeLog('info', `仿真器连接成功（${uid}）`)
     } catch (err) {
+      // 用户取消强制接管：恢复未连接态，不弹"连接失败"
+      if (isConnectCancelled(err)) {
+        set((state) => ({
+          probes: state.probes.map((p) =>
+            p.uid === uid ? { ...p, state: 'disconnected' as const } : p
+          ),
+          connecting: false,
+          error: null,
+        }))
+        probeLog('warning', `已取消接管仿真器（${uid}）`)
+        return
+      }
       const fallback = err instanceof Error ? err.message : '连接仿真器失败'
       // 优先使用后端返回的 detail（如底层错误详情），否则退回通用 500 信息
       const detail = extractApiDetail(err)

@@ -10,6 +10,7 @@ import type {
   BreakpointUpdate,
 } from '@/services/zone.service'
 import * as probeService from '@/services/probe.service'
+import { isConnectCancelled } from '@/services/probe.service'
 import { useProbeStore } from '@/stores/probe.store'
 import type { ConnectMode } from '@/services/probe.service'
 import { programFlash } from '@/services/flash.service'
@@ -911,6 +912,15 @@ export const useZoneStore = create<ZoneStore>()(
           })
           return true
         } catch (err) {
+          // 用户取消强制接管探针：不是会话故障，直接回到空闲态
+          if (isConnectCancelled(err)) {
+            if (get().sessionNonce === nonce) {
+              set({ busy: false, error: null, sessionStatus: 'idle', sessionUid: null })
+              useProbeStore.getState().pinProbe(null)
+            }
+            useNotificationStore.getState().dismiss(notifId)
+            return false
+          }
           // 优先展示后端返回的明确原因（如探针未连接、目标未选择、烧录失败等），
           // 避免只显示 axios 的 "Request failed with status code 500" 让用户无法理解。
           const detail = extractApiErrorDetail(err)

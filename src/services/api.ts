@@ -21,7 +21,7 @@ async function getBaseURL(): Promise<string> {
   }
   if (!port) {
     // 后端尚未就绪，不缓存，抛异常让调用方在 status 就绪后重试
-    throw new Error('Python backend not ready (port unknown)')
+    throw new Error('本地后端服务尚未启动，请点击顶部菜单栏「应用」→「重启后端」重新拉起')
   }
 
   baseURL = `http://127.0.0.1:${port}`
@@ -38,6 +38,25 @@ export async function api(): Promise<AxiosInstance> {
     timeout: 10000,
     headers: { 'Content-Type': 'application/json' }
   })
+
+  client.interceptors.response.use(
+    (response) => response,
+    (error: { code?: string; response?: unknown }) => {
+      // 后端进程未启动/已退出时，axios 只给 "Network Error"（连接被拒，无 response）。
+      // 换成可执行的提示，并清掉缓存的客户端——后端重启后端口会变，下次调用需重新获取。
+      if (error?.code === 'ERR_NETWORK') {
+        resetApiClient()
+        return Promise.reject(
+          new Error(
+            '无法连接本地后端服务（可能未启动或已退出）。' +
+              '请点击顶部菜单栏「应用」→「重启后端」重新拉起，若仍失败请查看后端日志。'
+          )
+        )
+      }
+      return Promise.reject(error)
+    }
+  )
+
   return client
 }
 
