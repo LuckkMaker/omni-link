@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Eraser, Trash2, Download, Keyboard, MessageSquare, FileDown, ListChecks,
   Play, Pause, RotateCcw, Square, Loader2, ScanSearch, MoreHorizontal,
@@ -15,12 +15,19 @@ import {
 } from '@/components/ui/select'
 import { useRttStore, type RttScanMode } from '@/stores/rtt.store'
 import { useNotificationStore } from '@/stores/notification.store'
-import { rttService } from '@/services/rtt.service'
+import {
+  rttService,
+  type RttAttachResult,
+  type RttCandidate,
+  type RttStartOptions,
+  type RttStartResult,
+} from '@/services/rtt.service'
 import { CHECKSUM_OPTIONS, type ChecksumType } from '@/utils/checksum'
 import { cn } from '@/lib/utils'
 import { SaveFormatDialog } from './SaveFormatDialog'
 import { SendFileButton } from './SendFileButton'
 import { ScanSettingsDialog } from './ScanSettingsDialog'
+import { ControlBlockDialog } from './ControlBlockDialog'
 
 /** 扫描模式在会话控制行的简短标签 */
 const SCAN_MODE_LABEL: Record<RttScanMode, string> = {
@@ -43,6 +50,17 @@ const CHECKSUM_END_OPTIONS = [
   { label: '倒数第3字节', value: -4 },
   { label: '倒数第4字节', value: -5 },
 ]
+
+/** 从 axios 错误响应中提取后端 HTTPException 的 detail 字段 */
+function extractErrorMessage(e: unknown): string {
+  const axiosErr = e as { response?: { data?: { detail?: string } }; message?: string }
+  return axiosErr.response?.data?.detail ?? (e instanceof Error ? e.message : String(e))
+}
+
+/** 控制块地址格式化：0x20000840 */
+function formatAddress(address: number): string {
+  return `0x${address.toString(16).toUpperCase().padStart(8, '0')}`
+}
 
 interface ConfigPanelProps {
   uid: string | null
@@ -229,99 +247,213 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
   // 用序号把"迟到的结果"丢掉，避免已停止后又弹"启动成功"、或把 running 置回 true。
   const opSeqRef = useRef(0)
 
+  // 多控制块场景：扫描到多个候选时由用户选择（boot + app 双固件）
+  const [controlBlockCandidates, setControlBlockCandidates] = useState<RttCandidate[]>([])
+  const [showControlBlockDialog, setShowControlBlockDialog] = useState(false)
+
+  // 探针断开时关掉选择弹窗，避免对着已断开的探针点选
+  useEffect(() => {
+    if (!connected) setShowControlBlockDialog(false)
+  }, [connected])
+
+  /** 启动成功后的统一状态落地 */
+  const applyStartResult = useCallback((result: RttStartResult) => {
+    const { setChannels, setRunning, setSelectedUpChannel, setSelectedDownChannel } = useRttStore.getState()
+    setChannels(result.up_channels, result.down_channels)
+    setRunning(true)
+    setSelectedUpChannel(result.up_channel)
+    setSelectedDownChannel(result.down_channel)
+    useRttStore.getState().resetTabs()
+  }, [])
+
+  /**
+   * 执行一次启动请求。
+   * 后端失败时返回 HTTP 400（Axios 会 reject），这里统一转成 success=false，
+   * 避免调用方把"地址失效/控制块不存在"当成异常直接终止而不做回退处理。
+   */
+  const runStart = useCallback(async (opts: RttStartOptions): Promise<RttStartResult> => {
+    if (!uid) {
+      return {
+        success: false, up_channels: [], down_channels: [],
+        up_channel: 0, down_channel: 0, error: '未选择探针',
+      }
+    }
+    try {
+      const result = await rttService.start(uid, opts)
+      if (result.success) applyStartResult(result)
+      return result
+    } catch (e) {
+      return {
+        success: false, up_channels: [], down_channels: [],
+        up_channel: 0, down_channel: 0, error: extractErrorMessage(e),
+      }
+    }
+  }, [uid, applyStartResult])
+
+  /**
+   * 执行一次 attach（扫描 + 启动一次完成）。
+   * 后端用 error_code 表达预期失败，异常统一转成 internal，调用方无需解析文案。
+   */
+  const runAttach = useCallback(async (opts: RttStartOptions): Promise<RttAttachResult> => {
+    if (!uid) {
+      return {
+        success: false, up_channels: [], down_channels: [],
+        up_channel: 0, down_channel: 0, error: '未选择探针',
+        error_code: 'not_connected',
+      }
+    }
+    try {
+      const result = await rttService.attach(uid, opts)
+      if (result.success) applyStartResult(result)
+      return result
+    } catch (e) {
+      return {
+        success: false, up_channels: [], down_channels: [],
+        up_channel: 0, down_channel: 0, error: extractErrorMessage(e),
+        error_code: 'internal',
+      }
+    }
+  }, [uid, applyStartResult])
+
+  /** 把过期的启动进度通知收掉，避免一直转圈 */
+  const settleStale = useCallback((notifId: string) => {
+    useNotificationStore.getState().update(notifId, {
+      type: 'info',
+      title: 'RTT 启动结果已忽略',
+      message: '启动期间会话状态已变化',
+      autoClose: true,
+      autoCloseDelay: 3000,
+    })
+  }, [])
+
   const handleStart = useCallback(async () => {
     if (!uid) return
     const seq = ++opSeqRef.current
-    const {
-      setStarting,
-      setError,
-      setChannels,
-      setRunning,
-      setSelectedUpChannel,
-      setSelectedDownChannel,
-      selectedUpChannel,
-      selectedDownChannel,
-      scanMode: mode,
-      scanAddress,
-      scanSize,
-    } = useRttStore.getState()
-    setStarting(true)
-    setError(null)
+    const st = useRttStore.getState()
+    st.setStarting(true)
+    st.setError(null)
     // 整合"启动中"与"已完成"为同一条通知：先以 progress 显示，完成后 update 为 success/error
     const notifId = useNotificationStore.getState().push({
       type: 'progress',
       title: 'RTT 会话启动中',
-      message: '正在与下位机建立 RTT 连接...',
+      message: st.scanMode === 'auto' ? '正在扫描 RTT 控制块...' : '正在与下位机建立 RTT 连接...',
     })
-    try {
-      const result = await rttService.start(uid, {
-        up_channel: selectedUpChannel,
-        down_channel: selectedDownChannel,
-        // 自动检测不传 address/size；指定地址只传 address；地址范围两者都传
-        ...(mode === 'auto' ? {} : { address: scanAddress }),
-        ...(mode === 'range' ? { size: scanSize } : {}),
-      })
-      // 期间用户点了停止/又发起新的启动：这次结果已过期，不能改 UI 状态，
-      // 也要把这条 progress 通知收掉（否则会永远转圈）。
-      if (seq !== opSeqRef.current) {
-        useNotificationStore.getState().update(notifId, {
-          type: 'info',
-          title: 'RTT 启动结果已忽略',
-          message: '启动期间会话状态已变化',
-          autoClose: true,
-          autoCloseDelay: 3000,
-        })
-        return
-      }
-      if (result.success) {
-        setChannels(result.up_channels, result.down_channels)
-        setRunning(true)
-        setSelectedUpChannel(result.up_channel)
-        setSelectedDownChannel(result.down_channel)
-        useRttStore.getState().resetTabs()
-        useNotificationStore.getState().update(notifId, {
-          type: 'success',
-          title: 'RTT 会话已启动',
-          message: `Up: Channel ${result.up_channel}, Down: Channel ${result.down_channel}`,
-          autoClose: true,
-          autoCloseDelay: 3000,
-        })
-      } else {
-        setError(result.error || '启动失败')
-        useNotificationStore.getState().update(notifId, {
-          type: 'error',
-          title: 'RTT 启动失败',
-          message: result.error || '未知错误',
-          autoClose: true,
-          autoCloseDelay: 5000,
-        })
-      }
-    } catch (e) {
-      if (seq !== opSeqRef.current) {
-        useNotificationStore.getState().update(notifId, {
-          type: 'info',
-          title: 'RTT 启动结果已忽略',
-          message: '启动期间会话状态已变化',
-          autoClose: true,
-          autoCloseDelay: 3000,
-        })
-        return
-      }
-      // 从 axios 错误响应中提取后端 HTTPException 的 detail 字段
-      const axiosErr = e as { response?: { data?: { detail?: string } }; message?: string }
-      const msg = axiosErr.response?.data?.detail ?? (e instanceof Error ? e.message : String(e))
-      setError(msg)
+
+    const channelOpts = () => {
+      const s = useRttStore.getState()
+      return { up_channel: s.selectedUpChannel, down_channel: s.selectedDownChannel }
+    }
+    const fail = (message: string) => {
+      useRttStore.getState().setError(message)
       useNotificationStore.getState().update(notifId, {
         type: 'error',
         title: 'RTT 启动失败',
-        message: msg,
+        message,
         autoClose: true,
         autoCloseDelay: 8000,
       })
-    } finally {
-      if (seq === opSeqRef.current) setStarting(false)
     }
-  }, [uid])
+
+    try {
+      let result: RttStartResult | null = null
+      let usedAddress: number | undefined
+
+      if (st.scanMode === 'auto') {
+        // 自动模式：一次 attach 完成"扫描当前控制块 + 启动"。
+        // boot/app 互跳后旧地址属于另一个固件，因此不做地址记忆、不复用旧地址。
+        const attached = await runAttach(channelOpts())
+        if (seq !== opSeqRef.current) { settleStale(notifId); return }
+
+        if (attached.error_code === 'multiple_candidates') {
+          setControlBlockCandidates(attached.candidates ?? [])
+          setShowControlBlockDialog(true)
+          useRttStore.getState().setStarting(false)
+          useNotificationStore.getState().update(notifId, {
+            type: 'info',
+            title: '发现多个 RTT 控制块',
+            message: '请在弹窗中选择当前固件对应的控制块',
+            autoClose: true,
+            autoCloseDelay: 5000,
+          })
+          return
+        }
+
+        usedAddress = attached.address
+        result = attached
+      } else {
+        // 指定地址 / 地址范围：尊重用户配置，不做扫描
+        usedAddress = st.scanAddress
+        result = await runStart({
+          ...channelOpts(),
+          address: st.scanAddress,
+          ...(st.scanMode === 'range' ? { size: st.scanSize } : {}),
+        })
+      }
+
+      if (seq !== opSeqRef.current) { settleStale(notifId); return }
+      if (!result || !result.success) { fail(result?.error || '启动失败'); return }
+
+      useNotificationStore.getState().update(notifId, {
+        type: 'success',
+        title: 'RTT 会话已启动',
+        message: `Up: Channel ${result.up_channel}, Down: Channel ${result.down_channel}`
+          + (usedAddress !== undefined ? ` · 控制块 ${formatAddress(usedAddress)}` : ''),
+        autoClose: true,
+        autoCloseDelay: 3000,
+      })
+    } catch (e) {
+      if (seq !== opSeqRef.current) { settleStale(notifId); return }
+      fail(extractErrorMessage(e))
+    } finally {
+      if (seq === opSeqRef.current) useRttStore.getState().setStarting(false)
+    }
+  }, [uid, runStart, runAttach, settleStale])
+
+  /** 多控制块弹窗：用户选择某个控制块后启动 */
+  const handleSelectControlBlock = useCallback(async (candidate: RttCandidate) => {
+    if (!uid) return
+    setShowControlBlockDialog(false)
+    const seq = ++opSeqRef.current
+    const st = useRttStore.getState()
+    st.setStarting(true)
+    st.setError(null)
+    const notifId = useNotificationStore.getState().push({
+      type: 'progress',
+      title: 'RTT 会话启动中',
+      message: `正在连接控制块 ${formatAddress(candidate.address)}...`,
+    })
+    const finishError = (message: string) => {
+      useRttStore.getState().setError(message)
+      useNotificationStore.getState().update(notifId, {
+        type: 'error',
+        title: 'RTT 启动失败',
+        message,
+        autoClose: true,
+        autoCloseDelay: 8000,
+      })
+    }
+    try {
+      const result = await runAttach({
+        up_channel: st.selectedUpChannel,
+        down_channel: st.selectedDownChannel,
+        address: candidate.address,
+      })
+      if (seq !== opSeqRef.current) { settleStale(notifId); return }
+      if (!result.success) { finishError(result.error || '启动失败'); return }
+      useNotificationStore.getState().update(notifId, {
+        type: 'success',
+        title: 'RTT 会话已启动',
+        message: `Up: Channel ${result.up_channel}, Down: Channel ${result.down_channel} · 控制块 ${formatAddress(candidate.address)}`,
+        autoClose: true,
+        autoCloseDelay: 3000,
+      })
+    } catch (e) {
+      if (seq !== opSeqRef.current) { settleStale(notifId); return }
+      finishError(extractErrorMessage(e))
+    } finally {
+      if (seq === opSeqRef.current) useRttStore.getState().setStarting(false)
+    }
+  }, [uid, runStart, runAttach, settleStale])
 
   const handleStop = useCallback(async () => {
     if (!uid) return
@@ -338,7 +470,13 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     })
   }, [uid])
 
-  const canStart = !!uid && connected && !running && !starting
+  /** 弹窗内"重新扫描"：关闭弹窗后走完整启动流程（重新扫描候选） */
+  const handleRescanControlBlocks = useCallback(() => {
+    setShowControlBlockDialog(false)
+    void handleStart()
+  }, [handleStart])
+
+  const canStart = !!uid && connected && !running && !starting && !showControlBlockDialog
 
   const dataSize = activeTab?.bufferSize ?? 0
 
@@ -638,7 +776,22 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
       </div>
 
       <SaveFormatDialog open={showSaveDialog} onOpenChange={setShowSaveDialog} onConfirm={handleSave} dataSize={dataSize} />
-      <ScanSettingsDialog open={showScanDialog} onOpenChange={setShowScanDialog} />
+      <ScanSettingsDialog
+        open={showScanDialog}
+        onOpenChange={setShowScanDialog}
+        onRescan={() => {
+          setShowScanDialog(false)
+          handleRescanControlBlocks()
+        }}
+        canRescan={!!uid && connected && !running && !starting}
+      />
+      <ControlBlockDialog
+        open={showControlBlockDialog}
+        candidates={controlBlockCandidates}
+        onOpenChange={setShowControlBlockDialog}
+        onSelect={(candidate) => { void handleSelectControlBlock(candidate) }}
+        onRescan={handleRescanControlBlocks}
+      />
     </div>
   )
 }

@@ -37,6 +37,8 @@ class WsClient {
     this.ws.onopen = () => {
       this.reconnectAttempts = 0
       this._startPing()
+      // 建链/重连成功：各模块借此与后端对账（断线期间可能错过状态事件）
+      this._dispatch('ws.connected', {})
     }
 
     this.ws.onmessage = (ev: MessageEvent) => {

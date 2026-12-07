@@ -188,6 +188,7 @@ interface RttState {
   /** 扫描范围大小（range 模式生效） */
   scanSize: number
 
+
   // ── 发送配置 ──────────────────────────
   /** hex 发送模式 */
   sendHex: boolean
@@ -248,6 +249,8 @@ interface RttState {
   setScanMode: (mode: RttScanMode) => void
   setScanAddress: (address: number) => void
   setScanSize: (size: number) => void
+  /** 记住某探针上次使用的控制块地址 */
+
 
   addLog: (log: LogEvent) => void
   clearLogs: () => void
@@ -385,6 +388,7 @@ export const useRttStore = create<RttState>((set, get) => ({
     try { localStorage.setItem(SCAN_SIZE_KEY, String(v)) } catch { /* ignore */ }
     set({ scanSize: v })
   },
+
 
   // 发送配置 setter（带持久化）
   setSendHex: (on) => {

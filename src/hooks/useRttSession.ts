@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { wsClient } from '@/services/ws'
 import { useRttStore } from '@/stores/rtt.store'
 import { useLogStore } from '@/stores/log.store'
 import { useProbeStore } from '@/stores/probe.store'
+import { useNotificationStore } from '@/stores/notification.store'
 import { rttService } from '@/services/rtt.service'
 
 /**
@@ -48,6 +49,22 @@ export function useRttSession() {
       const payload = data as { uid: string; reason: string }
       if (payload.uid !== uidRef.current) return
       setRunning(false)
+      if (payload.reason === 'reset') {
+        // 复位/固件切换后原控制块已失效：下次启动会重新扫描当前控制块
+        logEvent({
+          level: 'warning',
+          message: '检测到目标复位或固件切换，RTT 会话已停止，请重新启动',
+          timestamp: new Date().toISOString(),
+        })
+        useNotificationStore.getState().push({
+          type: 'warning',
+          title: 'RTT 会话已随复位停止',
+          message: '目标复位或固件切换后控制块可能已变化，请重新启动 RTT',
+          autoClose: true,
+          autoCloseDelay: 6000,
+        })
+        return
+      }
       logEvent({ level: 'info', message: `RTT 会话已停止 (${payload.reason})`, timestamp: new Date().toISOString() })
     })
 
@@ -106,4 +123,68 @@ export function useRttSession() {
       // 注意：断开时不清空 Tab 缓冲，保留已接收数据显示在终端上
     }
   }, [isConnected, selectedUid, setRunning])
+
+  /**
+   * 与后端对账 RTT 运行状态。
+   *
+   * `running` 只由 WS 事件置位，一旦漏掉一条 `rtt.stopped`（WS 重连、渲染进程
+   * 重载、事件发送时 UI 尚未订阅），UI 会长期显示"运行中"而后端其实已停止。
+   * 页面挂载 / WS 重连 / 探针重连时用 `/probes/{uid}/state` 校正一次。
+   */
+  const reconcile = useCallback(async (uid: string) => {
+    // 启动请求进行中时以启动流程为准，避免扫描结果被对账覆盖
+    if (useRttStore.getState().starting) return
+    const snap = await rttService.getState(uid)
+    if (!snap) {
+      // 后端没有该探针的上下文（后端重启/已断开）：不可能存在 RTT 会话，
+      // 清掉前端残留的"运行中"，否则会一直显示运行但没有任何数据。
+      if (useRttStore.getState().running) {
+        useRttStore.getState().setRunning(false)
+        logEvent({
+          level: 'warning',
+          message: '已与后端同步：RTT 会话不存在（后端已重启或探针已断开）',
+          timestamp: new Date().toISOString(),
+        })
+      }
+      return
+    }
+    const st = useRttStore.getState()
+    if (snap.rtt?.running) {
+      if (st.running) return
+      // 后端在跑但前端不知道：补齐通道信息（不重置 Tab，避免丢掉已收到的数据）
+      // getChannels 失败会 reject，这里吞掉并按"状态未知"处理，避免未捕获的 Promise 异常
+      const channels = await rttService.getChannels(uid).catch(() => null)
+      if (!channels || !channels.success) return
+      st.setChannels(channels.up_channels, channels.down_channels)
+      st.setSelectedUpChannel(channels.up_channel)
+      st.setSelectedDownChannel(channels.down_channel)
+      st.setRunning(true)
+      logEvent({
+        level: 'info',
+        message: '已与后端同步：RTT 会话正在运行',
+        timestamp: new Date().toISOString(),
+      })
+    } else if (st.running) {
+      st.setRunning(false)
+      logEvent({
+        level: 'warning',
+        message: '已与后端同步：RTT 会话已停止',
+        timestamp: new Date().toISOString(),
+      })
+    }
+  }, [logEvent])
+
+  // 探针连接/切换时对账（首次挂载也覆盖）
+  useEffect(() => {
+    if (!isConnected || !selectedUid) return
+    void reconcile(selectedUid)
+  }, [isConnected, selectedUid, reconcile])
+
+  // WS 建链/重连成功后对账（断线期间可能错过状态事件）
+  useEffect(() => {
+    return wsClient.on('ws.connected', () => {
+      const uid = uidRef.current
+      if (uid) void reconcile(uid)
+    })
+  }, [reconcile])
 }
