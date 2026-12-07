@@ -122,6 +122,7 @@ npm run package:clean       # 清理后重新打包
 | `docs/tech/api.md` | 后端 REST / WebSocket API |
 | `docs/rule/ui-rules.md` | UI 设计规则（颜色、排版、布局、组件） |
 | `docs/tech/pyocd-reference.md` | pyOCD 命令参考 |
+| `docs/reference/framework.md` | 调试后端框架设计（探针生命周期 / 暂停归属 / RTT 与 Monitor 数据通路） |
 | `vendor/omni-cli/docs/cli-coverage.md` | CLI 命令覆盖情况（独立仓库） |
 | `vendor/omni-backend/docs/protocol.md` | 后端协议唯一来源（服务发现 / 版本 / 流式游标） |
 | `vendor/omni-backend/docs/migration.md` | 后端迁出 GUI 仓库的记录与取舍 |
