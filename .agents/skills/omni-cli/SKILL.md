@@ -544,7 +544,7 @@ try { ... } finally {
 | `reset --mode break-symbol` 8 s 未命中 | 固件与 ELF 不匹配，或断点地址不执行 | 确认固件/ELF 一致，先用 `src line` 核对地址 |
 | 脚本断言 RTT 失败但人眼看得到 | 文本里有 ANSI 转义和 `\r\n` | 先剥 ANSI（`omni_cli.strip_ansi()`），正则容忍行尾 |
 | `probe connect` 报目标未支持 | 型号不在内置库，也没挂 Pack | `pack import` 持久导入，或 `--pack` 临时挂包 |
-| `device info` 查不到型号 | 设备库型号为小写 | 用 `g32f463xc` 这类小写写法 |
+| `device info` 查不到型号 | 设备库型号为小写 | 用 `g32f463rc` 这类小写写法 |
 | Keil/Ozone 连不上探针 | 后端占着 J-Link | `omni backend stop` |
 | 手工 `backend stop` 把 OMNI Link 桌面端的后端也停了 | `stop` 停的是当前记录的后端，不区分谁拉起 | 脚本只停自己启动的资源；手工执行前确认 GUI 没在用 |
 | `--managed` 下挂的临时 Pack 下一步就没了 | 命令结束即关停后端 | 多步操作先 `omni backend start` |

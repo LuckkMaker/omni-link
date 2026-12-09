@@ -116,8 +116,10 @@ OMNI Link 是一站式嵌入式开发工作台，提供 Zone 代码和性能调�
 
 | 型号 | 内核 | Flash | RAM |
 |------|------|-------|-----|
-| G32F401x8 | Cortex-M4F | 64 KB | 16 KB |
-| G32F463xC | Cortex-M4F | 256 KB | 128 KB |
+| G32F401C8 / G32F401T8 / G32F401K8 | Cortex-M4F | 64 KB | 16 KB |
+| G32F462KC / G32F462CC / G32F462RC | Cortex-M4F | 256 KB | 128 KB |
+| G32F463KC / G32F463CC / G32F463RC | Cortex-M4F | 256 KB | 128 KB |
+| G32F464KC / G32F464CC / G32F464RC / G32F464CF / G32F464RF | Cortex-M4F | 256 KB | 128 KB |
 
 > APM32F4xx 系列按 Flash 容量合并为通用型号：xB=128 KB、xC=256 KB、xE=512 KB、xG=1 MB，覆盖同容量不同封装的细分型号（如 APM32F407xE 覆盖 APM32F407RE/VE/ZE/IE）。
 
