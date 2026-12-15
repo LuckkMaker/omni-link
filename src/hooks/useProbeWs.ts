@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { wsClient } from '@/services/ws'
+import * as zoneService from '@/services/zone.service'
 import { useProbeStore } from '@/stores/probe.store'
 import { useZoneStore } from '@/stores/zone.store'
 import { useFlashStore } from '@/stores/flash.store'
@@ -59,6 +60,19 @@ export function useProbeWs(port: number | null): void {
         zs.endSessionLocal()
       }
     })
+
+    // 后端重启后（WS 端口变化）服务端会话已随进程消失：不等用户点 Stop，先校验一次，
+    // 避免 Zone 停留在 active 的假会话（寄存器/断点/反汇编全部失效却仍显示调试中）。
+    const zs = useZoneStore.getState()
+    if (zs.sessionStatus === 'active' && zs.sessionUid) {
+      const sessionUid = zs.sessionUid
+      zoneService.zoneStatus(sessionUid).catch(() => {
+        const cur = useZoneStore.getState()
+        if (cur.sessionStatus === 'active' && cur.sessionUid === sessionUid) {
+          cur.endSessionLocal()
+        }
+      })
+    }
 
     // 订阅仿真器热插拔 — 刷新仿真器列表
     const unsubAdded = wsClient.on('probe.added', () => {
