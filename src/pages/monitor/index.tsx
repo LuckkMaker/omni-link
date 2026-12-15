@@ -68,7 +68,11 @@ export default function MonitorPage() {
   const [fitNotice, setFitNotice] = useState<string | null>(null)
   const notifIdRef = useRef<string | null>(null)
 
-  // ── 初始化：拉取状态与变量列表 ──
+  const setElfLoaded = useMonitorStore((s) => s.setElfLoaded)
+
+  // ── 初始化/重连：拉取状态与变量列表 ──
+  // 依赖 isConnected：探针断开重连后必须重新对齐后端状态（后端断连时会停止采样、
+  // 释放 ELF 缓存），否则界面还显示"已加载 ELF/运行中"，但后端实际没有。
   useEffect(() => {
     if (!uid) return
     monitorService.status(uid).then((st) => {
@@ -76,11 +80,12 @@ export default function MonitorPage() {
       setPaused(st.paused)
       if (st.rate_hz > 0) setRateHz(st.rate_hz)
       if (st.actual_rate_hz !== undefined) setActualRateHz(st.actual_rate_hz)
+      setElfLoaded(Boolean(st.elf_loaded))
     }).catch(() => { /* ignore */ })
     monitorService.getVariables(uid).then((res) => {
       useMonitorStore.getState().setVariables(res.variables)
     }).catch(() => { /* ignore */ })
-  }, [uid, setRunning, setPaused, setRateHz, setActualRateHz])
+  }, [uid, isConnected, setRunning, setPaused, setRateHz, setActualRateHz, setElfLoaded])
 
   // ── 运行中定期刷新实际采样率 ──
   useEffect(() => {
@@ -95,7 +100,11 @@ export default function MonitorPage() {
 
   // ── 目标内核状态轮询（连接时定期查询 Run/Halt 状态）──
   useEffect(() => {
-    if (!uid || !isConnected) return
+    if (!uid || !isConnected) {
+      // 断连后内核状态无从得知，置为未知，避免按钮沿用断连前的 Run/Halt
+      setCoreState('unknown')
+      return
+    }
     const poll = async () => {
       try {
         const r = await monitorService.deviceState(uid)
@@ -183,7 +192,20 @@ export default function MonitorPage() {
       setPaused(payload.paused)
     })
 
-    return () => { offSample(); offStarted(); offStopped(); offError(); offInfo() }
+    // 采样中内核被暂停：变量值不会变化（波形是一条直线），明确提示而不是让用户猜
+    const offWarning = wsClient.on('monitor.warning', (data: unknown) => {
+      const payload = data as { uid: string; message: string }
+      if (payload.uid !== uid) return
+      pushNotification({
+        type: 'warning',
+        title: '目标内核已暂停',
+        message: payload.message,
+        autoClose: true,
+        autoCloseDelay: 6000,
+      })
+    })
+
+    return () => { offSample(); offStarted(); offStopped(); offError(); offInfo(); offWarning() }
   }, [uid, appendSamples, setRunning, setPaused, setStarting, setError, updateNotification, pushNotification])
 
   // ── 采样控制：启动/暂停/停止 ──

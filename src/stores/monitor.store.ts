@@ -117,6 +117,8 @@ interface MonitorState {
   setCoreState: (state: 'running' | 'halted' | 'unknown') => void
 
   setElf: (path: string, count: number) => void
+  /** 与后端 elf_loaded 对齐（断连后后端会释放 ELF 缓存） */
+  setElfLoaded: (loaded: boolean) => void
   setElfChanged: (v: boolean) => void
   setVariables: (vars: MonitorVariable[]) => void
   addVariable: (v: MonitorVariable) => void
@@ -277,6 +279,9 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
   setCoreState: (state) => set({ coreState: state }),
 
   setElf: (path, count) => set({ elfPath: path, elfLoaded: true, symbolCount: count, elfChanged: false }),
+  setElfLoaded: (loaded) => set((s) => (
+    s.elfLoaded === loaded ? s : { elfLoaded: loaded, symbolCount: loaded ? s.symbolCount : 0 }
+  )),
   setElfChanged: (v) => set({ elfChanged: v }),
 
   setVariables: (vars) => {
