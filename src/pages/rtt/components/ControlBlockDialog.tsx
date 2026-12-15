@@ -76,9 +76,10 @@ export function ControlBlockDialog({
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
                 Up {channelSummary(candidate.up_channels)}
-                <span className="mx-1.5">·</span>
+              </div>
+              <div className="truncate text-xs text-muted-foreground">
                 Down {channelSummary(candidate.down_channels)}
               </div>
             </button>

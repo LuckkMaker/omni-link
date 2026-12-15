@@ -378,7 +378,7 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
           return
         }
 
-        usedAddress = attached.address
+        usedAddress = attached.address ?? undefined
         result = attached
       } else {
         // 指定地址 / 地址范围：尊重用户配置，不做扫描
