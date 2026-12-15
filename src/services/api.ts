@@ -41,7 +41,7 @@ export async function api(): Promise<AxiosInstance> {
 
   client.interceptors.response.use(
     (response) => response,
-    (error: { code?: string; response?: unknown }) => {
+    (error: { code?: string; response?: { data?: { detail?: unknown } } }) => {
       // 后端进程未启动/已退出时，axios 只给 "Network Error"（连接被拒，无 response）。
       // 换成可执行的提示，并清掉缓存的客户端——后端重启后端口会变，下次调用需重新获取。
       if (error?.code === 'ERR_NETWORK') {
@@ -52,6 +52,12 @@ export async function api(): Promise<AxiosInstance> {
               '请点击顶部菜单栏「应用」→「重启后端」重新拉起，若仍失败请查看后端日志。'
           )
         )
+      }
+      // FastAPI 把失败原因放在 response.data.detail，不透传的话界面只能显示
+      // "Request failed with status code 400"，用户看不到"为什么失败"。
+      const detail = error?.response?.data?.detail
+      if (typeof detail === 'string' && detail) {
+        return Promise.reject(new Error(detail))
       }
       return Promise.reject(error)
     }
