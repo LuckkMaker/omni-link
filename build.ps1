@@ -2,12 +2,12 @@
 .SYNOPSIS
     OMNI Link 一键打包脚本（Windows）
 .DESCRIPTION
-    自动完成三步构建：
+    自动完成四步构建：
       1. 调用 vendor/omni-backend 子模块构建 link 后端 -> python/dist/omni-link-backend/
-      2. electron-vite 构建前端       -> out/
-      3. electron-builder 生成安装包   -> release/
-
-    OMNI CLI 不再随安装包分发：请单独安装 OMNI CLI，应用启动时会检测并提示。
+      2. 调用 vendor/omni-cli 子模块构建 OMNI CLI   -> python/dist/omni-cli/
+      3. electron-vite 构建前端       -> out/
+      4. electron-builder 生成安装包   -> release/
+         （安装包内含 OMNI CLI，安装向导中作为可选组件，由用户决定是否安装/覆盖）
 
     脚本会自动查找安装了后端依赖的 Python，无需手动指定路径。
 .PARAMETER Clean
@@ -16,6 +16,8 @@
     指定 Python 可执行文件路径（默认自动检测）
 .PARAMETER SkipBackend
     跳过后端打包（如果你已经手动打过包）
+.PARAMETER SkipCli
+    跳过 OMNI CLI 打包（如果你已经手动打过包）
 .PARAMETER SkipFrontend
     跳过前端构建 + 安装包生成
 .PARAMETER PfxPath
@@ -43,6 +45,7 @@ param(
     [switch]$Clean,
     [string]$Python,
     [switch]$SkipBackend,
+    [switch]$SkipCli,
     [switch]$SkipFrontend,
     [string]$PfxPath,
     [string]$PfxPassword,
@@ -57,10 +60,19 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BackendSubmodule = Join-Path $ProjectRoot "vendor\omni-backend"
 $BackendBuildScript = Join-Path $BackendSubmodule "link\build.py"
+$CliSubmodule = Join-Path $ProjectRoot "vendor\omni-cli"
+$CliBuildScript = Join-Path $CliSubmodule "scripts\build-exe.ps1"
 
-# 后端已拆到独立仓库（git submodule vendor/omni-backend）。未初始化时 Step 1 无从构建。
+# 后端与 CLI 都已拆到独立仓库（git submodule vendor/omni-backend、vendor/omni-cli）。
+# 未初始化时对应构建步骤无从执行。
 if (-not $SkipBackend -and -not (Test-Path -LiteralPath $BackendBuildScript)) {
     Write-Host "ERROR: 未初始化 vendor/omni-backend 子模块（找不到 link/build.py）。" -ForegroundColor Red
+    Write-Host "  请执行: git submodule update --init --recursive" -ForegroundColor Yellow
+    exit 1
+}
+$CliInstallerScript = Join-Path $CliSubmodule "scripts\make-installer.ps1"
+if (-not $SkipCli -and (-not (Test-Path -LiteralPath $CliBuildScript) -or -not (Test-Path -LiteralPath $CliInstallerScript))) {
+    Write-Host "ERROR: 未初始化 vendor/omni-cli 子模块（找不到 scripts/build-exe.ps1 或 scripts/make-installer.ps1）。" -ForegroundColor Red
     Write-Host "  请执行: git submodule update --init --recursive" -ForegroundColor Yellow
     exit 1
 }
@@ -69,6 +81,87 @@ if (-not $SkipBackend -and -not (Test-Path -LiteralPath $BackendBuildScript)) {
 # （中文系统为 GBK）读取会乱码，导致 ConvertFrom-Json 解析失败，故显式指定编码。
 function Get-BuildConfig {
     return (Get-Content (Join-Path $ProjectRoot "package.json") -Raw -Encoding UTF8 | ConvertFrom-Json).build
+}
+
+# ---------------------------------------------------------------------------
+# 安装向导需要的版本文件与组件产物
+#
+# 后端版本号唯一来源：vendor/omni-backend/link/server.py 的 BACKEND_VERSION
+# CLI 版本号唯一来源：vendor/omni-cli/omni_cli/__init__.py 的 __version__
+#
+# 打包时写入：
+#   · python/dist/omni-link-backend/backend-version.txt
+#     随 extraResources 安装到 resources\python\backend-version.txt，下次安装时
+#     NSIS 安装向导读取它来识别“已安装的后端版本”
+#   · build/backend-version.nsh / build/omni-cli-version.nsh
+#     定义 OMNI_BACKEND_VERSION / OMNI_CLI_VERSION，供 build/installer.nsh 显示
+#     本次安装的组件版本（均为构建产物，已被 .gitignore 忽略）
+#   · python/dist/omni-cli/OMNI-CLI-<版本>-x64-setup.exe
+#     OMNI CLI 独立安装包，由 NSIS 内嵌进 OMNI Link 安装器，安装时按用户选择
+#     静默调用它安装到 OMNI CLI 自己的目录（不放进应用 resources）
+# ---------------------------------------------------------------------------
+function Write-InstallerVersionArtifacts {
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $buildDir = Join-Path $ProjectRoot "build"
+    if (-not (Test-Path -LiteralPath $buildDir)) {
+        New-Item -ItemType Directory -Path $buildDir | Out-Null
+    }
+    $backendDist = Join-Path $ProjectRoot "python\dist\omni-link-backend"
+    if (-not (Test-Path -LiteralPath $backendDist)) {
+        Write-Host "ERROR: 找不到后端产物目录 $backendDist，请先执行后端打包。" -ForegroundColor Red
+        exit 1
+    }
+
+    # 后端版本
+    $serverFile = Join-Path $BackendSubmodule "link\server.py"
+    if (-not (Test-Path -LiteralPath $serverFile)) {
+        Write-Host "ERROR: 找不到后端版本定义文件：$serverFile" -ForegroundColor Red
+        exit 1
+    }
+    $serverContent = Get-Content -LiteralPath $serverFile -Raw -Encoding UTF8
+    if ($serverContent -notmatch 'BACKEND_VERSION\s*=\s*"([^"]+)"') {
+        Write-Host "ERROR: 无法从 $serverFile 解析 BACKEND_VERSION" -ForegroundColor Red
+        exit 1
+    }
+    $backendVersion = $Matches[1]
+    [System.IO.File]::WriteAllText((Join-Path $backendDist "backend-version.txt"), $backendVersion, $utf8NoBom)
+    $nshContent = @(
+        "; 由 build.ps1 自动生成，版本来自 vendor/omni-backend/link/server.py 的 BACKEND_VERSION"
+        "!define OMNI_BACKEND_VERSION `"$backendVersion`""
+    ) -join "`r`n"
+    [System.IO.File]::WriteAllText((Join-Path $buildDir "backend-version.nsh"), "$nshContent`r`n", $utf8NoBom)
+
+    # CLI 版本与可执行文件
+    $cliInit = Join-Path $CliSubmodule "omni_cli\__init__.py"
+    if (-not (Test-Path -LiteralPath $cliInit)) {
+        Write-Host "ERROR: 找不到 CLI 版本定义文件：$cliInit" -ForegroundColor Red
+        exit 1
+    }
+    $cliContent = Get-Content -LiteralPath $cliInit -Raw -Encoding UTF8
+    if ($cliContent -notmatch '__version__\s*=\s*"([^"]+)"') {
+        Write-Host "ERROR: 无法从 $cliInit 解析 __version__" -ForegroundColor Red
+        exit 1
+    }
+    $cliVersion = $Matches[1]
+    $cliNsh = @(
+        "; 由 build.ps1 自动生成，版本来自 vendor/omni-cli/omni_cli/__init__.py 的 __version__"
+        "!define OMNI_CLI_VERSION `"$cliVersion`""
+    ) -join "`r`n"
+    [System.IO.File]::WriteAllText((Join-Path $buildDir "omni-cli-version.nsh"), "$cliNsh`r`n", $utf8NoBom)
+
+    # CLI 独立安装包（会被 build/installer.nsh 用 File 嵌入到 OMNI Link 安装器）
+    $cliSetup = Join-Path $ProjectRoot "python\dist\omni-cli\OMNI-CLI-$cliVersion-x64-setup.exe"
+    if (-not (Test-Path -LiteralPath $cliSetup)) {
+        Write-Host "ERROR: 找不到 OMNI CLI 独立安装包：$cliSetup，请先执行 CLI 打包或去掉 -SkipCli。" -ForegroundColor Red
+        exit 1
+    }
+    # 清理历史版本误放进后端 extraResources 的 omni.exe，避免 CLI 被塞进应用目录
+    $staleCliExe = Join-Path $backendDist "omni.exe"
+    if (Test-Path -LiteralPath $staleCliExe) {
+        Remove-Item -LiteralPath $staleCliExe -Force
+    }
+
+    Write-Host "[build] Backend version: $backendVersion, OMNI CLI version: $cliVersion" -ForegroundColor Green
 }
 
 Write-Host ""
@@ -323,7 +416,7 @@ $pyExe = Find-Python
 # ---------------------------------------------------------------------------
 if (-not $SkipBackend) {
     Write-Host ""
-    Write-Host "--- Step 1/3: PyInstaller backend ---" -ForegroundColor Yellow
+    Write-Host "--- Step 1/4: PyInstaller backend ---" -ForegroundColor Yellow
     # 后端构建委托给子模块：--out 保证产物仍是 python\dist\omni-link-backend\
     # （package.json 的 extraResources 与 NSIS 的 PATH 逻辑因此无需改动）。
     $buildArgs = @($BackendBuildScript, "--out", "$ProjectRoot\python\dist")
@@ -349,11 +442,59 @@ if (-not $SkipBackend) {
 }
 
 # ---------------------------------------------------------------------------
-# Step 2: Build frontend with electron-vite
+# Step 2: Build OMNI CLI (exe + 独立安装包)
+# ---------------------------------------------------------------------------
+if (-not $SkipCli) {
+    Write-Host ""
+    Write-Host "--- Step 2/4: PyInstaller omni-cli ---" -ForegroundColor Yellow
+    $cliOutDir = Join-Path $ProjectRoot "python\dist\omni-cli"
+    & $CliBuildScript -Python $pyExe -OutputDir $cliOutDir
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: OMNI CLI build failed." -ForegroundColor Red
+        exit 1
+    }
+    $cliExe = Join-Path $cliOutDir "omni.exe"
+    if (-not (Test-Path -LiteralPath $cliExe)) {
+        Write-Host "ERROR: OMNI CLI executable not found at '$cliExe'" -ForegroundColor Red
+        exit 1
+    }
+    $cliSizeMB = [math]::Round((Get-Item $cliExe).Length / 1MB, 1)
+    Write-Host "[build] OMNI CLI exe: $cliExe ($cliSizeMB MB)" -ForegroundColor Green
+
+    # 生成 OMNI CLI 独立安装包（OMNI Link 安装器会内嵌并在安装时调用它）
+    Write-Host "--- Step 2/4: NSIS omni-cli installer ---" -ForegroundColor Yellow
+    $cliInstallerArgs = @{
+        ExePath   = $cliExe
+        OutputDir = $cliOutDir
+    }
+    if ($PfxPath) {
+        $cliInstallerArgs.PfxPath = $PfxPath
+        if ($PfxPassword) { $cliInstallerArgs.PfxPassword = $PfxPassword }
+    } elseif ($CertSha1) {
+        $cliInstallerArgs.CertSha1 = $CertSha1
+    } elseif ($CertSubject) {
+        $cliInstallerArgs.CertSubject = $CertSubject
+    }
+    if ($TimestampServer) { $cliInstallerArgs.TimestampServer = $TimestampServer }
+    if ($RequireSigned) { $cliInstallerArgs.RequireSigned = $true }
+    & $CliInstallerScript @cliInstallerArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: OMNI CLI installer build failed." -ForegroundColor Red
+        exit 1
+    }
+} else {
+    Write-Host "[build] Skipping omni-cli build." -ForegroundColor DarkGray
+}
+
+# 版本文件与 CLI 可执行文件必须在 electron-builder 打包前就绪
+Write-InstallerVersionArtifacts
+
+# ---------------------------------------------------------------------------
+# Step 3: Build frontend with electron-vite
 # ---------------------------------------------------------------------------
 if (-not $SkipFrontend) {
     Write-Host ""
-    Write-Host "--- Step 2/3: electron-vite build ---" -ForegroundColor Yellow
+    Write-Host "--- Step 3/4: electron-vite build ---" -ForegroundColor Yellow
     Push-Location $ProjectRoot
     npm run build
     if ($LASTEXITCODE -ne 0) {
@@ -365,10 +506,10 @@ if (-not $SkipFrontend) {
     Write-Host "[build] Frontend built successfully." -ForegroundColor Green
 
     # -----------------------------------------------------------------------
-    # Step 3: Generate Windows installer with electron-builder
+    # Step 4: Generate Windows installer with electron-builder
     # -----------------------------------------------------------------------
     Write-Host ""
-    Write-Host "--- Step 3/3: electron-builder (Windows installer) ---" -ForegroundColor Yellow
+    Write-Host "--- Step 4/4: electron-builder (Windows installer) ---" -ForegroundColor Yellow
 
     # Ensure electron-builder is available
     if (-not (Get-Command electron-builder -ErrorAction SilentlyContinue) -and -not (Test-Path "node_modules\.bin\electron-builder.cmd")) {

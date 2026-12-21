@@ -57,7 +57,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "OMNI Link"
+      "shortcutName": "OMNI Link",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {
