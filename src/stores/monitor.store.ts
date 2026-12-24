@@ -1,5 +1,7 @@
 import { create } from 'zustand'
-import type { MonitorVariable, SamplePoint, MonitorVarType } from '@/services/monitor.service'
+import type {
+  MonitorVariable, SamplePoint, MonitorVarType, MonitorTransport,
+} from '@/services/monitor.service'
 import { useNotificationStore } from '@/stores/notification.store'
 
 /** 前端 ring buffer 容量上限（与后端对齐；60 万点 @2.8kHz ≈ 3.5 分钟，
@@ -60,7 +62,7 @@ interface MonitorState {
   error: string | null
   rateHz: number
   actualRateHz: number  // 实际采样率（由后端统计，用于诊断 HSS 性能）
-  transport: 'swd' | 'rtt'
+  transport: MonitorTransport
   // ── ELF ──
   elfPath: string | null
   elfLoaded: boolean
@@ -109,7 +111,7 @@ interface MonitorState {
   setError: (error: string | null) => void
   setRateHz: (hz: number) => void
   setActualRateHz: (hz: number) => void
-  setTransport: (t: 'swd' | 'rtt') => void
+  setTransport: (t: MonitorTransport) => void
   setFollow: (on: boolean) => void
   setTimebase: (t: number) => void
   setFps: (fps: number) => void

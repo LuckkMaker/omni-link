@@ -3,7 +3,9 @@ import { Activity, X, Loader2, AlertTriangle } from 'lucide-react'
 import { useProbeStore } from '@/stores/probe.store'
 import { useMonitorStore } from '@/stores/monitor.store'
 import { useNotificationStore } from '@/stores/notification.store'
-import { monitorService, type SamplePoint } from '@/services/monitor.service'
+import {
+  monitorService, monitorTransportLabel, type SamplePoint,
+} from '@/services/monitor.service'
 import { wsClient } from '@/services/ws'
 import { ChannelPanel } from './components/ChannelPanel'
 import { WatchPanel } from './components/WatchPanel'
@@ -30,6 +32,7 @@ export default function MonitorPage() {
   const paused = useMonitorStore((s) => s.paused)
   const error = useMonitorStore((s) => s.error)
   const rateHz = useMonitorStore((s) => s.rateHz)
+  const transport = useMonitorStore((s) => s.transport)
   const variables = useMonitorStore((s) => s.variables)
   const samples = useMonitorStore((s) => s.samples)
   // samples 引用稳定（高频可变缓冲），依赖版本号触发重渲染以读取最新数据
@@ -81,6 +84,9 @@ export default function MonitorPage() {
       if (st.rate_hz > 0) setRateHz(st.rate_hz)
       if (st.actual_rate_hz !== undefined) setActualRateHz(st.actual_rate_hz)
       setElfLoaded(Boolean(st.elf_loaded))
+      if (st.transport === 'swd' || st.transport === 'rtt' || st.transport === 'rtt_plus') {
+        useMonitorStore.getState().setTransport(st.transport)
+      }
     }).catch(() => { /* ignore */ })
     monitorService.getVariables(uid).then((res) => {
       useMonitorStore.getState().setVariables(res.variables)
@@ -154,11 +160,14 @@ export default function MonitorPage() {
       setRunning(true)
       setPaused(false)
       setStarting(false)
+      if (payload.transport === 'swd' || payload.transport === 'rtt' || payload.transport === 'rtt_plus') {
+        useMonitorStore.getState().setTransport(payload.transport)
+      }
       if (notifIdRef.current) {
         updateNotification(notifIdRef.current, {
           type: 'success',
           title: 'Monitor 采样已启动',
-          message: `${payload.rate_hz} Hz / ${payload.transport}`,
+          message: `${payload.rate_hz} Hz / ${monitorTransportLabel(payload.transport)}`,
           autoClose: true,
           autoCloseDelay: 3000,
         })
@@ -262,7 +271,7 @@ export default function MonitorPage() {
         message: `正在以 ${rateHz} Hz 启动采样...`,
       })
       try {
-        const result = await monitorService.start(uid, { rate_hz: rateHz })
+        const result = await monitorService.start(uid, { rate_hz: rateHz, transport })
         if (!result.success) {
           setStarting(false)
           if (notifIdRef.current) {
@@ -286,7 +295,7 @@ export default function MonitorPage() {
         }
       }
     }
-  }, [uid, running, paused, variables.length, rateHz, setPaused, setStarting, setError, setFollow, clearSamples, pushNotification, updateNotification])
+  }, [uid, running, paused, variables.length, rateHz, transport, setPaused, setStarting, setError, setFollow, clearSamples, pushNotification, updateNotification])
 
   const handleStop = useCallback(async () => {
     if (!uid) return

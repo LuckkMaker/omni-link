@@ -417,9 +417,15 @@ export function StatusBar() {
               </div>
             )}
             <div className="flex items-center gap-1 px-2" title={t('status.sampleMode', {
-              mode: monTransport === 'rtt' ? t('status.sampleModeRtt') : t('status.sampleModeHss'),
+              mode: monTransport === 'rtt'
+                ? t('status.sampleModeRtt')
+                : monTransport === 'rtt_plus'
+                  ? t('status.sampleModeRttPlus')
+                  : t('status.sampleModeHss'),
             })}>
-              <span className="text-statusbar-foreground/60 text-[10px]">{monTransport === 'rtt' ? 'RTT' : 'HSS'}</span>
+              <span className="text-statusbar-foreground/60 text-[10px]">
+                {monTransport === 'rtt' ? 'RTT' : monTransport === 'rtt_plus' ? 'RTT+' : 'HSS'}
+              </span>
             </div>
             <div className="flex items-center gap-1 px-2" title={t('status.sampleRate', { rate: monRateHz, actual: monActualRateHz.toFixed(1) })}>
               <span className="text-statusbar-foreground/60 text-[10px]">{monRateHz >= 1000 ? `${monRateHz / 1000}kHz` : `${monRateHz}Hz`}</span>

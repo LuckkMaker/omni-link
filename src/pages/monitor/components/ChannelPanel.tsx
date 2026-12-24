@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Plus, Eye, EyeOff, FileUp, Search, Loader2,
-  Radio, Zap, AlertTriangle, Trash2, Play, Square, Gauge,
+  Radio, RadioTower, Zap, AlertTriangle, Trash2, Play, Square, Gauge,
   ChevronRight, ChevronDown, SlidersHorizontal,
   Pause, RotateCcw, Download, Maximize2,
 } from 'lucide-react'
@@ -621,6 +621,18 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           {/* 传输模式：RTT 同步 / HSS 异步 */}
           <div className="flex items-center rounded-md border border-border p-0.5">
             <button
+              onClick={() => !running && setTransport('swd')}
+              disabled={running}
+              className={cn(
+                'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
+                transport === 'swd' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                running && 'opacity-50 cursor-not-allowed',
+              )}
+              title="HSS 异步：调试器通过 SWD 直接读内存，非侵入，速度受调试接口限制"
+            >
+              <Zap className="size-3" /> HSS
+            </button>
+            <button
               onClick={() => !running && setTransport('rtt')}
               disabled={running}
               className={cn(
@@ -633,16 +645,16 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <Radio className="size-3" /> RTT
             </button>
             <button
-              onClick={() => !running && setTransport('swd')}
+              onClick={() => !running && setTransport('rtt_plus')}
               disabled={running}
               className={cn(
                 'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
-                transport === 'swd' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                transport === 'rtt_plus' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
                 running && 'opacity-50 cursor-not-allowed',
               )}
-              title="HSS 异步：调试器通过 SWD 直接读内存，非侵入，速度受调试接口限制"
+              title="RTT+：上位机下发变量表，固件按帧回传带时间戳的原始值"
             >
-              <Zap className="size-3" /> HSS
+              <RadioTower className="size-3" /> RTT+
             </button>
           </div>
           {/* 采样率 */}
@@ -726,10 +738,14 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <SlidersHorizontal className="size-3" /> Y 轴归一化 {yNormalized ? 'ON' : 'OFF'}
             </button>
           </div>
-          {transport === 'rtt' && (
+          {transport !== 'swd' && (
             <div className="flex items-start gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 p-1.5 text-[10px] text-amber-600">
               <AlertTriangle className="size-3 shrink-0 mt-0.5" />
-              <span>RTT 模式需固件集成 SEGGER_RTT 并按协议写采样数据，变量 id 按添加顺序对应。</span>
+              <span>
+                {transport === 'rtt'
+                  ? 'RTT 模式需固件集成 SEGGER_RTT 并按现有帧格式写采样数据，变量 id 按添加顺序对应。'
+                  : 'RTT+ 模式需固件实现 omni_monitor_data / omni_monitor_config 协议，上位机按当前变量表配置固件。'}
+              </span>
             </div>
           )}
         </div>
