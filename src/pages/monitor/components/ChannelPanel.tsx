@@ -312,6 +312,10 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           type: 'object', page: 1, page_size: 2000,
         })
         setSymbols(symRes.symbols)
+        // 新 ELF 的符号列表从干净视图开始，避免上一文件的搜索词或折叠分组
+        // 把当前工程的变量（例如 main.c 下的 mon_*）隐藏起来。
+        setFilter('')
+        setCollapsedGroups(new Set())
         setChecked(new Set())
         setAddedElems({})
         setExpandedArrays(new Set())
@@ -336,6 +340,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       setElf(elfPath, res.symbol_count)
       setElfChanged(false)
       elfChangeNotifiedRef.current = false
+      setFilter('')
+      setCollapsedGroups(new Set())
       fetchSymbols()
       pushNotification({
         type: 'success', title: 'ELF 已重新加载',
