@@ -166,8 +166,8 @@ let channelColorSeq = 0
 
 // ── 采样点高频缓冲（消除每次 appendSamples 的全量数组拷贝）──
 // samplesBuffer：引用稳定的可变数组，直接暴露给订阅方（长度实时变化）
-// pendingSamples：WS 消息到达时先入队，每 ~16ms 批量提交一次（分帧合并 set，
-//   把高频采样下的 set/重渲染频率从"每消息一次"降到 ~60 次/秒）
+// pendingSamples：WS 消息到达时先入队，每 ~33ms 批量提交一次（分帧合并 set，
+//   把高频采样下的 set/重渲染频率限制在 ~30 次/秒，避免采样率高于界面刷新率）
 const samplesBuffer: SamplePoint[] = []
 let pendingSamples: SamplePoint[] = []
 let pendingTotal = 0
@@ -188,7 +188,7 @@ function flushPending(set: (partial: Partial<MonitorState>) => void, get: () => 
 
 function scheduleFlush(set: (partial: Partial<MonitorState>) => void, get: () => MonitorState) {
   if (flushTimer !== null) return
-  flushTimer = setTimeout(() => flushPending(set, get), 16)
+  flushTimer = setTimeout(() => flushPending(set, get), 33)
 }
 
 function clearSamplesBuffer(set: (partial: Partial<MonitorState>) => void, get: () => MonitorState) {

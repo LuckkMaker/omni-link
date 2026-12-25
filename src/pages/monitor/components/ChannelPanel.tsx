@@ -831,8 +831,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <AlertTriangle className="size-3 shrink-0 mt-0.5" />
               <span>
                 {transport === 'rtt'
-                  ? 'RTT 模式需固件集成 SEGGER_RTT 并按现有帧格式写采样数据，变量 id 按添加顺序对应。'
-                  : 'RTT+ 模式需固件实现 omni_monitor_data / omni_monitor_config 协议，上位机按当前变量表配置固件。'}
+                  ? 'RTT 模式支持旧 OMNI 帧或 J-Scope 通道（如 JScope_I4I4I4I4）；J-Scope 旧模式需按通道顺序添加相同数量的变量。'
+                  : 'RTT+ 支持 OMNI v1 或 J-Scope RTT-Plus（JScope_Data_t / JScope_Config）；上位机按当前变量表配置固件。'}
               </span>
             </div>
           )}

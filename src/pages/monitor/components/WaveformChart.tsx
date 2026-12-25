@@ -4,6 +4,7 @@ import 'uplot/dist/uPlot.min.css'
 import type { MonitorVariable, SamplePoint } from '@/services/monitor.service'
 import type { ChannelConfig } from '@/stores/monitor.store'
 import { TIMEBASE_OPTIONS, findNearestTimebaseIndex, GRID_DIVS } from '../constants'
+import { lowerBoundSampleByTime, buildAlignedWindow } from './monitorPlotData'
 
 export interface CursorMeasurement {
   /** 左游标时间（秒） */
@@ -106,6 +107,7 @@ export function WaveformChart({
   const freshPlotRef = useRef(true)
   const dirtyRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pageVisibleRef = useRef(typeof document === 'undefined' ? true : !document.hidden)
   const followRef = useRef(follow)
   const pausedRef = useRef(paused)
   const samplesRef = useRef(samples)
@@ -170,19 +172,24 @@ export function WaveformChart({
 
     const nSer = series.length
 
-    // 1) 提取原始对齐数据：times[i] + rows[i][si]（保留全部采样点，不去重）
-    const times: number[] = new Array(pts.length)
-    const rows: (number | null)[][] = new Array(pts.length)
-    for (let i = 0; i < pts.length; i++) {
-      const pt = pts[i]
-      times[i] = pt.t_ms / 1000
-      const row: (number | null)[] = new Array(nSer)
-      for (let si = 0; si < nSer; si++) {
-        const v = pt.values.find((x) => x.id === series[si].variable.id)
-        row[si] = v?.value ?? null
+    // 只构建当前可视时间窗（加少量 overscan）的数据，避免每帧遍历最长 60 万点。
+    // Follow 时取最后 window*GRID_DIVS；非 Follow 时取当前 uPlot X 范围。
+    let startIdx = 0
+    let endIdx = pts.length
+    if (followRef.current) {
+      const lastSec = pts[pts.length - 1].t_ms / 1000
+      const span = windowRef.current * GRID_DIVS
+      startIdx = lowerBoundSampleByTime(pts, Math.max(0, lastSec - span * 1.1))
+    } else if (!freshPlotRef.current && plotRef.current) {
+      const xs = plotRef.current.scales.x
+      if (xs && xs.min !== undefined && xs.max !== undefined && xs.max > xs.min) {
+        const span = xs.max - xs.min
+        startIdx = lowerBoundSampleByTime(pts, xs.min - span * 0.1)
+        endIdx = lowerBoundSampleByTime(pts, xs.max + span * 0.1)
       }
-      rows[i] = row
     }
+    const { times, rows } = buildAlignedWindow(
+      pts, series.map((s) => s.variable.id), startIdx, endIdx)
 
     // 1.5) 确保时间戳单调递增（uPlot 要求 X 轴严格递增）
     // 安全网：后端已保证单调性，但暂停/恢复时序不精确可能导致微小回退。
@@ -496,6 +503,7 @@ export function WaveformChart({
 
   // ── 渲染调度（按 FPS 节流）──
   const scheduleRender = useCallback(() => {
+    if (!pageVisibleRef.current) return
     if (timerRef.current !== null) return
     const interval = 1000 / Math.max(1, fpsRef.current)
     timerRef.current = setTimeout(() => {
@@ -503,6 +511,20 @@ export function WaveformChart({
       doRender()
     }, interval)
   }, [doRender])
+
+  // 页面/窗口隐藏时暂停主动重绘；重新可见时立即补一帧。
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const onVisibility = () => {
+      pageVisibleRef.current = !document.hidden
+      if (pageVisibleRef.current) {
+        dirtyRef.current = true
+        scheduleRender()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [scheduleRender])
 
   // 同步 ref（避免重建 uPlot）
   // Follow 关闭时重置 yRangeRef，使非 Follow 模式下 Y 轴按可见数据重新计算，

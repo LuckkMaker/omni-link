@@ -122,44 +122,75 @@ export function WatchPanel({ uid, onCollapse, cursorData, yAxisVarId = null, onY
   // ── 通道实时统计（当前值/均值/峰峰值，基于全部已采数据，400ms 节流重算）──
   const [chanStats, setChanStats] = useState<Map<string, { cur: number | null; mean: number | null; pp: number | null }>>(new Map())
   const lastStatsAtRef = useRef(0)
+  const statsConfigKeyRef = useRef('')
+  const statsAccRef = useRef<{
+    varsKey: string
+    count: number
+    lastSample: SamplePoint | null
+    map: Map<string, { sum: number; cnt: number; min: number; max: number; cur: number | null }>
+  }>({ varsKey: '', count: 0, lastSample: null, map: new Map() })
   /** Stats 列显示模式（表头下拉选择）：均值 or 峰峰值 */
   const [statsMode, setStatsMode] = useState<'avg' | 'pp'>('avg')
   useEffect(() => {
     if (samplesVersion === 0) return
-    const now = performance.now()
-    if (now - lastStatsAtRef.current < 400) return
-    lastStatsAtRef.current = now
     const buf = samples
     if (buf.length === 0) {
+      statsAccRef.current = { varsKey: '', count: 0, lastSample: null, map: new Map() }
       setChanStats(new Map())
       return
     }
+    const acc = statsAccRef.current
+    const varsKey = variables.map((v) => v.id).join(',')
+    const configKey = `${varsKey}|${channels.filter((c) => c.visible).map((c) => c.varId).join(',')}`
+    const configChanged = configKey !== statsConfigKeyRef.current
+    statsConfigKeyRef.current = configKey
+    // 增量累计：只处理上次之后的新样本；ring buffer 从头部裁剪、清空或
+    // 加载历史后旧游标失效，此时从当前缓冲重建一次。
+    const canContinue = acc.varsKey === varsKey &&
+      acc.count > 0 && acc.count <= buf.length &&
+      buf[acc.count - 1] === acc.lastSample
+    if (!canContinue) {
+      acc.map.clear()
+      acc.count = 0
+    }
+    acc.varsKey = varsKey
+    for (let i = acc.count; i < buf.length; i++) {
+      const vals = buf[i].values
+      for (let k = 0; k < vals.length; k++) {
+        const item = vals[k]
+        const v = item.value
+        if (v === null || typeof v !== 'number') continue
+        let st = acc.map.get(item.id)
+        if (!st) {
+          st = { sum: 0, cnt: 0, min: Infinity, max: -Infinity, cur: null }
+          acc.map.set(item.id, st)
+        }
+        st.sum += v
+        st.cnt += 1
+        if (v < st.min) st.min = v
+        if (v > st.max) st.max = v
+        st.cur = v
+      }
+    }
+    acc.count = buf.length
+    acc.lastSample = buf[buf.length - 1] ?? null
+    // 统计表最多 2.5 Hz 刷新；配置变化（显示通道变化）时立即刷新。
+    const now = performance.now()
+    if (!configChanged && now - lastStatsAtRef.current < 400) return
+    lastStatsAtRef.current = now
     const stats = new Map<string, { cur: number | null; mean: number | null; pp: number | null }>()
     for (const ch of channels) {
       if (!ch.visible) continue
-      let sum = 0, cnt = 0
-      let min = Infinity, max = -Infinity
-      let cur: number | null = null
-      for (let i = 0; i < buf.length; i++) {
-        const vals = buf[i].values
-        let v: number | null = null
-        for (let k = 0; k < vals.length; k++) {
-          if (vals[k].id === ch.varId) { v = vals[k].value; break }
-        }
-        if (v === null || typeof v !== 'number') continue
-        sum += v; cnt++
-        if (v < min) min = v
-        if (v > max) max = v
-        cur = v
-      }
+      const st = acc.map.get(ch.varId)
+      if (!st) continue
       stats.set(ch.varId, {
-        cur,
-        mean: cnt > 0 ? sum / cnt : null,
-        pp: min !== Infinity && max !== -Infinity ? max - min : null,
+        cur: st.cur,
+        mean: st.cnt > 0 ? st.sum / st.cnt : null,
+        pp: st.min !== Infinity && st.max !== -Infinity ? st.max - st.min : null,
       })
     }
     setChanStats(stats)
-  }, [samplesVersion, samples, channels])
+  }, [samplesVersion, samples, channels, variables])
 
   // JScope 风格：Value 列只显示游标位置的采样值，不显示实时值
   // 鼠标离开波形图后保留最后游标位置的值（cursorData 不会被重置为 null）
