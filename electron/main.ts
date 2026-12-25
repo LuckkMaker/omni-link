@@ -5,6 +5,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, nativeTheme } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
+import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
 
 let mainWindow: BrowserWindow | null = null
@@ -184,6 +185,52 @@ function resolveToolsDir(): string | null {
   return candidates.find((path) => existsSync(path)) ?? null
 }
 
+/** 读取 OMNI CLI 安装包写入的安装目录（HKCU\Software\OMNI\CLI\InstallDir） */
+function readCliInstallDirFromRegistry(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'reg',
+      ['query', 'HKCU\\Software\\OMNI\\CLI', '/v', 'InstallDir'],
+      { windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) {
+          resolve(null)
+          return
+        }
+        const match = stdout.match(/InstallDir\s+REG_SZ\s+(.+)/)
+        resolve(match ? match[1].trim() : null)
+      }
+    )
+  })
+}
+
+/** 查找 OMNI CLI 安装目录：注册表 → 默认安装路径 */
+async function resolveCliInstallDir(): Promise<string | null> {
+  const candidates: string[] = []
+  const regDir = await readCliInstallDirFromRegistry()
+  if (regDir) candidates.push(regDir)
+  if (process.env.LOCALAPPDATA) {
+    candidates.push(join(process.env.LOCALAPPDATA, 'Programs', 'OMNI CLI'))
+  }
+  return candidates.find((dir) => existsSync(join(dir, 'bin', 'omni.exe'))) ?? null
+}
+
+/** 启动独立进程并等待 spawn 结果（detached 时 ENOENT 等错误是异步事件，需监听） */
+function spawnDetached(cmd: string, args: string[], cwd: string, windowsHide: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(cmd, args, { cwd, detached: true, stdio: 'ignore', windowsHide })
+      child.once('error', () => resolve(false))
+      child.once('spawn', () => {
+        child.unref()
+        resolve(true)
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
 interface DialogOptions {
   extensions?: string[]
   title?: string
@@ -299,6 +346,51 @@ app.whenReady().then(async () => {
   })
   ipcMain.on('window:close', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+
+  // IPC: 在独立终端窗口中启动 OMNI CLI Shell（与安装包创建的「OMNI CLI Shell」快捷方式一致）
+  ipcMain.handle('cli:launch', async () => {
+    if (process.platform !== 'win32') return { ok: false, error: 'unsupported-platform' }
+    const installDir = await resolveCliInstallDir()
+    if (!installDir) return { ok: false, error: 'cli-not-installed' }
+
+    const powershell = join(
+      process.env.SystemRoot ?? 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe'
+    )
+    const shellScript = join(installDir, 'omni-shell.ps1')
+    const hasShellScript = existsSync(shellScript)
+    const baseArgs = hasShellScript
+      ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', shellScript, '-NoTerminal']
+      : [
+          '-NoLogo',
+          '-NoExit',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          // 旧版 CLI 安装目录没有 omni-shell.ps1：直接打开已把 bin 加入 PATH 的 PowerShell
+          `$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
+        ]
+
+    // 优先用 Windows Terminal 打开一个新窗口（-w new 保证窗口在前台弹出）。
+    // 注意两点：
+    // 1) windowsHide 必须为 false：为 true 时 STARTUPINFO 带 SW_HIDE，WT 冷启动会把窗口隐藏甚至直接退出，表现为点了没反应
+    // 2) 不能直接 spawn powershell：detached 会带 DETACHED_PROCESS，不创建控制台窗口
+    const startedInWt = await spawnDetached(
+      'wt.exe',
+      ['-w', 'new', 'new-tab', '--title', 'OMNI CLI Shell', '-d', installDir, powershell, ...baseArgs],
+      installDir,
+      false
+    )
+    if (startedInWt) return { ok: true }
+
+    // 回退：用 cmd start 打开一个新的控制台窗口
+    const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
+    const started = await spawnDetached(cmdExe, ['/c', 'start', '', powershell, ...baseArgs], installDir, false)
+    return started ? { ok: true } : { ok: false, error: 'launch-failed' }
   })
 
   // IPC: 打开文件选择对话框

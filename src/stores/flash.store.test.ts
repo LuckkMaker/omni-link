@@ -10,6 +10,7 @@ vi.mock('@/services/file.service', () => ({
 
 import { useFlashStore, type FlashTab } from '@/stores/flash.store'
 import { useNotificationStore } from '@/stores/notification.store'
+import type { FlashProgressEvent } from '@shared/types'
 
 function base64(values: number[]): string {
   return btoa(String.fromCharCode(...values))
@@ -135,5 +136,36 @@ describe('flash.store doCompare', () => {
     expect(tab.windowSize).toBe(2)
     expect(tab.firstDiff).toBeNull()
     expect(lastNotificationMessage()).toContain('2 字节相同')
+  })
+})
+
+describe('flash.store onProgress', () => {
+  it('program 多阶段及阶段内归零时整体进度只增不减', () => {
+    useFlashStore.setState({
+      progress: 0,
+      progressStages: ['program', 'program', 'verify'],
+      progressStageCursor: 0,
+      progressStageMax: 0,
+    })
+    const events: FlashProgressEvent[] = [
+      { phase: 'erase', current: 0, total: 100, percent: 0 },
+      { phase: 'program', current: 0, total: 100, percent: 0 },
+      { phase: 'program', current: 50, total: 100, percent: 50 },
+      { phase: 'program', current: 100, total: 100, percent: 100 },
+      // pyOCD 擦除 → 编程切换时进度归零
+      { phase: 'program', current: 0, total: 100, percent: 0 },
+      { phase: 'program', current: 50, total: 100, percent: 50 },
+      { phase: 'program', current: 100, total: 100, percent: 100 },
+      { phase: 'verify', current: 0, total: 100, percent: 0 },
+      { phase: 'verify', current: 100, total: 100, percent: 100 },
+    ]
+    let prev = -1
+    for (const event of events) {
+      useFlashStore.getState().onProgress(event)
+      const current = useFlashStore.getState().progress
+      expect(current).toBeGreaterThanOrEqual(prev)
+      prev = current
+    }
+    expect(prev).toBe(100)
   })
 })

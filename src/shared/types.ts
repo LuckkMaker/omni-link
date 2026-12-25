@@ -245,6 +245,8 @@ export interface ElectronAPI {
   windowIsMaximized: () => Promise<boolean>
   /** 关闭窗口 */
   windowClose: () => void
+  /** 在独立终端窗口中启动 OMNI CLI Shell */
+  launchCli: () => Promise<{ ok: boolean; error?: string }>
   /** 订阅窗口最大化状态变化，返回取消订阅函数 */
   onWindowMaximizedChange: (callback: (maximized: boolean) => void) => () => void
 }

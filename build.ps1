@@ -112,19 +112,27 @@ function Write-InstallerVersionArtifacts {
         exit 1
     }
 
-    # 后端版本
-    $serverFile = Join-Path $BackendSubmodule "link\server.py"
-    if (-not (Test-Path -LiteralPath $serverFile)) {
-        Write-Host "ERROR: 找不到后端版本定义文件：$serverFile" -ForegroundColor Red
-        exit 1
+    # 后端版本：-SkipBackend 时产物 exe 未重新构建，必须沿用产物目录里记录的版本，
+    # 不能用当前源码版本覆盖（否则安装向导会把旧 exe 显示成新版本，并误导“保留旧版后端”判断）
+    $backendVersionFile = Join-Path $backendDist "backend-version.txt"
+    $backendVersion = ""
+    if ($SkipBackend -and (Test-Path -LiteralPath $backendVersionFile)) {
+        $backendVersion = (Get-Content -LiteralPath $backendVersionFile -Raw -Encoding UTF8).Trim()
     }
-    $serverContent = Get-Content -LiteralPath $serverFile -Raw -Encoding UTF8
-    if ($serverContent -notmatch 'BACKEND_VERSION\s*=\s*"([^"]+)"') {
-        Write-Host "ERROR: 无法从 $serverFile 解析 BACKEND_VERSION" -ForegroundColor Red
-        exit 1
+    if (-not $backendVersion) {
+        $serverFile = Join-Path $BackendSubmodule "link\server.py"
+        if (-not (Test-Path -LiteralPath $serverFile)) {
+            Write-Host "ERROR: 找不到后端版本定义文件：$serverFile" -ForegroundColor Red
+            exit 1
+        }
+        $serverContent = Get-Content -LiteralPath $serverFile -Raw -Encoding UTF8
+        if ($serverContent -notmatch 'BACKEND_VERSION\s*=\s*"([^"]+)"') {
+            Write-Host "ERROR: 无法从 $serverFile 解析 BACKEND_VERSION" -ForegroundColor Red
+            exit 1
+        }
+        $backendVersion = $Matches[1]
+        [System.IO.File]::WriteAllText($backendVersionFile, $backendVersion, $utf8NoBom)
     }
-    $backendVersion = $Matches[1]
-    [System.IO.File]::WriteAllText((Join-Path $backendDist "backend-version.txt"), $backendVersion, $utf8NoBom)
     $nshContent = @(
         "; 由 build.ps1 自动生成，版本来自 vendor/omni-backend/link/server.py 的 BACKEND_VERSION"
         "!define OMNI_BACKEND_VERSION `"$backendVersion`""

@@ -47,6 +47,135 @@
   Var /GLOBAL OmniCliOldText
   Var /GLOBAL OmniBackendCheckText
   Var /GLOBAL OmniCliCheckText
+
+  ; 以下辅助逻辑用宏而不是 Function：NSIS 进度条按已执行指令位置计算，
+  ; 在安装段中 Call 定义在前面的函数会跳到更早的指令位置，导致进度条回退
+  !macro OmniReadVersionFile
+    Exch $R0
+    Push $R1
+    Push $R2
+    StrCpy $R2 ""
+    ClearErrors
+    FileOpen $R1 "$R0" r
+    ${IfNot} ${Errors}
+      FileRead $R1 $R2
+      FileClose $R1
+      ${Do}
+        StrLen $R1 $R2
+        ${If} $R1 == 0
+          ${ExitDo}
+        ${EndIf}
+        StrCpy $R1 $R2 1 -1
+        ${If} $R1 == "$\r"
+        ${OrIf} $R1 == "$\n"
+        ${OrIf} $R1 == " "
+        ${OrIf} $R1 == "$\t"
+          StrCpy $R2 $R2 -1
+        ${Else}
+          ${ExitDo}
+        ${EndIf}
+      ${Loop}
+    ${EndIf}
+    StrCpy $R0 $R2
+    Pop $R2
+    Pop $R1
+    Exch $R0
+  !macroend
+
+  ; 分别从各自注册表/安装目录检测已安装的 OMNI Link 与 OMNI CLI
+  !macro OmniDetectComponents
+    StrCpy $OmniOldLinkDir ""
+    StrCpy $OmniOldLinkVersion ""
+    StrCpy $OmniOldLinkAllUsers "0"
+    StrCpy $OmniOldBackendVersion ""
+    StrCpy $OmniOldCliDir ""
+    StrCpy $OmniOldCliVersion ""
+
+    ; ── OMNI Link：安装目录/版本在自身注册表项（兼容按用户 HKCU 与所有用户 HKLM）──
+    ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+    ReadRegStr $1 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+    ${If} $0 == ""
+      ; 当前安装上下文里没有时，回退检查所有用户（HKLM）再检查当前用户（HKCU）
+      ReadRegStr $0 HKLM "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+      ReadRegStr $1 HKLM "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      ${If} $0 != ""
+        StrCpy $OmniOldLinkAllUsers "1"
+      ${Else}
+        ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+        ReadRegStr $1 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      ${EndIf}
+    ${Else}
+      ; 判断命中的是 HKLM 还是 HKCU，决定旧卸载程序使用 /allusers 还是 /currentuser
+      ReadRegStr $2 HKLM "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+      ${If} $2 != ""
+      ${AndIf} $2 == $0
+        StrCpy $OmniOldLinkAllUsers "1"
+      ${EndIf}
+    ${EndIf}
+    ${If} $0 != ""
+      ${If} ${FileExists} "$0\${UNINSTALL_FILENAME}"
+      ${OrIf} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
+        StrCpy $OmniOldLinkDir $0
+        ${If} $1 == ""
+          StrCpy $OmniOldLinkVersion "未记录"
+        ${Else}
+          StrCpy $OmniOldLinkVersion $1
+        ${EndIf}
+        ${If} ${FileExists} "$OmniOldLinkDir\resources\python\omni-link-backend.exe"
+          Push "$OmniOldLinkDir\resources\python\backend-version.txt"
+          !insertmacro OmniReadVersionFile
+          Pop $OmniOldBackendVersion
+          ${If} $OmniOldBackendVersion == ""
+            StrCpy $OmniOldBackendVersion "未记录"
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+
+    ; ── OMNI CLI：使用自己的安装目录（%LOCALAPPDATA%\Programs\OMNI CLI 或自定义）──
+    ReadRegStr $0 HKCU "Software\OMNI\CLI" "InstallDir"
+    ${If} $0 == ""
+      ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OMNI CLI" "InstallLocation"
+    ${EndIf}
+    ${If} $0 == ""
+      ${If} ${FileExists} "$LOCALAPPDATA\Programs\OMNI CLI\bin\omni.exe"
+        StrCpy $0 "$LOCALAPPDATA\Programs\OMNI CLI"
+      ${EndIf}
+    ${EndIf}
+    ${If} $0 != ""
+    ${AndIf} ${FileExists} "$0\bin\omni.exe"
+      StrCpy $OmniOldCliDir $0
+      ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OMNI CLI" "DisplayVersion"
+      ${If} $1 == ""
+        StrCpy $OmniOldCliVersion "未记录"
+      ${Else}
+        StrCpy $OmniOldCliVersion $1
+      ${EndIf}
+    ${EndIf}
+
+    ; 安装/重装 CLI 的目标目录：已安装则沿用原目录，否则用 CLI 安装包默认目录
+    ${If} $OmniOldCliDir != ""
+      StrCpy $OmniCliTargetDir $OmniOldCliDir
+    ${Else}
+      StrCpy $OmniCliTargetDir "$LOCALAPPDATA\Programs\OMNI CLI"
+    ${EndIf}
+  !macroend
+
+  ; 结束旧版 OMNI Link 主进程与后端进程：应用退出后后端可能仍在运行并占用文件，
+  ; 不先结束会导致旧卸载程序卸载失败（安装时提示无法关闭）
+  !macro OmniStopLinkProcesses
+    Push $0
+    Push $1
+    nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+    Pop $0
+    Pop $1
+    nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "omni-link-backend.exe"'
+    Pop $0
+    Pop $1
+    Sleep 400
+    Pop $1
+    Pop $0
+  !macroend
 !endif
 
 ; customHeader 在 MUI2 / common.nsh 之后展开，这里放全局设置与页面函数
@@ -54,138 +183,10 @@
   !ifndef BUILD_UNINSTALLER
     ShowInstDetails show
 
-    ; 读取单行版本文件并去掉行尾空白；入参为文件路径，返回版本字符串
-    Function OmniReadVersionFile
-      Exch $R0
-      Push $R1
-      Push $R2
-      StrCpy $R2 ""
-      ClearErrors
-      FileOpen $R1 "$R0" r
-      ${IfNot} ${Errors}
-        FileRead $R1 $R2
-        FileClose $R1
-        ${Do}
-          StrLen $R1 $R2
-          ${If} $R1 == 0
-            ${ExitDo}
-          ${EndIf}
-          StrCpy $R1 $R2 1 -1
-          ${If} $R1 == "$\r"
-          ${OrIf} $R1 == "$\n"
-          ${OrIf} $R1 == " "
-          ${OrIf} $R1 == "$\t"
-            StrCpy $R2 $R2 -1
-          ${Else}
-            ${ExitDo}
-          ${EndIf}
-        ${Loop}
-      ${EndIf}
-      StrCpy $R0 $R2
-      Pop $R2
-      Pop $R1
-      Exch $R0
-    FunctionEnd
-
-    ; 分别从各自注册表/安装目录检测已安装的 OMNI Link 与 OMNI CLI
-    Function OmniDetectComponents
-      StrCpy $OmniOldLinkDir ""
-      StrCpy $OmniOldLinkVersion ""
-      StrCpy $OmniOldLinkAllUsers "0"
-      StrCpy $OmniOldBackendVersion ""
-      StrCpy $OmniOldCliDir ""
-      StrCpy $OmniOldCliVersion ""
-
-      ; ── OMNI Link：安装目录/版本在自身注册表项（兼容按用户 HKCU 与所有用户 HKLM）──
-      ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-      ReadRegStr $1 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
-      ${If} $0 == ""
-        ; 当前安装上下文里没有时，回退检查所有用户（HKLM）再检查当前用户（HKCU）
-        ReadRegStr $0 HKLM "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-        ReadRegStr $1 HKLM "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
-        ${If} $0 != ""
-          StrCpy $OmniOldLinkAllUsers "1"
-        ${Else}
-          ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-          ReadRegStr $1 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
-        ${EndIf}
-      ${Else}
-        ; 判断命中的是 HKLM 还是 HKCU，决定旧卸载程序使用 /allusers 还是 /currentuser
-        ReadRegStr $2 HKLM "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-        ${If} $2 != ""
-        ${AndIf} $2 == $0
-          StrCpy $OmniOldLinkAllUsers "1"
-        ${EndIf}
-      ${EndIf}
-      ${If} $0 != ""
-        ${If} ${FileExists} "$0\${UNINSTALL_FILENAME}"
-        ${OrIf} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
-          StrCpy $OmniOldLinkDir $0
-          ${If} $1 == ""
-            StrCpy $OmniOldLinkVersion "未记录"
-          ${Else}
-            StrCpy $OmniOldLinkVersion $1
-          ${EndIf}
-          ${If} ${FileExists} "$OmniOldLinkDir\resources\python\omni-link-backend.exe"
-            Push "$OmniOldLinkDir\resources\python\backend-version.txt"
-            Call OmniReadVersionFile
-            Pop $OmniOldBackendVersion
-            ${If} $OmniOldBackendVersion == ""
-              StrCpy $OmniOldBackendVersion "未记录"
-            ${EndIf}
-          ${EndIf}
-        ${EndIf}
-      ${EndIf}
-
-      ; ── OMNI CLI：使用自己的安装目录（%LOCALAPPDATA%\Programs\OMNI CLI 或自定义）──
-      ReadRegStr $0 HKCU "Software\OMNI\CLI" "InstallDir"
-      ${If} $0 == ""
-        ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OMNI CLI" "InstallLocation"
-      ${EndIf}
-      ${If} $0 == ""
-        ${If} ${FileExists} "$LOCALAPPDATA\Programs\OMNI CLI\bin\omni.exe"
-          StrCpy $0 "$LOCALAPPDATA\Programs\OMNI CLI"
-        ${EndIf}
-      ${EndIf}
-      ${If} $0 != ""
-      ${AndIf} ${FileExists} "$0\bin\omni.exe"
-        StrCpy $OmniOldCliDir $0
-        ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OMNI CLI" "DisplayVersion"
-        ${If} $1 == ""
-          StrCpy $OmniOldCliVersion "未记录"
-        ${Else}
-          StrCpy $OmniOldCliVersion $1
-        ${EndIf}
-      ${EndIf}
-
-      ; 安装/重装 CLI 的目标目录：已安装则沿用原目录，否则用 CLI 安装包默认目录
-      ${If} $OmniOldCliDir != ""
-        StrCpy $OmniCliTargetDir $OmniOldCliDir
-      ${Else}
-        StrCpy $OmniCliTargetDir "$LOCALAPPDATA\Programs\OMNI CLI"
-      ${EndIf}
-    FunctionEnd
-
-    ; 结束旧版 OMNI Link 主进程与后端进程：应用退出后后端可能仍在运行并占用文件，
-    ; 不先结束会导致旧卸载程序卸载失败（安装时提示无法关闭）
-    Function OmniStopLinkProcesses
-      Push $0
-      Push $1
-      nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
-      Pop $0
-      Pop $1
-      nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "omni-link-backend.exe"'
-      Pop $0
-      Pop $1
-      Sleep 400
-      Pop $1
-      Pop $0
-    FunctionEnd
-
     Function OmniComponentsPageCreate
       !insertmacro MUI_HEADER_TEXT "安装组件" "选择要安装的组件"
 
-      Call OmniDetectComponents
+      !insertmacro OmniDetectComponents
       StrCpy $OmniHasOldBackend "0"
       StrCpy $OmniKeepBackend "0"
       StrCpy $OmniCliAction "install"
@@ -331,7 +332,7 @@
       ; 交互式安装时组件页已检测过（且「保留旧后端」可能已把旧后端目录备份走，
       ; 此时不能再重新检测，否则会丢失旧后端版本号）；只在静默安装时补做检测。
       ${If} $OmniCliTargetDir == ""
-        Call OmniDetectComponents
+        !insertmacro OmniDetectComponents
         StrCpy $OmniKeepBackend "0"
       ${EndIf}
 
@@ -344,11 +345,19 @@
         StrCpy $OmniCliAction "skip"
       ${EndIf}
 
+      ; 内嵌的 OMNI CLI 安装包在前置段就解压到临时目录：既计入本段体积（进度准确），
+      ; 也避免在主安装段末尾再解压大文件
+      ${If} $OmniCliAction == "install"
+        SetDetailsPrint none
+        File /oname=$PLUGINSDIR\omni-cli-setup.exe "${PROJECT_DIR}\python\dist\omni-cli\OMNI-CLI-${OMNI_CLI_VERSION}-x64-setup.exe"
+        SetDetailsPrint both
+      ${EndIf}
+
       DetailPrint "正在准备安装 OMNI Link v${VERSION}..."
 
       ; 保留旧版后端：先结束旧版进程，再在卸载前备份旧后端目录
       ${If} $OmniKeepBackend == "1"
-        Call OmniStopLinkProcesses
+        !insertmacro OmniStopLinkProcesses
         StrCpy $OmniBackupDir "$PLUGINSDIR\omni-backend-keep"
         RMDir /r "$OmniBackupDir"
         ClearErrors
@@ -383,7 +392,7 @@
           StrCpy $R6 0
           OmniUninstallOldLinkLoop:
             IntOp $R6 $R6 + 1
-            Call OmniStopLinkProcesses
+            !insertmacro OmniStopLinkProcesses
             ExecWait '"$PLUGINSDIR\omni-old-link-uninstaller.exe" /S /KEEP_APP_DATA $R5 _?=$OmniOldLinkDir' $0
             ${If} $0 == 0
               Goto OmniUninstallOldLinkDone
@@ -468,9 +477,6 @@
 
     ; ── OMNI CLI：调用内嵌的独立安装包（交互安装时使用其自身向导，静默安装时沿用 /S）──
     ${If} $OmniCliAction == "install"
-      SetDetailsPrint none
-      File /oname=$PLUGINSDIR\omni-cli-setup.exe "${PROJECT_DIR}\python\dist\omni-cli\OMNI-CLI-${OMNI_CLI_VERSION}-x64-setup.exe"
-      SetDetailsPrint both
       DetailPrint "正在启动 OMNI CLI 安装程序..."
       SetDetailsPrint none
       ${If} ${Silent}

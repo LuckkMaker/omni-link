@@ -46,6 +46,9 @@ const api = {
   /** 关闭窗口 */
   windowClose: (): void => ipcRenderer.send('window:close'),
 
+  /** 在独立终端窗口中启动 OMNI CLI Shell */
+  launchCli: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('cli:launch'),
+
   /** 订阅窗口最大化状态变化，返回取消订阅函数 */
   onWindowMaximizedChange: (callback: (maximized: boolean) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, maximized: boolean) => callback(maximized)

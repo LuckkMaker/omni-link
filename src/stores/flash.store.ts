@@ -147,6 +147,12 @@ interface FlashStore {
   progressCurrent: number
   progressTotal: number
   progressUnit: 'bytes' | 'sectors' | 'operations'
+  /** 当前操作预计经过的阶段（按顺序映射到 0-100 的整体进度，同名阶段可重复） */
+  progressStages: FlashProgressEvent['phase'][]
+  /** 当前所处的阶段下标 */
+  progressStageCursor: number
+  /** 当前阶段已到达的最大本地百分比 */
+  progressStageMax: number
   busy: boolean
   result: FlashResult | null
   activeNotifId: string | null
@@ -229,6 +235,9 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
   progressCurrent: 0,
   progressTotal: 0,
   progressUnit: 'bytes',
+  progressStages: [],
+  progressStageCursor: 0,
+  progressStageMax: 0,
   busy: false,
   result: null,
   activeNotifId: null,
@@ -441,7 +450,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         }
       }
       return { success: false, error: result.error ?? '检查失败' }
-    })
+    }, undefined, ['blank'])
     const state = get()
     if (state.result?.error?.includes('非空白')) {
       useNotificationStore.getState().push({ type: 'warning', title: '检查空白', message: state.result.error, autoClose: true, autoCloseDelay: 5000 })
@@ -453,7 +462,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     if (!uid) return
     await wrapOperation(set, get, '整片擦除', '正在擦除...', async () => {
       return await flashService.eraseFlash(uid, 'chip')
-    }, () => 'Flash 已整片擦除')
+    }, () => 'Flash 已整片擦除', ['erase'])
   },
 
   doEraseSectors: async (address, size) => {
@@ -461,7 +470,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     if (!uid) return
     await wrapOperation(set, get, '扇区擦除', `擦除 ${formatHex(address)} ~ ${formatHex(address + size)}...`, async () => {
       return await flashService.eraseFlash(uid, 'sector_range', address, size)
-    }, () => '扇区擦除完成')
+    }, () => '扇区擦除完成', ['erase'])
   },
 
   doEraseSelectedSectors: async () => {
@@ -482,7 +491,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         await flashService.eraseFlash(uid, 'sector_range', r.start, r.end - r.start + 1)
       }
       return { success: true, duration_ms: 0 } as FlashResult
-    }, () => `已擦除 ${ranges.length} 个范围`)
+    }, () => `已擦除 ${ranges.length} 个范围`, Array<FlashProgressEvent['phase']>(ranges.length).fill('erase'))
   },
 
   doProgram: async (verify) => {
@@ -506,7 +515,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
       const speed = r.bytes_written > 0 && r.duration_ms > 0 ? ` · ${(r.bytes_written / 1024 / (r.duration_ms / 1000)).toFixed(1)} KB/s` : ''
       const stages = describeStages(r as FlashResult)
       return `写入 ${formatSize(r.bytes_written)} · 耗时 ${(r.duration_ms / 1000).toFixed(2)}s${speed}${stages ? ` · ${stages}` : ''}`
-    })
+    }, shouldVerify ? ['program', 'program', 'verify'] : ['program', 'program'])
   },
 
   doVerify: async () => {
@@ -520,7 +529,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         return await flashService.verifyFlash(uid, '', tab.data, tab.baseAddress)
       }
       return await flashService.verifyFlash(uid, tab.filePath!, undefined, tab.baseAddress)
-    }, () => 'Flash 内容与数据一致')
+    }, () => 'Flash 内容与数据一致', ['verify'])
   },
 
   doReadBack: async (mode, address, size) => {
@@ -552,7 +561,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         get().updateTab(tab.id, { loading: false })
         throw err
       }
-    }, (r) => `读取 ${formatSize(r.bytes_written)} 到 ${tab.title}`)
+    }, (r) => `读取 ${formatSize(r.bytes_written)} 到 ${tab.title}`, ['read'])
   },
 
   doReadBackSelectedSectors: async () => {
@@ -613,7 +622,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         get().updateTab(tab.id, { loading: false })
         throw err
       }
-    }, (r) => `读取 ${formatSize(r.bytes_written)} 到 ${tab.title}`)
+    }, (r) => `读取 ${formatSize(r.bytes_written)} 到 ${tab.title}`, Array<FlashProgressEvent['phase']>(ranges.length).fill('read'))
   },
 
   doStartApp: async () => {
@@ -723,7 +732,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
       console.error('[flash.store] cancel failed:', err)
     }
     // 更新 UI 状态
-    set({ busy: false, phase: 'idle', progress: 0 })
+    set({ busy: false, phase: 'idle', progress: 0, progressStages: [], progressStageCursor: 0, progressStageMax: 0 })
     const { activeNotifId } = get()
     if (activeNotifId) {
       const notif = useNotificationStore.getState()
@@ -827,12 +836,49 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     const phaseMap: Record<string, FlashPhase> = { erase: 'erasing', program: 'programming', verify: 'verifying', blank: 'verifying', read: 'reading' }
     // 推断 unit：erase phase 默认 operations，其他默认 bytes
     const unit = data.unit ?? (data.phase === 'erase' ? 'operations' : 'bytes')
+    const state = get()
+    const clampedPercent = Math.min(100, Math.max(0, Number.isFinite(data.percent) ? data.percent : 0))
+
+    // 后端各阶段单独从 0 走到 100，program 阶段内部 pyOCD 在擦除→编程切换时还会再次归零。
+    // 按操作计划把阶段（同名阶段可重复）映射到整体进度，并只增不减，避免进度条倒退。
+    const stages = state.progressStages
+    let cursor = state.progressStageCursor
+    let stageMax = state.progressStageMax
+    let overall = state.progress
+    if (stages.length === 0) {
+      overall = Math.max(state.progress, clampedPercent)
+    } else if (stages[cursor] === data.phase) {
+      if (clampedPercent < stageMax - 1) {
+        // 当前阶段内百分比归零：若计划中后续还有同名阶段，则进入下一段
+        let next = cursor + 1
+        while (next < stages.length && stages[next] !== data.phase) next++
+        if (next < stages.length) {
+          cursor = next
+          stageMax = 0
+        }
+      }
+      stageMax = Math.max(stageMax, clampedPercent)
+      overall = ((cursor + stageMax / 100) / stages.length) * 100
+    } else {
+      // 阶段切换：找到后续匹配的阶段，中间跳过的阶段视为已完成
+      let next = cursor
+      while (next < stages.length && stages[next] !== data.phase) next++
+      if (next < stages.length) {
+        cursor = next
+        stageMax = clampedPercent
+        overall = ((cursor + stageMax / 100) / stages.length) * 100
+      }
+    }
+    overall = Math.max(state.progress, Math.min(100, overall))
+
     set({
-      phase: phaseMap[data.phase] ?? get().phase,
-      progress: data.percent,
+      phase: phaseMap[data.phase] ?? state.phase,
+      progress: overall,
       progressCurrent: data.current,
       progressTotal: data.total,
       progressUnit: unit,
+      progressStageCursor: cursor,
+      progressStageMax: stageMax,
     })
     const { activeNotifId } = get()
     if (activeNotifId) {
@@ -847,7 +893,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         // operations: 只显示百分比，不显示数量
       }
       useNotificationStore.getState().update(activeNotifId, {
-        progress: data.percent,
+        progress: overall,
         message: `${msgMap[data.phase] ?? ''}${progressText}`,
       })
     }
@@ -876,7 +922,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     }
   },
 
-  reset: () => set({ phase: 'idle', progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', busy: false, result: null, logs: [], activeNotifId: null }),
+  reset: () => set({ phase: 'idle', progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: [], progressStageCursor: 0, progressStageMax: 0, busy: false, result: null, logs: [], activeNotifId: null }),
 
   clearLogs: () => set({ logs: [] }),
 }))
@@ -889,6 +935,7 @@ async function wrapOperation(
   startMsg: string,
   fn: () => Promise<{ success: boolean; error?: string | null; duration_ms?: number; bytes_written?: number }>,
   successMsg?: (result: any) => string,
+  phases: FlashProgressEvent['phase'][] = [],
 ) {
   const uid = useProbeStore.getState().selectedUid
   if (!uid) return
@@ -907,7 +954,7 @@ async function wrapOperation(
 
   const notif = useNotificationStore.getState()
   const notifId = notif.push({ type: 'progress', title, message: startMsg, progress: 0 })
-  set({ busy: true, progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', result: null, logs: [{ level: 'info', message: `── ${title} ──`, timestamp: new Date().toISOString() }], activeNotifId: notifId })
+  set({ busy: true, progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: phases, progressStageCursor: 0, progressStageMax: 0, result: null, logs: [{ level: 'info', message: `── ${title} ──`, timestamp: new Date().toISOString() }], activeNotifId: notifId })
   try {
     const result = await fn()
     set({ phase: result.success ? 'done' : 'error', busy: false, result: result as FlashResult, activeNotifId: null })

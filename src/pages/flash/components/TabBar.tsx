@@ -17,6 +17,7 @@ export function TabBar() {
       {tabs.map((tab, index) => (
         <div
           key={tab.id}
+          title={tab.filePath}
           onClick={() => selectTab(tab.id)}
           className={cn(
             'group flex items-center gap-1.5 px-2.5 py-1 cursor-pointer text-xs whitespace-nowrap transition-colors border-b-2',
