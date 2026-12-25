@@ -41,7 +41,7 @@ export default function MonitorPage() {
   const historyLoading = useMonitorStore((s) => s.historyLoading)
   const follow = useMonitorStore((s) => s.follow)
   const setFollow = useMonitorStore((s) => s.setFollow)
-  const yNormalized = useMonitorStore((s) => s.yNormalized)
+  const sharedYAxis = useMonitorStore((s) => s.sharedYAxis)
   const timebase = useMonitorStore((s) => s.timebase)
   const setTimebase = useMonitorStore((s) => s.setTimebase)
   const fps = useMonitorStore((s) => s.fps)
@@ -65,6 +65,8 @@ export default function MonitorPage() {
   const [cursorMeasure, setCursorMeasure] = useState<CursorMeasurement | null>(null)
   /** 鼠标游标位置的采样值及索引（JScope 风格：鼠标悬停波形图时显示对应位置的值） */
   const [cursorData, setCursorData] = useState<{ values: Map<string, number | null>; sampleIndex: number } | null>(null)
+  /** 当前左侧 Y 轴刻度对应的变量；null 时自动取第一个可见通道 */
+  const [yAxisVarId, setYAxisVarId] = useState<string | null>(null)
   /** 全览信号：递增时波形图缩放显示全部已采数据（关闭 Follow + X 轴覆盖数据首尾） */
   const [fitSignal, setFitSignal] = useState(0)
   /** 全览截断提示（数据超过前端缓冲上限时显示） */
@@ -496,7 +498,8 @@ export default function MonitorPage() {
                     onFollowChange={setFollow}
                     onCursorValueChange={setCursorData}
                     fitSignal={fitSignal}
-                    yNormalized={yNormalized}
+                    sharedYAxis={sharedYAxis}
+                    yAxisVarId={yAxisVarId}
                   />
                 </div>
                 {/* 游标测量结果 */}
@@ -533,7 +536,15 @@ export default function MonitorPage() {
 
           {/* 底部 Watch 面板（折叠时高度为 0，向下收起露出全部波形图） */}
           <div style={{ height: watchHeight }} className="flex flex-col border-t border-border overflow-hidden">
-            {watchHeight > 0 && <WatchPanel uid={uid} onCollapse={() => setWatchHeight(0)} cursorData={cursorData} />}
+            {watchHeight > 0 && (
+              <WatchPanel
+                uid={uid}
+                onCollapse={() => setWatchHeight(0)}
+                cursorData={cursorData}
+                yAxisVarId={yAxisVarId}
+                onYAxisChange={setYAxisVarId}
+              />
+            )}
           </div>
           {/* Watch 面板收起后的展开按钮 */}
           {watchHeight === 0 && (
