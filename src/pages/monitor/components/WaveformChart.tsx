@@ -766,6 +766,9 @@ export function WaveformChart({
       // 桶基于像素列、稳定无漂移；因此前端不再做自研索引分桶降采样（见 buildPlotData）。
     }
 
+    // 最大化窗口 + 高 DPI 时 canvas 像素量按 DPR² 增长，容易拖垮软件
+    // 渲染的 Electron/集成显卡环境；限制到 1.5x，保留清晰度同时控制开销。
+    uPlot.pxRatio = Math.min(1.5, typeof window === 'undefined' ? 1 : (window.devicePixelRatio || 1))
     const plot = new uPlot(opts, [[]], containerRef.current)
     plotRef.current = plot
     freshPlotRef.current = true
@@ -890,14 +893,23 @@ export function WaveformChart({
       wheelTarget.addEventListener('mouseleave', onMouseLeave)
     }
 
-    // ResizeObserver 监听容器大小变化
+    // ResizeObserver 监听容器大小变化：合并到下一帧并过滤相同尺寸，
+    // 避免最大化/拖动窗口期间反复 setSize 与 ResizeObserver 回环。
+    let resizeRaf: number | null = null
+    let lastWidth = Math.round(width)
+    let lastHeight = Math.round(height)
     const resizeObserver = new ResizeObserver(() => {
-      if (containerRef.current && plotRef.current) {
-        plotRef.current.setSize({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight,
-        })
-      }
+      if (resizeRaf !== null) return
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = null
+        if (!containerRef.current || !plotRef.current) return
+        const w = Math.round(containerRef.current.clientWidth)
+        const h = Math.round(containerRef.current.clientHeight)
+        if (w <= 0 || h <= 0 || (w === lastWidth && h === lastHeight)) return
+        lastWidth = w
+        lastHeight = h
+        plotRef.current.setSize({ width: w, height: h })
+      })
     })
     resizeObserver.observe(containerRef.current)
 
@@ -912,6 +924,7 @@ export function WaveformChart({
         wheelTarget.removeEventListener('mouseleave', onMouseLeave)
       }
       if (cursorRafId !== null) cancelAnimationFrame(cursorRafId)
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
       resizeObserver.disconnect()
       plot.destroy()
       plotRef.current = null
