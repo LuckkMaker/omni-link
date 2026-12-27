@@ -6,14 +6,16 @@
 
 OMNI Link 是一站式嵌入式开发工作台（Windows 桌面应用），面向 Arm Cortex-M 调试与烧录，支持 DAPLink / JLink 等探针，兼容 STM32、GD32、APM32、NXP 等芯片，并可通过厂商 Keil Pack 扩展型号。
 
-核心模块：Zone 调试工作台、Flash 烧录、Commander 命令行、RTT Viewer、Monitor 变量监控、OMNI Tool（Boot/Flasher）、Tools 工具集、Settings。
+核心模块：Zone 调试工作台、Flash 烧录、Commander 命令行、RTT Viewer、Monitor 变量监控、RTOS、Tools 工具集、Settings。
+
+本仓只负责 **ARM 版 OMNI Link** 的桌面界面与启动/打包编排；ESP32-S3 烧录与串口工具属于独立应用 `omni-link-esp`。后端 `link` 服务自 1.0.0/protocol 2 起已移除旧的 ESP 路由、ESP 探针合并与串口依赖。
 
 ## 技术栈与架构
 
 - 桌面框架：Electron（electron-vite 构建） + Vite 5 + TypeScript 5（strict）
 - 前端：React 18 + React Router 6 + Tailwind CSS 3 + shadcn/ui（Radix）+ Zustand 5
 - 终端/图表：xterm.js（`@xterm/xterm`）、uPlot（Monitor 波形）、ECharts（Map Analyzer）
-- 后端：Python + FastAPI + uvicorn，pyOCD 源码内置在 `vendor/omni-backend/link/pyocd/`（**不通过 pip 安装**）
+- 后端：Python + FastAPI + uvicorn，源码在独立仓库 `vendor/omni-backend` 的 `link/` 服务；pyOCD 源码内置在 `vendor/omni-backend/link/pyocd/`（**不通过 pip 安装**）；本仓不改后端业务代码
 - 通信：Electron 主进程 spawn Python 后端，后端 stdout 首行输出 `{"port": 12345}`；前端经 preload 暴露的 IPC 拿到端口后，用 HTTP（Axios）发命令、WebSocket（ws）收事件
 - 打包：PyInstaller 打后端 + electron-builder/NSIS 打安装包（`build.ps1`）
 
@@ -22,7 +24,7 @@ electron/main.ts       窗口、生命周期、IPC
 electron/preload.ts    contextBridge 暴露 API
 electron/python-bridge.ts  Python 子进程管理 + 端口发现
 
-src/pages/*            路由页面（flash / zone / commander / rtt / monitor / omni-tool / tools / settings）
+src/pages/*            路由页面（flash / zone / commander / rtt / monitor / rtos / tools / settings）
 src/components/ui/     shadcn/ui 基础组件
 src/components/        通用组件（LogConsole、NotificationContainer 等）
 src/stores/            Zustand store，按模块拆分
@@ -31,17 +33,46 @@ src/hooks/             通用 hooks（RTT 会话为跨页面全局会话）
 src/shared/            前后端共享类型
 src/styles/globals.css 语义色 CSS 变量
 
-vendor/omni-backend/   link 后端独立仓库（git submodule；服务源码在 link/，共享包在 common/）
-vendor/omni-cli/       OMNI CLI 独立仓库（git submodule；包在 omni_cli/，测试在 tests/）
+vendor/omni-backend/   后端独立仓库（git submodule；本应用使用 link/，共享包在 common/）
+vendor/omni-cli/       OMNI CLI 独立仓库（git submodule；core/ + domains/ + local/，测试在 tests/）
 
-python/dist/           后端/CLI 打包产物输出目录（构建生成，安装包从这里取）
+python/dist/           后端/CLI 打包产物输出目录（构建生成，安装包从这里取；不是源码目录）
 ```
 
 说明：`/zone` 与 `/commander` 由 `MainLayout` 以 keep-alive 方式常驻渲染，路由表里只是占位（`element={null}`），实际内容在 `MainLayout` 内。切换页面不会卸载，避免丢失终端/调试状态。
 
+## 后端、CLI 分布与开发方式
+
+```text
+omni-backend（独立仓库，四服务 link / bus / esp / motor）
+   └─ link 服务（1.0.0 / protocol 2）── git submodule vendor/omni-backend ──▶ 本仓
+        └─ build.ps1 调 link/build.py → python/dist/omni-link-backend/
+             → extraResources 安装到 resources/python/（omni-link-backend.exe）
+
+omni-cli（独立仓库；主线当前 omni 0.69.0 / BACKEND_PROTOCOL=2，实际以本仓 vendor 指针为准）
+   └─ git submodule vendor/omni-cli ──▶ 本仓 build.ps1 构建独立安装包
+        → python/dist/omni-cli/OMNI-CLI-<版本>-x64-setup.exe
+             → 本仓 NSIS 安装器内嵌，按用户选择安装到独立目录并加入 PATH
+```
+
+- `build.ps1` 编排：后端 `link`（PyInstaller）→ CLI 独立 exe/安装包 → `electron-vite` 前端 →
+  `electron-builder` NSIS 安装包（`release/`）。`vendor/` 是独立仓库子模块，不是可随手改的副本。
+- 运行时 Electron 主进程（`electron/python-bridge.ts`）spawn 后端并读取 stdout 首行
+  `{"port": N}`；通过用户级 `%LOCALAPPDATA%/omni-link/backend.json` 登记表发现/复用同一进程
+  （环境变量 `OMNI_STATE_DIR` / `OMNI_BACKEND_PORT` / `OMNI_BACKEND_DIR` 可用于开发覆盖）。
+  CLI 独立安装、与 GUI 共享同一个 `link` 后端进程；不要在本仓再内置一份后端/CLI 业务。
+- 开发：`git submodule update --init --recursive` 后安装前端依赖与 Python 依赖；改后端/CLI
+  在独立仓库用 Python `-B` 跑测试，再同步子模块指针；本仓只跑前端 typecheck/test/build
+  以及相关的集成/打包检查。不要提交 `node_modules/`、`out/`、`release/`、`python/dist/`。
+- 后端主线当前为 `link 1.0.0 / protocol 2`，`omni-cli` 主线支持 protocol 2。**本仓实际
+  使用的版本以 `git submodule status` 和 vendor 源码为准**（当前指针可能仍停在旧版本，升级需
+  单独 plan/提交，不可把主线版本当成已随包发布）；更新 `vendor/omni-backend` 或
+  `vendor/omni-cli` 后必须复跑前端 `npm run typecheck`、相关测试与打包脚本。
+
 ## 常用命令
 
 ```powershell
+git submodule update --init --recursive
 npm install                 # 安装前端依赖
 npm run dev                 # 启动 Electron + 渲染进程（开发）
 npm run typecheck           # 前后端 TS 类型检查（node + web）
@@ -56,7 +87,10 @@ npm run package:clean       # 清理后重新打包
 ```
 
 - 前端测试只覆盖渲染进程纯逻辑，位于被测文件同级的 `*.test.ts(x)`，不启动 Electron/后端。
-- 后端回归测试在子模块里：`python vendor/omni-backend/link/tests/test_*.py`（按需直接运行，项目未配置 pytest 脚本）。
+- 后端回归测试在子模块里：`python -B vendor/omni-backend/link/tests/test_*.py`；后端自检
+  `python -B vendor/omni-backend/scripts/selfcheck.py --service link`；共享契约
+  `python -B -m unittest discover -s vendor/omni-backend/tests -v`。
+- CLI 回归在子模块里：`python -B vendor/omni-cli/tests/test_*.py`（先读子模块自己的 AGENTS/README）。
 - 提交前至少跑 `npm run typecheck` 和相关测试。
 
 ## 开发约定
@@ -75,22 +109,29 @@ npm run package:clean       # 清理后重新打包
 
 ### Python
 
-后端源码已迁到独立仓库 `vendor/omni-backend`（git submodule）。**不要在本仓库里改后端源码**：
-改动要在 `vendor/omni-backend` 里提交，再回主仓 bump 子模块指针。
+后端源码在独立仓库 `vendor/omni-backend`（git submodule）。**不要在本仓库里改后端源码**：
+改动要在独立 `omni-backend` 仓库提交，再回主仓 bump 子模块指针。
 
 - 目录：`vendor/omni-backend/link/`（入口 `server.py`、`api/`、`core/`、内置 `pyocd/`、`data/`、`flm/`）；
-  两个后端共享的登记表/health/关停逻辑在 `vendor/omni-backend/common/omni_service.py`。
+  共享的登记表/health/关停逻辑在 `vendor/omni-backend/common/omni_service.py`，COM 租约在
+  `common/com_lease.py`。本仓只使用 `link` 服务；`link` 不再包含 ESP 模块、ESP 探针合并、
+  esptool 或 pyserial，ESP 属于独立 `esp` 服务和 `omni-link-esp` 应用。
 - 新增接口：在 `vendor/omni-backend/link/api/` 下按模块加路由，并在 `link/server.py` 注册。
 - 硬件能力通过 `link/core/interface.py` 的抽象层扩展，实现放 `link/core/`，不要在路由里直接操作 pyOCD 对象。
 - `vendor/omni-backend/link/pyocd/` 为内置源码，修改需谨慎，避免破坏与上游版本的兼容性。
-- 后端自检：`python vendor/omni-backend/scripts/selfcheck.py --service link`（任意 cwd，起服务 → health →
-  登记表 → 优雅关停）；共享契约测试：`python -m unittest discover -s vendor/omni-backend/tests -v`。
-- CLI 是独立仓库（`vendor/omni-cli` 子模块）：命令加到该仓库的 `omni_cli/commands/` 并在 `cli.py` 注册。
+- 后端自检：`python -B vendor/omni-backend/scripts/selfcheck.py --service link`（任意 cwd，起服务 → health →
+  登记表 → 优雅关停）；共享契约测试：`python -B -m unittest discover -s vendor/omni-backend/tests -v`。
+- CLI 是独立仓库（`vendor/omni-cli` 子模块）：命令按服务放在 `omni_cli/domains/<service>/`（公共层
+  `omni_cli/core/`、本地命令 `omni_cli/local/`），并在 `omni_cli/cli.py` 注册；旧 `omni_cli/commands/`
+  只是兼容别名。CLI 独立安装/发布，不内置进本应用 `resources`，而是由安装器内嵌独立 CLI 安装包。
 - CLI 与 GUI 共享同一后端进程（用户级 `backend.json` 注册表发现端口）；后端接口新增/变更字段时同步
-  `PROTOCOL_VERSION`（`link/server.py`）并更新 `vendor/omni-backend/docs/protocol.md`。
-- `vendor/omni-backend/link/core/toolchain.py` 与 CLI 仓库的 `omni_cli/toolchain.py` 是同源副本（PATH 注入），改动需两边同步。
-- 版本：后端按服务独立发版（tag `link-vX.Y.Z`），与前端 `package.json` 版本解耦；安装包按子模块
-  commit 固定后端版本。
+  `PROTOCOL_VERSION`（`link/server.py`）并更新 `vendor/omni-backend/docs/protocol.md`，同时同步 CLI 的
+  `BACKEND_PROTOCOL`/`BACKEND_MIN_VERSION` 与发布文档。
+- `vendor/omni-backend/link/core/toolchain.py` 与 CLI 仓库的 `omni_cli/core/toolchain.py` 是同源副本（PATH 注入），改动需两边同步。
+- 版本：后端按服务独立发版（tag `link-vX.Y.Z`；主线当前 1.0.0 / protocol 2，实际版本看
+  `vendor/omni-backend` 指针与 `link/server.py`），与前端 `package.json` 版本解耦；安装包按
+  子模块 commit 固定后端版本。CLI 主线当前 0.69.0（支持 protocol 2），实际看 vendor 指针。
+- 旧版 `python/` 目录不是后端/CLI 源码归属；不要在那里新增业务代码或把残留副本当真相。
 
 ## UI 设计规则
 
@@ -127,6 +168,7 @@ npm run package:clean       # 清理后重新打包
 | `vendor/omni-backend/docs/protocol.md` | 后端协议唯一来源（服务发现 / 版本 / 流式游标） |
 | `vendor/omni-backend/docs/migration.md` | 后端迁出 GUI 仓库的记录与取舍 |
 | `vendor/omni-cli/docs/backend-protocol.md` | 指向后端协议文档的一行链接 |
+| `.agents/skills/incremental-refactor-coaching/SKILL.md` | 跨 Electron/React/Python/CLI/子模块大改的拆步、取证与评审方法 |
 | `docs/tech/code-signing.md` | 代码签名流程 |
 | `README.md` | 功能概览与内置芯片支持列表 |
 
@@ -135,5 +177,6 @@ npm run package:clean       # 清理后重新打包
 - 项目无 ESLint/Prettier 脚本，格式以现有代码风格为准（2 空格缩进、单引号、无分号）。
 - 不要提交构建产物：`out/`、`release/`、`python/dist/` 已被忽略；`build/installer.nsh` 需随仓库分发。
 - 不要在本仓库里直接修改 `vendor/` 下的子模块文件：在子仓库提交后回主仓 bump 指针（`git add vendor/<name>`）。
+- 已有与本任务无关的用户未提交/已暂存改动时，不要整体提交、取消暂存或清理；只操作本次涉及的文件。
 - 涉及硬件时序/协议的改动，优先查看 `vendor/omni-backend/link/core/` 与 `docs/tech/pyocd-reference.md`，不要凭猜测修改。
 - 修改 UI 前先读 `docs/rule/ui-rules.md`，遵循已有 Section/工具栏/通知模式，避免引入第二套视觉语言。
