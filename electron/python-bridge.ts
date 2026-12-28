@@ -197,7 +197,7 @@ export class PythonBridge {
     }
   }
 
-  /** 等待后端 /api/health 可访问，确认 uvicorn 已真正开始监听 */
+  /** 等待后端 /api/health 就绪，确认监听端口属于本次启动的 link 服务 */
   private async waitForHealth(port: number, timeoutMs = 15000): Promise<void> {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
@@ -208,13 +208,22 @@ export class PythonBridge {
         const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
           signal: AbortSignal.timeout(1000)
         })
-        if (res.ok) return
+        if (res.ok) {
+          try {
+            const health = (await res.json()) as { status?: unknown; service?: unknown } | null
+            if (health?.status === 'ok' && health?.service === 'link') return
+          } catch {
+            // 非 JSON（例如启动中的错误页），继续等待
+          }
+        }
       } catch {
         // 尚未监听，继续等待
       }
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
-    throw new Error(`Python backend health check timeout (${timeoutMs}ms)`)
+    throw new Error(
+      `Python backend health check timeout (${timeoutMs}ms): /api/health did not report service "link" with status "ok"`
+    )
   }
 
   private waitForExit(proc: ChildProcess, timeoutMs: number): Promise<void> {

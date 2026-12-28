@@ -86,16 +86,19 @@ function Get-BuildConfig {
 # ---------------------------------------------------------------------------
 # 安装向导需要的版本文件与组件产物
 #
-# 后端版本号唯一来源：vendor/omni-backend/link/server.py 的 BACKEND_VERSION
+# 后端版本号/哈希唯一来源：后端打包生成的
+#   python/dist/omni-link-backend/backend-manifest.ini（[backend] 段）
+#   （-SkipBackend 复用已有产物时也读取该清单，不从源码反推版本）
 # CLI 版本号唯一来源：vendor/omni-cli/omni_cli/__init__.py 的 __version__
 #
 # 打包时写入：
-#   · python/dist/omni-link-backend/backend-version.txt
-#     随 extraResources 安装到 resources\python\backend-version.txt，下次安装时
-#     NSIS 安装向导读取它来识别“已安装的后端版本”
+#   · python/dist/omni-link-backend/backend-manifest.ini / backend-version.txt
+#     由后端打包脚本生成并随 extraResources 安装到 resources\python\；本脚本只读
+#     清单，不再改写这些文件。安装向导据此识别已安装后端的版本与哈希
 #   · build/backend-version.nsh / build/omni-cli-version.nsh
-#     定义 OMNI_BACKEND_VERSION / OMNI_CLI_VERSION，供 build/installer.nsh 显示
-#     本次安装的组件版本（均为构建产物，已被 .gitignore 忽略）
+#     定义 OMNI_BACKEND_VERSION / OMNI_BACKEND_HASH / OMNI_CLI_VERSION，供
+#     build/installer.nsh 显示本次安装的组件版本与后端哈希
+#     （均为构建产物，已被 .gitignore 忽略）
 #   · python/dist/omni-cli/OMNI-CLI-<版本>-x64-setup.exe
 #     OMNI CLI 独立安装包，由 NSIS 内嵌进 OMNI Link 安装器，安装时按用户选择
 #     静默调用它安装到 OMNI CLI 自己的目录（不放进应用 resources）
@@ -112,30 +115,44 @@ function Write-InstallerVersionArtifacts {
         exit 1
     }
 
-    # 后端版本：-SkipBackend 时产物 exe 未重新构建，必须沿用产物目录里记录的版本，
-    # 不能用当前源码版本覆盖（否则安装向导会把旧 exe 显示成新版本，并误导“保留旧版后端”判断）
-    $backendVersionFile = Join-Path $backendDist "backend-version.txt"
-    $backendVersion = ""
-    if ($SkipBackend -and (Test-Path -LiteralPath $backendVersionFile)) {
-        $backendVersion = (Get-Content -LiteralPath $backendVersionFile -Raw -Encoding UTF8).Trim()
+    # 后端版本/哈希只读后端打包产物里的清单（-SkipBackend 同样必须存在）。
+    # 不修改产物目录里的 manifest / 兼容用 backend-version.txt。
+    $backendManifest = Join-Path $backendDist "backend-manifest.ini"
+    if (-not (Test-Path -LiteralPath $backendManifest)) {
+        Write-Host "ERROR: 找不到后端清单 $backendManifest，请重新打包后端（生成 backend-manifest.ini）后再构建安装包。" -ForegroundColor Red
+        Write-Host "  即使使用 -SkipBackend，也必须先有后端打包产物及其 backend-manifest.ini。" -ForegroundColor Yellow
+        exit 1
     }
-    if (-not $backendVersion) {
-        $serverFile = Join-Path $BackendSubmodule "link\server.py"
-        if (-not (Test-Path -LiteralPath $serverFile)) {
-            Write-Host "ERROR: 找不到后端版本定义文件：$serverFile" -ForegroundColor Red
-            exit 1
+    $backendSection = @{}
+    $currentSection = ""
+    foreach ($line in ((Get-Content -LiteralPath $backendManifest -Raw -Encoding UTF8) -split "`r?`n")) {
+        $trimmedLine = $line.Trim()
+        if (-not $trimmedLine -or $trimmedLine.StartsWith(";") -or $trimmedLine.StartsWith("#")) {
+            continue
         }
-        $serverContent = Get-Content -LiteralPath $serverFile -Raw -Encoding UTF8
-        if ($serverContent -notmatch 'BACKEND_VERSION\s*=\s*"([^"]+)"') {
-            Write-Host "ERROR: 无法从 $serverFile 解析 BACKEND_VERSION" -ForegroundColor Red
-            exit 1
+        if ($trimmedLine -match '^\[([^\]]+)\]$') {
+            $currentSection = $Matches[1].Trim()
+            continue
         }
-        $backendVersion = $Matches[1]
-        [System.IO.File]::WriteAllText($backendVersionFile, $backendVersion, $utf8NoBom)
+        if ($currentSection -eq "backend" -and $trimmedLine -match '^([^=]+)=(.*)$') {
+            $backendSection[$Matches[1].Trim()] = $Matches[2].Trim()
+        }
+    }
+    $backendService = if ($backendSection.ContainsKey("service")) { [string]$backendSection["service"] } else { "" }
+    $backendVersion = if ($backendSection.ContainsKey("version")) { [string]$backendSection["version"] } else { "" }
+    $backendHash = if ($backendSection.ContainsKey("sha256")) { [string]$backendSection["sha256"] } else { "" }
+    if ($backendService -ne "link") {
+        Write-Host "ERROR: 后端清单的 service 必须为 link（当前：'$backendService'）：$backendManifest，请重新打包 link 后端。" -ForegroundColor Red
+        exit 1
+    }
+    if (-not $backendVersion -or -not $backendHash) {
+        Write-Host "ERROR: 后端清单缺少非空的 version 或 sha256：$backendManifest，请重新打包 link 后端。" -ForegroundColor Red
+        exit 1
     }
     $nshContent = @(
-        "; 由 build.ps1 自动生成，版本来自 vendor/omni-backend/link/server.py 的 BACKEND_VERSION"
+        "; 由 build.ps1 自动生成，版本与哈希来自 python/dist/omni-link-backend/backend-manifest.ini"
         "!define OMNI_BACKEND_VERSION `"$backendVersion`""
+        "!define OMNI_BACKEND_HASH `"$backendHash`""
     ) -join "`r`n"
     [System.IO.File]::WriteAllText((Join-Path $buildDir "backend-version.nsh"), "$nshContent`r`n", $utf8NoBom)
 

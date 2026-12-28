@@ -45,11 +45,11 @@ python/dist/           后端/CLI 打包产物输出目录（构建生成，安�
 
 ```text
 omni-backend（独立仓库，四服务 link / bus / esp / motor）
-   └─ link 服务（1.0.0 / protocol 2）── git submodule vendor/omni-backend ──▶ 本仓
+   └─ link 服务（1.0.1 / protocol 2）── git submodule vendor/omni-backend ──▶ 本仓
         └─ build.ps1 调 link/build.py → python/dist/omni-link-backend/
              → extraResources 安装到 resources/python/（omni-link-backend.exe）
 
-omni-cli（独立仓库；主线当前 omni 0.69.0 / BACKEND_PROTOCOL=2，实际以本仓 vendor 指针为准）
+omni-cli（独立仓库；主线当前 omni 0.69.1 / BACKEND_PROTOCOL=2，实际以本仓 vendor 指针为准）
    └─ git submodule vendor/omni-cli ──▶ 本仓 build.ps1 构建独立安装包
         → python/dist/omni-cli/OMNI-CLI-<版本>-x64-setup.exe
              → 本仓 NSIS 安装器内嵌，按用户选择安装到独立目录并加入 PATH
@@ -57,14 +57,15 @@ omni-cli（独立仓库；主线当前 omni 0.69.0 / BACKEND_PROTOCOL=2，实际
 
 - `build.ps1` 编排：后端 `link`（PyInstaller）→ CLI 独立 exe/安装包 → `electron-vite` 前端 →
   `electron-builder` NSIS 安装包（`release/`）。`vendor/` 是独立仓库子模块，不是可随手改的副本。
-- 运行时 Electron 主进程（`electron/python-bridge.ts`）spawn 后端并读取 stdout 首行
-  `{"port": N}`；通过用户级 `%LOCALAPPDATA%/omni-link/backend.json` 登记表发现/复用同一进程
-  （环境变量 `OMNI_STATE_DIR` / `OMNI_BACKEND_PORT` / `OMNI_BACKEND_DIR` 可用于开发覆盖）。
-  CLI 独立安装、与 GUI 共享同一个 `link` 后端进程；不要在本仓再内置一份后端/CLI 业务。
+- 运行时 Electron 主进程（`electron/python-bridge.ts`）自己 spawn 后端并读取 stdout 首行
+  `{"port": N}`，再轮询 `/api/health` 校验 `status=ok` 且 `service=link`；Electron 不读取
+  `backend.json`，只有 CLI 通过用户级 `%LOCALAPPDATA%/omni-link/backend.json` 登记表发现已运行的
+  后端（环境变量 `OMNI_BACKEND_PORT` / `OMNI_BACKEND_DIR` 可用于开发覆盖）。CLI 独立安装、可复用
+  GUI 启动的 `link` 后端；不要在本仓再内置一份后端/CLI 业务。
 - 开发：`git submodule update --init --recursive` 后安装前端依赖与 Python 依赖；改后端/CLI
   在独立仓库用 Python `-B` 跑测试，再同步子模块指针；本仓只跑前端 typecheck/test/build
   以及相关的集成/打包检查。不要提交 `node_modules/`、`out/`、`release/`、`python/dist/`。
-- 后端主线当前为 `link 1.0.0 / protocol 2`，`omni-cli` 主线支持 protocol 2。**本仓实际
+- 后端主线当前为 `link 1.0.1 / protocol 2`，`omni-cli` 主线支持 protocol 2。**本仓实际
   使用的版本以 `git submodule status` 和 vendor 源码为准**（当前指针可能仍停在旧版本，升级需
   单独 plan/提交，不可把主线版本当成已随包发布）；更新 `vendor/omni-backend` 或
   `vendor/omni-cli` 后必须复跑前端 `npm run typecheck`、相关测试与打包脚本。
@@ -124,13 +125,14 @@ npm run package:clean       # 清理后重新打包
 - CLI 是独立仓库（`vendor/omni-cli` 子模块）：命令按服务放在 `omni_cli/domains/<service>/`（公共层
   `omni_cli/core/`、本地命令 `omni_cli/local/`），并在 `omni_cli/cli.py` 注册；旧 `omni_cli/commands/`
   只是兼容别名。CLI 独立安装/发布，不内置进本应用 `resources`，而是由安装器内嵌独立 CLI 安装包。
-- CLI 与 GUI 共享同一后端进程（用户级 `backend.json` 注册表发现端口）；后端接口新增/变更字段时同步
+- CLI 通过用户级 `backend.json` 注册表发现 GUI 或其他已启动的 `link` 后端端口（Electron 自己 spawn
+  后端并通过 stdout 端口 + health 服务身份校验，不读注册表）；后端接口新增/变更字段时同步
   `PROTOCOL_VERSION`（`link/server.py`）并更新 `vendor/omni-backend/docs/protocol.md`，同时同步 CLI 的
   `BACKEND_PROTOCOL`/`BACKEND_MIN_VERSION` 与发布文档。
 - `vendor/omni-backend/link/core/toolchain.py` 与 CLI 仓库的 `omni_cli/core/toolchain.py` 是同源副本（PATH 注入），改动需两边同步。
-- 版本：后端按服务独立发版（tag `link-vX.Y.Z`；主线当前 1.0.0 / protocol 2，实际版本看
+- 版本：后端按服务独立发版（tag `link-vX.Y.Z`；主线当前 1.0.1 / protocol 2，实际版本看
   `vendor/omni-backend` 指针与 `link/server.py`），与前端 `package.json` 版本解耦；安装包按
-  子模块 commit 固定后端版本。CLI 主线当前 0.69.0（支持 protocol 2），实际看 vendor 指针。
+  子模块 commit 固定后端版本。CLI 主线当前 0.69.1（支持 protocol 2），实际看 vendor 指针。
 - 旧版 `python/` 目录不是后端/CLI 源码归属；不要在那里新增业务代码或把残留副本当真相。
 
 ## UI 设计规则

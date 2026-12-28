@@ -2,9 +2,9 @@
 ;
 ; 功能：
 ;   1. 「安装组件」页：分别检测三个组件及已安装版本：
-;        · OMNI Link 主体（安装在 $INSTDIR，必装）
-;        · Python 后端（随 OMNI Link 安装，已安装时可取消勾选保留旧版）
-;        · OMNI CLI（独立目录，可安装/覆盖/保留/跳过）
+;        · OMNI Link 主体（安装在 $INSTDIR，必装；已安装版本更高时拒绝降级）
+;        · Python 后端（随 OMNI Link 安装；已安装 >= 本次时默认保留，可手动勾选覆盖）
+;        · OMNI CLI（独立目录，可安装/覆盖/保留/跳过；已安装 >= 本次时默认保留）
 ;   2. 安装流程（全部在主安装程序的同一个进度页/细节页内完成，子进程均静默运行）：
 ;        [1/4] 检测到旧版 OMNI Link 时，先执行其原卸载程序卸载
 ;        [2/4] 需要安装 OMNI CLI 且检测到旧版时，先执行 OMNI CLI 原卸载程序卸载
@@ -16,13 +16,15 @@
 ;
 ; 版本号来源：
 ;   · 本次版本由 build.ps1 生成 build/backend-version.nsh、build/omni-cli-version.nsh
-;   · 已安装版本读取目标目录里的 resources\python\backend-version.txt（后端）
-;     与卸载注册表 DisplayVersion（OMNI Link / OMNI CLI）
+;   · 已安装后端优先读取 resources\python\backend-manifest.ini（仅 service=link 有效），
+;     只有旧安装没有该清单时才回退 resources\python\backend-version.txt
+;   · 已安装 OMNI Link / OMNI CLI 版本读取卸载注册表 DisplayVersion
 
 !include "${BUILD_RESOURCES_DIR}\backend-version.nsh"
 !include "${BUILD_RESOURCES_DIR}\omni-cli-version.nsh"
 !include "WinMessages.nsh"
 !include "LogicLib.nsh"
+!include "WordFunc.nsh"
 
 !ifndef BUILD_UNINSTALLER
   !include "nsDialogs.nsh"
@@ -35,12 +37,15 @@
   Var /GLOBAL OmniOldLinkVersion
   Var /GLOBAL OmniOldLinkAllUsers
   Var /GLOBAL OmniOldBackendVersion
+  Var /GLOBAL OmniOldBackendHash
   Var /GLOBAL OmniOldCliDir
   Var /GLOBAL OmniOldCliVersion
   Var /GLOBAL OmniCliTargetDir
   Var /GLOBAL OmniHasOldBackend
   Var /GLOBAL OmniKeepBackend
   Var /GLOBAL OmniCliAction
+  Var /GLOBAL OmniDefaultKeepBackend
+  Var /GLOBAL OmniDefaultKeepCli
   Var /GLOBAL OmniBackupDir
   Var /GLOBAL OmniMainOldText
   Var /GLOBAL OmniBackendOldText
@@ -82,14 +87,159 @@
     Exch $R0
   !macroend
 
+  ; 判断字符串是否为可解析的数字点分版本号（至少一段数字，可多段点分）。
+  ; 栈顶入参，栈顶返回 "1"（可解析）或 "0"（不可解析，如“未记录”），
+  ; 避免把脏版本号交给 VersionCompare 得出错误结论。
+  !macro OmniIsParseableVersion
+    Exch $R0
+    Push $R1
+    Push $R2
+    Push $R3
+    Push $R4
+    Push $R5
+    StrCpy $R3 "1"
+    StrLen $R5 $R0
+    ${If} $R5 == 0
+      StrCpy $R3 "0"
+    ${Else}
+      StrCpy $R2 0
+      ${Do}
+        StrCpy $R1 $R0 1 $R2
+        ${If} $R1 == ""
+          ${ExitDo}
+        ${EndIf}
+        ${If} $R1 == "0"
+        ${OrIf} $R1 == "1"
+        ${OrIf} $R1 == "2"
+        ${OrIf} $R1 == "3"
+        ${OrIf} $R1 == "4"
+        ${OrIf} $R1 == "5"
+        ${OrIf} $R1 == "6"
+        ${OrIf} $R1 == "7"
+        ${OrIf} $R1 == "8"
+        ${OrIf} $R1 == "9"
+          ; 合法数字字符
+        ${ElseIf} $R1 == "."
+          ; 点不能在开头/结尾，且后面必须紧跟数字（排除连续点）
+          IntOp $R4 $R2 + 1
+          ${If} $R2 == 0
+          ${OrIf} $R4 >= $R5
+            StrCpy $R3 "0"
+            ${ExitDo}
+          ${EndIf}
+          StrCpy $R1 $R0 1 $R4
+          ${If} $R1 == "0"
+          ${OrIf} $R1 == "1"
+          ${OrIf} $R1 == "2"
+          ${OrIf} $R1 == "3"
+          ${OrIf} $R1 == "4"
+          ${OrIf} $R1 == "5"
+          ${OrIf} $R1 == "6"
+          ${OrIf} $R1 == "7"
+          ${OrIf} $R1 == "8"
+          ${OrIf} $R1 == "9"
+            ; 点后为数字，合法
+          ${Else}
+            StrCpy $R3 "0"
+            ${ExitDo}
+          ${EndIf}
+        ${Else}
+          StrCpy $R3 "0"
+          ${ExitDo}
+        ${EndIf}
+        IntOp $R2 $R2 + 1
+      ${Loop}
+    ${EndIf}
+    StrCpy $R0 $R3
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Exch $R0
+  !macroend
+
+  ; 后端默认保护：已安装版本 >= 本次版本时默认保留（同版本无论 hash 是否一致），
+  ; 旧版本或无可解析版本记录时默认覆盖。
+  !macro OmniComputeBackendDefault
+    StrCpy $OmniDefaultKeepBackend "0"
+    ${If} $OmniHasOldBackend == "1"
+      Push "$OmniOldBackendVersion"
+      !insertmacro OmniIsParseableVersion
+      Pop $R0
+      ${If} $R0 == "1"
+        Push "${OMNI_BACKEND_VERSION}"
+        !insertmacro OmniIsParseableVersion
+        Pop $R1
+        ${If} $R1 == "1"
+          ; WordFunc VersionCompare: 0=相等, 1=第一个更新, 2=第二个更新
+          ${VersionCompare} "$OmniOldBackendVersion" "${OMNI_BACKEND_VERSION}" $R0
+          ${If} $R0 == 0
+          ${OrIf} $R0 == 1
+            StrCpy $OmniDefaultKeepBackend "1"
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  ; CLI 默认保护：已安装版本 >= 打包内版本时默认保留；旧版本或不可解析版本
+  ; （如“未记录”）按旧版本处理，默认覆盖。
+  !macro OmniComputeCliDefault
+    StrCpy $OmniDefaultKeepCli "0"
+    ${If} $OmniOldCliDir != ""
+      Push "$OmniOldCliVersion"
+      !insertmacro OmniIsParseableVersion
+      Pop $R0
+      ${If} $R0 == "1"
+        Push "${OMNI_CLI_VERSION}"
+        !insertmacro OmniIsParseableVersion
+        Pop $R1
+        ${If} $R1 == "1"
+          ${VersionCompare} "$OmniOldCliVersion" "${OMNI_CLI_VERSION}" $R0
+          ${If} $R0 == 0
+          ${OrIf} $R0 == 1
+            StrCpy $OmniDefaultKeepCli "1"
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  ; 禁止旧安装包把更高版本的 OMNI Link（含随包后端）降级；版本不可解析则跳过。
+  ; 交互式与静默安装都会在前置段调用。
+  !macro OmniCheckAppDowngrade
+    ${If} $OmniOldLinkDir != ""
+      Push "$OmniOldLinkVersion"
+      !insertmacro OmniIsParseableVersion
+      Pop $R0
+      ${If} $R0 == "1"
+        Push "${VERSION}"
+        !insertmacro OmniIsParseableVersion
+        Pop $R1
+        ${If} $R1 == "1"
+          ${VersionCompare} "$OmniOldLinkVersion" "${VERSION}" $R0
+          ${If} $R0 == 1
+            MessageBox MB_OK|MB_ICONSTOP "已安装的 OMNI Link 版本 v$OmniOldLinkVersion 高于当前安装包版本 v${VERSION}，不允许降级安装。请使用更新的安装包。" /SD IDOK
+            Abort
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
   ; 分别从各自注册表/安装目录检测已安装的 OMNI Link 与 OMNI CLI
   !macro OmniDetectComponents
     StrCpy $OmniOldLinkDir ""
     StrCpy $OmniOldLinkVersion ""
     StrCpy $OmniOldLinkAllUsers "0"
     StrCpy $OmniOldBackendVersion ""
+    StrCpy $OmniOldBackendHash ""
+    StrCpy $OmniHasOldBackend "0"
     StrCpy $OmniOldCliDir ""
     StrCpy $OmniOldCliVersion ""
+    StrCpy $OmniDefaultKeepBackend "0"
+    StrCpy $OmniDefaultKeepCli "0"
 
     ; ── OMNI Link：安装目录/版本在自身注册表项（兼容按用户 HKCU 与所有用户 HKLM）──
     ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
@@ -122,11 +272,30 @@
           StrCpy $OmniOldLinkVersion $1
         ${EndIf}
         ${If} ${FileExists} "$OmniOldLinkDir\resources\python\omni-link-backend.exe"
-          Push "$OmniOldLinkDir\resources\python\backend-version.txt"
-          !insertmacro OmniReadVersionFile
-          Pop $OmniOldBackendVersion
-          ${If} $OmniOldBackendVersion == ""
-            StrCpy $OmniOldBackendVersion "未记录"
+          ${If} ${FileExists} "$OmniOldLinkDir\resources\python\backend-manifest.ini"
+            ; 有清单时只认 [backend] service=link；service 不符不回退旧文本记录
+            ReadINIStr $2 "$OmniOldLinkDir\resources\python\backend-manifest.ini" "backend" "service"
+            ${If} $2 == "link"
+              ReadINIStr $3 "$OmniOldLinkDir\resources\python\backend-manifest.ini" "backend" "version"
+              ReadINIStr $4 "$OmniOldLinkDir\resources\python\backend-manifest.ini" "backend" "sha256"
+              ${If} $3 != ""
+                StrCpy $OmniOldBackendVersion $3
+              ${Else}
+                StrCpy $OmniOldBackendVersion "未记录"
+              ${EndIf}
+              StrCpy $OmniOldBackendHash $4
+            ${EndIf}
+          ${Else}
+            ; 旧安装兼容：只有 manifest 不存在时才读 backend-version.txt
+            Push "$OmniOldLinkDir\resources\python\backend-version.txt"
+            !insertmacro OmniReadVersionFile
+            Pop $OmniOldBackendVersion
+            ${If} $OmniOldBackendVersion == ""
+              StrCpy $OmniOldBackendVersion "未记录"
+            ${EndIf}
+          ${EndIf}
+          ${If} $OmniOldBackendVersion != ""
+            StrCpy $OmniHasOldBackend "1"
           ${EndIf}
         ${EndIf}
       ${EndIf}
@@ -159,6 +328,10 @@
     ${Else}
       StrCpy $OmniCliTargetDir "$LOCALAPPDATA\Programs\OMNI CLI"
     ${EndIf}
+
+    ; 交互式默认勾选状态与静默安装共用同一保护策略
+    !insertmacro OmniComputeBackendDefault
+    !insertmacro OmniComputeCliDefault
   !macroend
 
   ; 结束旧版 OMNI Link 主进程与后端进程：应用退出后后端可能仍在运行并占用文件，
@@ -187,7 +360,6 @@
       !insertmacro MUI_HEADER_TEXT "安装组件" "选择要安装的组件"
 
       !insertmacro OmniDetectComponents
-      StrCpy $OmniHasOldBackend "0"
       StrCpy $OmniKeepBackend "0"
       StrCpy $OmniCliAction "install"
 
@@ -199,8 +371,7 @@
         StrCpy $OmniMainOldText "未安装"
       ${EndIf}
 
-      ${If} $OmniOldBackendVersion != ""
-        StrCpy $OmniHasOldBackend "1"
+      ${If} $OmniHasOldBackend == "1"
         StrCpy $OmniBackendOldText "已安装 v$OmniOldBackendVersion"
       ${Else}
         StrCpy $OmniBackendOldText "未安装"
@@ -213,12 +384,20 @@
       ${EndIf}
 
       ${If} $OmniHasOldBackend == "1"
-        StrCpy $OmniBackendCheckText "覆盖安装"
+        ${If} $OmniDefaultKeepBackend == "1"
+          StrCpy $OmniBackendCheckText "覆盖安装（默认保留）"
+        ${Else}
+          StrCpy $OmniBackendCheckText "覆盖安装（默认覆盖）"
+        ${EndIf}
       ${Else}
         StrCpy $OmniBackendCheckText "安装（必需）"
       ${EndIf}
       ${If} $OmniOldCliDir != ""
-        StrCpy $OmniCliCheckText "覆盖安装"
+        ${If} $OmniDefaultKeepCli == "1"
+          StrCpy $OmniCliCheckText "覆盖安装（默认保留）"
+        ${Else}
+          StrCpy $OmniCliCheckText "覆盖安装（默认覆盖）"
+        ${EndIf}
       ${Else}
         StrCpy $OmniCliCheckText "安装（可选）"
       ${EndIf}
@@ -265,9 +444,12 @@
 
       ${NSD_CreateCheckBox} 4u 46u 50% 12u "$OmniBackendCheckText"
       Pop $OmniBackendCheck
-      ${NSD_Check} $OmniBackendCheck
       ${If} $OmniHasOldBackend != "1"
+        ${NSD_Check} $OmniBackendCheck
         EnableWindow $OmniBackendCheck 0
+      ${ElseIf} $OmniDefaultKeepBackend != "1"
+        ; 旧后端更旧或版本不可解析：默认覆盖；>= 本次则默认保留（不勾选）
+        ${NSD_Check} $OmniBackendCheck
       ${EndIf}
 
       ${NSD_CreateHLine} 4u 62u 92% 1u ""
@@ -288,7 +470,12 @@
 
       ${NSD_CreateCheckBox} 4u 78u 50% 12u "$OmniCliCheckText"
       Pop $OmniCliCheck
-      ${NSD_Check} $OmniCliCheck
+      ${If} $OmniOldCliDir == ""
+        ${NSD_Check} $OmniCliCheck
+      ${ElseIf} $OmniDefaultKeepCli != "1"
+        ; 打包内 CLI 更新或旧版本不可解析：默认覆盖；已安装较新/相同则默认保留
+        ${NSD_Check} $OmniCliCheck
+      ${EndIf}
 
       ${NSD_CreateHLine} 4u 94u 92% 1u ""
       Pop $0
@@ -336,9 +523,24 @@
         StrCpy $OmniKeepBackend "0"
       ${EndIf}
 
-      ; 静默安装时没有经过组件页：默认安装/覆盖 OMNI CLI
+      ; 防应用本体降级：旧安装包遇到更高版本的已安装 OMNI Link 时拒绝继续
+      ; （放在备份/卸载旧版本之前，交互式与静默安装都会执行）
+      !insertmacro OmniCheckAppDowngrade
+
+      ; 静默安装（或跳过组件页）没有经过用户勾选：采用与组件页一致的默认保护策略。
+      ; 已安装后端/CLI >= 本次版本时保留，旧版本或不可解析版本按旧版处理覆盖。
       ${If} $OmniCliAction == ""
-        StrCpy $OmniCliAction "install"
+        ${If} $OmniHasOldBackend == "1"
+        ${AndIf} $OmniDefaultKeepBackend == "1"
+          StrCpy $OmniKeepBackend "1"
+        ${Else}
+          StrCpy $OmniKeepBackend "0"
+        ${EndIf}
+        ${If} $OmniDefaultKeepCli == "1"
+          StrCpy $OmniCliAction "keep"
+        ${Else}
+          StrCpy $OmniCliAction "install"
+        ${EndIf}
       ${EndIf}
       ${If} $OmniCliAction == "keep"
       ${AndIf} $OmniOldCliDir == ""
