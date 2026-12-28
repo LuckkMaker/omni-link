@@ -1,0 +1,9 @@
+{
+  "cliVersion": "0.70.0",
+  "services": {
+    "link": {
+      "version": "1.0.1",
+      "protocol": 2
+    }
+  }
+}

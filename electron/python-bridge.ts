@@ -1,6 +1,7 @@
 import { spawn, execFile, ChildProcess } from 'child_process'
 import { join } from 'path'
 import { existsSync, readFileSync } from 'fs'
+import { linkBackendDataDir, resolveManagedLinkBackend } from './cli-backend'
 
 interface PythonStatus {
   running: boolean
@@ -39,15 +40,54 @@ export class PythonBridge {
     if (this.port) return Promise.resolve(this.port)
     if (this.ready) return this.ready
 
-    this.ready = new Promise<number>((resolve, reject) => {
-      const isDev = !!process.env.ELECTRON_RENDERER_URL
-      const pythonExe = this.findPython()
-      const scriptPath = this.findScript()
+    this.ready = this.prepareBackend().then(({ executable, scriptPath, managed }) =>
+      this.launchBackend(executable, scriptPath, managed)
+    )
+    return this.ready
+  }
 
-      if (!pythonExe) {
-        reject(new Error('Python not found. Please ensure Python is installed and in PATH.'))
-        return
+  /**
+   * 解析本次启动使用的 backend。
+   * 始终优先用 OMNI CLI 管理的 link bundle；只有开发态显式提供
+   * OMNI_BACKEND_DIR/外部源码目录时才用 `python server.py`。
+   * 应用不再携带私有 backend 副本，生产态没有 CLI bundle 时直接报错，
+   * 由安装器保证 CLI 与 bundle 已安装。
+   */
+  private async prepareBackend(): Promise<{
+    executable: string
+    scriptPath: string | null
+    managed: boolean
+  }> {
+    const managed = await resolveManagedLinkBackend()
+    if (managed) {
+      console.log(
+        `[PythonBridge] Using CLI-managed link backend ${managed.version}: ${managed.executable}`
+      )
+      return { executable: managed.executable, scriptPath: null, managed: true }
+    }
+    const isDev = !!process.env.ELECTRON_RENDERER_URL
+    if (isDev) {
+      const scriptPath = this.findScript()
+      if (scriptPath) {
+        const executable = this.findPython()
+        if (executable) {
+          return { executable, scriptPath, managed: false }
+        }
       }
+    }
+    throw new Error(
+      '未找到 OMNI CLI 管理的 link backend bundle（protocol 2）。请运行 OMNI Link 安装器，或先执行 `omni backend install <bundle.zip>`；开发态也可用 OMNI_BACKEND_DIR 指向 backend 源码。'
+    )
+  }
+
+  private launchBackend(
+    executable: string,
+    scriptPath: string | null,
+    managed: boolean
+  ): Promise<number> {
+    return new Promise<number>((resolve, reject) => {
+      const isDev = !!process.env.ELECTRON_RENDERER_URL
+      const pythonExe = executable
 
       // 开发模式端口来源：环境变量 OMNI_BACKEND_PORT > backend.config.json > 默认 8765；生产模式用 0（自动分配）
       const portArg = isDev ? String(this.resolveDevPort()) : '0'
@@ -67,7 +107,7 @@ export class PythonBridge {
 
       this.proc = spawn(pythonExe, args, {
         cwd,
-        env: { ...process.env, PYTHONUNBUFFERED: '1' },
+        env: managed ? this.managedBackendEnv() : { ...process.env, PYTHONUNBUFFERED: '1' },
         windowsHide: true
       })
 
@@ -134,8 +174,19 @@ export class PythonBridge {
         this.ready = null
       })
     })
+  }
 
-    return this.ready
+  /**
+   * CLI 管理的 link bundle 是共享 store 中的不可变版本，用户库/Pack 不能写进去。
+   * 与 CLI 的 settings.backend_data_dir('link') 保持一致：
+   * OMNI_DATA_DIR > %LOCALAPPDATA%\omni-link\data（或状态目录下的 data）。
+   */
+  private managedBackendEnv(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...process.env, PYTHONUNBUFFERED: '1' }
+    const dataDir = linkBackendDataDir(env, process.platform)
+    if (!dataDir) return env
+    env.OMNI_DATA_DIR = dataDir
+    return env
   }
 
   /** 停止 Python 后端（连同其派生的子进程一起终止） */
@@ -287,10 +338,8 @@ export class PythonBridge {
    *
    * 1. `OMNI_BACKEND_DIR`（显式指定后端目录；既接受服务目录 `<dir>/server.py`，
    *    也接受后端仓库根 `<dir>/link/server.py`）；
-   * 2. 后端仓库子模块：`<repo>/vendor/omni-backend/link/server.py`；
-   * 3. 旧布局兜底：`<repo>/python/server.py`（迁移过渡期保留）。
-   *
-   * 生产态不走这里：直接用 extraResources 里的 `resources/python/omni-link-backend.exe`。
+   * 2. 旧布局兜底：`<repo>/python/server.py`（仅开发态过渡）。
+   * 应用仓库不再带 backend 子模块。
    */
   private devBackendCandidates(root: string): string[] {
     const candidates: string[] = []
@@ -299,7 +348,6 @@ export class PythonBridge {
       candidates.push(join(explicit, 'server.py'))
       candidates.push(join(explicit, 'link', 'server.py'))
     }
-    candidates.push(join(root, 'vendor', 'omni-backend', 'link', 'server.py'))
     candidates.push(join(root, 'python', 'server.py'))
     return candidates
   }
@@ -321,14 +369,6 @@ export class PythonBridge {
       return venvPython
     }
 
-    // 生产环境：PyInstaller 打包的后端 exe
-    // extraResources 将 python/dist/omni-link-backend/ 复制到 resources/python/
-    const bundledExe = join(process.resourcesPath ?? '', 'python', 'omni-link-backend.exe')
-    if (existsSync(bundledExe)) {
-      console.log(`[PythonBridge] Using bundled backend: ${bundledExe}`)
-      return bundledExe
-    }
-
     // 系统 Python（可能缺少 libusb_package，不推荐）
     console.warn('[PythonBridge] venv Python not found, falling back to system Python')
     return 'python'
@@ -337,19 +377,9 @@ export class PythonBridge {
   private findScript(): string | null {
     const root = this.getProjectRoot()
 
-    // 开发模式：vendor/omni-backend 子模块里的后端入口（兼容旧 python/ 布局）
+    // 开发模式：仅外部源码目录（OMNI_BACKEND_DIR 或旧 python/ 布局）。
     const devPath = this.findDevBackendScript(root)
     if (devPath) return devPath
-
-    // 生产环境：PyInstaller exe 不需要 script 参数，但 spawn 时需要占位
-    // 实际上 exe 本身就是入口，这里返回 null 让调用方处理
-    const bundledExe = join(process.resourcesPath ?? '', 'python', 'omni-link-backend.exe')
-    if (existsSync(bundledExe)) {
-      return null  // exe 自包含，不需要额外脚本
-    }
-
-    const prodPath = join(process.resourcesPath ?? '', 'python', 'server.py')
-    if (existsSync(prodPath)) return prodPath
 
     return null
   }
