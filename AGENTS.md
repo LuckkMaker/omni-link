@@ -2,6 +2,15 @@
 
 本文件是面向 AI 编码助手的项目工作指南。开始修改前先读这里，再按需查阅 `docs/` 下的详细文档。
 
+> **架构更新（2026-12-28）**：本仓已移除 `vendor/omni-backend` 与 `vendor/omni-cli`
+> 子模块，也不再自行编译 backend/CLI。预构建的 CLI 安装器与 backend bundle 由
+> `omni-cli` 仓库的 `scripts/build-artifacts.ps1` 产出；本仓只保留
+> `omni-artifacts.lock.json`、`scripts/omni-artifacts.ps1` 和 `build.ps1` 的制品消费
+> 链路，安装器用 `omni backend install` 把 bundle 交给 CLI 管理。下文涉及
+> `vendor/omni-backend`、`vendor/omni-cli`、PyInstaller 后端或 `python:install` 的
+> 历史说明均已失效；需要改后端/CLI 时请到独立的 `omni-backend` / `omni-cli` 仓库。
+> 运行时解析、迁移与验收见 `docs/plans/cli-backend-bundles/07-ownership-migration.md`。
+
 ## 项目定位
 
 OMNI Link 是一站式嵌入式开发工作台（Windows 桌面应用），面向 Arm Cortex-M 调试与烧录，支持 DAPLink / JLink 等探针，兼容 STM32、GD32、APM32、NXP 等芯片，并可通过厂商 Keil Pack 扩展型号。

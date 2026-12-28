@@ -182,47 +182,49 @@ Number Converter 支持十进制、十六进制、二进制实时联动转换，
 ## 环境要求
 
 - **Node.js** 20+
-- **Python** 3.11+（需包含 venv 模块）
+- **OMNI CLI 0.70+** 及所需的 backend bundle（由安装包交付；开发时用 `omni backend install <bundle.zip>` 安装）
 - **DAPLink 仿真器**（CMSIS-DAP v1 或 v2）
 - **目标 MCU 开发板**（建议 STM32 系列用于测试）
 - Windows 10 或更高版本
-- **OMNI CLI（可选）**：终端/脚本/CI 使用 `omni` 时需要，安装包**不再内置**，请单独安装
+
+本仓库不再包含 `vendor/omni-backend` / `vendor/omni-cli` 子模块，也不再自行编译
+backend/CLI。backend 由 [omni-cli](../omni-cli) 仓库的
+`scripts/build-artifacts.ps1` 发布；本仓库通过 `omni-artifacts.lock.json` 固定版本，
+在 `build.ps1` 中校验并暂存预构建制品。开发/调试时直接使用本机安装的 OMNI CLI 管理的
+backend；需要源码调试后端时，请到 omni-backend 仓库工作，并通过 `OMNI_BACKEND_DIR`
+指向它。
 
 ## 快速开始
 
 ### 安装
 
 ```bash
-# 克隆后先初始化子模块（后端在 vendor/omni-backend）
-git submodule update --init --recursive
-
 # 安装前端依赖
 npm install
 
-# 创建 Python 虚拟环境并安装依赖
-# Windows
-python -m venv .venv
-.venv\Scripts\pip.exe install -r vendor/omni-backend/link/requirements.txt
-# macOS / Linux
-python3 -m venv .venv
-.venv/bin/pip install -r vendor/omni-backend/link/requirements.txt
+# 安装 OMNI CLI 管理的 link backend bundle（使用 omni-cli 构建产物或正式发布包）
+omni backend install ..\omni-cli\dist\release\bundles\omni-link-backend-1.0.1-win-x64.zip
 ```
 
-或使用 npm 脚本一键创建虚拟环境：
+打包本应用需要先有制品目录（默认 `../omni-cli/dist/release`）：
 
-```bash
-npm run python:install
+```powershell
+cd ..\omni-cli
+.\scripts\build-artifacts.ps1
+cd ..\omni-link
+.\build.ps1                # 校验 lock 中的版本/协议/SHA-256，再构建 Electron/NSIS
 ```
 
 ### 运行
 
 ```bash
-# 启动 Electron 开发模式（自动启动 Python 后端）
+# 启动 Electron 开发模式（连接 CLI 管理的 link backend）
 npm run dev
 ```
 
-开发模式下 Python 后端端口取 `backend.config.json` 的 `backendPort`（当前 `9001`），
-可用环境变量 `OMNI_BACKEND_PORT` 覆盖；Electron 通过 IPC 获取端口后前端自动连接。
+若没有运行中的后端，可先执行 `npm run python:dev`（等价于 `omni backend start link`）。
+开发模式也优先使用 CLI 管理的 bundle；仅在设置 `OMNI_BACKEND_DIR` 且存在
+`server.py` 时使用外部 backend 源码。应用不再自带 Python 运行时。
 
 ### 单独运行 Python 后端（调试用）
 
@@ -230,8 +232,8 @@ npm run dev
 # 使用 npm 脚本
 npm run python:dev
 
-# 或直接调用（不传 --port 时读 link/backend.config.json，当前 9001）
-.venv\Scripts\python.exe vendor/omni-backend/link/server.py --port 8765
+# 或直接调用 CLI（管理 store 中的 link backend）
+omni backend start link
 ```
 
 ### 类型检查
@@ -242,7 +244,7 @@ npm run typecheck
 
 ### 端口占用与进程清理
 
-开发模式下 Python 后端监听 `backend.config.json` 里的 `backendPort`（当前 `9001`）。若上次后端进程未正常退出，重新启动会遇到绑定失败（`[Errno 10048]`）。使用以下命令查看并清理占用端口的进程：
+若上次 backend 进程未正常退出或端口冲突，使用以下命令查看并清理占用端口的进程：
 
 ```powershell
 # 1. 查看 9001 端口被哪个进程占用（记录 OwningProcess 列返回的 PID）
@@ -297,7 +299,9 @@ npm run package:clean
 
 OMNI Link 采用 [MIT 许可证](LICENSE)，Copyright (c) 2026 LuckkMaker。
 
-内置的 pyOCD 源码采用 [Apache 2.0 许可证](vendor/omni-backend/link/pyocd/LICENSE)，Copyright (c) 2006-2026 pyOCD Authors。
+backend 使用的内置 pyOCD 源码位于
+[omni-backend](https://github.com/LuckkMaker/omni-backend)，采用 Apache 2.0 许可证，
+Copyright (c) 2006-2026 pyOCD Authors。
 
 ## 赞赏
 
