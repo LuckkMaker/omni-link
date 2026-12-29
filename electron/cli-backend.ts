@@ -1,4 +1,4 @@
-import { execFile } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import { existsSync } from 'fs'
 import { delimiter, join } from 'path'
 
@@ -15,13 +15,14 @@ export interface ManagedBackend {
 function runCommand(
   file: string,
   args: string[],
-  timeout: number
+  timeout: number,
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<{ stdout: string }> {
   return new Promise((resolve, reject) => {
     execFile(
       file,
       args,
-      { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 1024 * 1024 },
+      { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 1024 * 1024, env },
       (error, stdout) => {
         if (error) {
           reject(error)
@@ -31,6 +32,49 @@ function runCommand(
       }
     )
   })
+}
+
+let cachedUserBundleHome: string | null | undefined
+
+function userBundleHome(): string | null {
+  if (cachedUserBundleHome !== undefined) return cachedUserBundleHome
+  if (process.platform !== 'win32') {
+    cachedUserBundleHome = null
+    return null
+  }
+  try {
+    const output = execFileSync(
+      'reg',
+      ['query', 'HKCU\\Environment', '/v', 'OMNI_BUNDLE_HOME'],
+      { encoding: 'utf8', windowsHide: true, timeout: 2000 }
+    )
+    const match = output.match(/OMNI_BUNDLE_HOME\s+REG_(?:SZ|EXPAND_SZ)\s+(.+)/i)
+    cachedUserBundleHome = match ? match[1].trim() : null
+  } catch {
+    cachedUserBundleHome = null
+  }
+  return cachedUserBundleHome
+}
+
+/**
+ * A process launched before the user-level environment changed (or without
+ * Explorer's environment) still needs to honour OMNI_BUNDLE_HOME. Explicit
+ * values always win; otherwise fall back to HKCU\Environment once.
+ */
+export function withUserBundleHome(
+  env: NodeJS.ProcessEnv,
+  lookup: () => string | null = userBundleHome
+): NodeJS.ProcessEnv {
+  if (env.OMNI_BUNDLE_HOME) return env
+  const fallback = lookup()
+  return fallback ? { ...env, OMNI_BUNDLE_HOME: fallback } : env
+}
+
+export function applyUserBundleHomeToProcess(): void {
+  const resolved = withUserBundleHome(process.env)
+  if (resolved !== process.env && resolved.OMNI_BUNDLE_HOME) {
+    process.env.OMNI_BUNDLE_HOME = resolved.OMNI_BUNDLE_HOME
+  }
 }
 
 /** 按固定候选顺序给出 omni 可执行文件路径（不包括注册表查询；便于跨平台单测）。 */
@@ -167,13 +211,15 @@ export async function resolveManagedBackend(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): Promise<ManagedBackend | null> {
-  const cli = await findCliExecutable(env, platform)
+  const effectiveEnv = withUserBundleHome(env)
+  const cli = await findCliExecutable(effectiveEnv, platform)
   if (!cli) return null
   try {
     const { stdout } = await runCommand(
       cli,
       ['backend', 'resolve', service, '--protocol', String(protocol), '--json'],
-      10000
+      10000,
+      effectiveEnv
     )
     const resolved = parseManagedBackend(stdout, service, protocol)
     if (!resolved || !existsSync(resolved.executable)) {

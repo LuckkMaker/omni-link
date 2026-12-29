@@ -8,6 +8,7 @@ import { dirname, join } from 'path'
 import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
 import { ServiceBridge } from './service-bridge'
+import { applyUserBundleHomeToProcess } from './cli-backend'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
@@ -289,6 +290,7 @@ function rememberDir(key: string, filePath: string): void {
 }
 
 app.whenReady().then(async () => {
+  applyUserBundleHomeToProcess()
   // 先展示启动窗口，覆盖 Python 后端启动期间的空窗期
   createSplashWindow()
 
