@@ -14,10 +14,11 @@
 ## 项目定位
 
 OMNI Link 是一站式嵌入式开发工作台（Windows 桌面应用），面向 Arm Cortex-M 调试与烧录，支持 DAPLink / JLink 等探针，兼容 STM32、GD32、APM32、NXP 等芯片，并可通过厂商 Keil Pack 扩展型号。
+2026-12-29 起逐步并入 ESP32-S3 支持：设备扫描/连接、Flash（CDC/esptool）已实现；Serial、USB-JTAG Debug 等仍待迁移。
 
 核心模块：Zone 调试工作台、Flash 烧录、Commander 命令行、RTT Viewer、Monitor 变量监控、RTOS、Tools 工具集、Settings。
 
-本仓只负责 **ARM 版 OMNI Link** 的桌面界面与启动/打包编排；ESP32-S3 烧录与串口工具属于独立应用 `omni-link-esp`。后端 `link` 服务自 1.0.0/protocol 2 起已移除旧的 ESP 路由、ESP 探针合并与串口依赖。
+本仓负责 OMNI Link 的桌面界面、启动/打包编排以及 ESP 设备模型/页面接入（迁移中；计划见 [docs/plans/esp-in-omni-link/README.md](docs/plans/esp-in-omni-link/README.md)）。ESP 烧录/调试由独立 `esp` 后端服务提供，旧 `omni-link-esp` 独立应用暂留为待退役回退；`link` 服务不包含 ESP 路由，本仓通过 `ServiceBridge` 同时拥有自己的 `link` 与 `esp` 后端。
 
 ## 技术栈与架构
 
@@ -122,10 +123,7 @@ npm run package:clean       # 清理后重新打包
 后端源码在独立仓库 `vendor/omni-backend`（git submodule）。**不要在本仓库里改后端源码**：
 改动要在独立 `omni-backend` 仓库提交，再回主仓 bump 子模块指针。
 
-- 目录：`vendor/omni-backend/link/`（入口 `server.py`、`api/`、`core/`、内置 `pyocd/`、`data/`、`flm/`）；
-  共享的登记表/health/关停逻辑在 `vendor/omni-backend/common/omni_service.py`，COM 租约在
-  `common/com_lease.py`。本仓只使用 `link` 服务；`link` 不再包含 ESP 模块、ESP 探针合并、
-  esptool 或 pyserial，ESP 属于独立 `esp` 服务和 `omni-link-esp` 应用。
+- 目录（历史说明；当前源码位于独立 `omni-backend` 仓库，`vendor/` 子模块已移除）：`link/`（入口 `server.py`、`api/`、`core/`、内置 `pyocd/`、`data/`、`flm/`）与 `esp/`；共享登记表/health/关停逻辑在 `common/omni_service.py`，COM 租约在 `common/com_lease.py`。本仓通过 `ServiceBridge` 同时拥有自己的 `link` 与 `esp` 后端（D42）；ESP 烧录/调试走独立 `esp` 服务 HTTP API（`/api/esp/...`），本仓不改后端源码。旧描述“本仓只使用 link，ESP 属于独立 omni-link-esp 应用”已过时；`omni-link-esp` 待退役。
 - 新增接口：在 `vendor/omni-backend/link/api/` 下按模块加路由，并在 `link/server.py` 注册。
 - 硬件能力通过 `link/core/interface.py` 的抽象层扩展，实现放 `link/core/`，不要在路由里直接操作 pyOCD 对象。
 - `vendor/omni-backend/link/pyocd/` 为内置源码，修改需谨慎，避免破坏与上游版本的兼容性。
