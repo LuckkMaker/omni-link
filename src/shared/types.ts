@@ -218,6 +218,13 @@ export interface PythonStatus {
   port: number | null
 }
 
+/** ESP 后端状态（OMNI Link 自有子进程） */
+export interface EspBackendStatus {
+  running: boolean
+  port: number | null
+  error: string | null
+}
+
 /** Electron preload 暴露的 API */
 export interface ElectronAPI {
   /** 主界面 React 首帧绘制完成后通知主进程，允许关闭启动窗口 */
@@ -226,6 +233,10 @@ export interface ElectronAPI {
   getPythonStatus: () => Promise<PythonStatus>
   /** 重启 Python 后端，返回重启后的状态与新端口 */
   restartPython: () => Promise<PythonStatus>
+  /** 获取本应用拥有的 ESP 后端端口 */
+  getEspPort: () => Promise<number | null>
+  /** 获取本应用拥有的 ESP 后端状态 */
+  getEspStatus: () => Promise<EspBackendStatus>
   /** 打开文件选择对话框
    *
    *  opts.extensions：指定过滤后缀（如 ['elf','axf']），不传时默认 bin/hex/elf/axf + 所有文件（兼容 Flash 页）。

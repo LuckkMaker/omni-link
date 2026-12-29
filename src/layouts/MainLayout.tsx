@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug } from 'lucide-react'
 import appIcon from '../../assets/images/icon.png'
 import { cn } from '@/lib/utils'
@@ -26,7 +26,10 @@ import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useProbeWs } from '@/hooks/useProbeWs'
 import { useRttSession } from '@/hooks/useRttSession'
 import { useProbeStore } from '@/stores/probe.store'
+import { useEspStore } from '@/stores/esp.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { resetApiClient } from '@/services/api'
+import { isArmOnlyDeviceRoute } from '@/lib/device-routes'
 import { useT } from '@/i18n'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
 import { StatusBar } from '@/components/layout/StatusBar'
@@ -64,6 +67,11 @@ export default function MainLayout() {
   useRttSession()  // 全局 RTT 会话管理（切换页面不停止）
 
   const { fetchProbes, fetchTargets, fetchJlinkDevices } = useProbeStore()
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  const espChannels = useEspStore((s) => s.channels)
+  const espSelectedUid = useEspStore((s) => s.selectedUid)
+  const espInfo = useEspStore((s) => s.info)
+  const navigate = useNavigate()
   const location = useLocation()
   const isToolsActive = location.pathname.startsWith('/tools')
   const [toolsExpanded, setToolsExpanded] = useState(isToolsActive)
@@ -72,13 +80,23 @@ export default function MainLayout() {
   const probeConnected = useProbeStore(
     (s) => s.probes.find((p) => p.uid === s.selectedUid)?.state === 'connected'
   )
-  const isConnected = probeConnected
+  const espConnected =
+    activeKind === 'esp' &&
+    Boolean(espChannels.some((c) => c.uid === espSelectedUid) && espInfo)
+  const isConnected = activeKind === 'esp' ? espConnected : probeConnected
   const [sidebarOpen, setSidebarOpen] = useState(!isConnected)
   // 展开/收起只由显式点击触发（去掉边缘 hover，避免操作页面时鼠标扫过侧栏边误展开）
   const effectiveSidebarOpen = sidebarOpen
   useEffect(() => {
     setSidebarOpen(!isConnected)
   }, [isConnected])
+
+  // B 方案：ESP 尚无功能页时先隔离 ARM-only 路由，避免把 ESP 选中态用于 ARM 操作。
+  useEffect(() => {
+    if (activeKind === 'esp' && isArmOnlyDeviceRoute(location.pathname)) {
+      navigate('/settings', { replace: true })
+    }
+  }, [activeKind, location.pathname, navigate])
 
   // Ctrl+B 快捷切换侧边栏（与标题栏折叠按钮一致）
   useEffect(() => {
@@ -150,6 +168,11 @@ export default function MainLayout() {
     }
   }, [status, epoch, fetchProbes, fetchTargets, fetchJlinkDevices])
 
+  const visibleNavItems = activeKind === 'esp'
+    ? navItems.filter((item) => !isArmOnlyDeviceRoute(item.to))
+    : navItems
+  const settingsStart = visibleNavItems.length - 1
+
   return (
     <div className="flex h-screen w-full flex-col">
       <TitleBar
@@ -177,7 +200,7 @@ export default function MainLayout() {
             <SidebarContent>
               <SidebarGroup>
                 <SidebarMenu>
-                  {navItems.slice(0, 5).map((item) => (
+                  {visibleNavItems.slice(0, settingsStart).map((item) => (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton
                         asChild
@@ -245,7 +268,7 @@ export default function MainLayout() {
                     )}
                   </SidebarMenuItem>
 
-                  {navItems.slice(5).map((item) => (
+                  {visibleNavItems.slice(settingsStart).map((item) => (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton
                         asChild

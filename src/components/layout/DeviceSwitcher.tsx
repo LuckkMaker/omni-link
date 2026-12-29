@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Usb, ChevronsUpDown, RefreshCw, Link2 } from 'lucide-react'
+import { Cpu, Usb, ChevronsUpDown, RefreshCw, Link2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ConnectionConfigDialog } from '@/components/ConnectionConfigDialog'
 import { HoverScrollText } from '@/components/HoverScrollText'
 import { useProbeStore } from '@/stores/probe.store'
 import { useZoneStore } from '@/stores/zone.store'
+import { useEspStore } from '@/stores/esp.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
+import { useEspBackendStatus } from '@/hooks/useEspBackendStatus'
 import { useT, type MessageKey } from '@/i18n'
 import type { ProbeState } from '@shared/types'
 
@@ -34,10 +37,22 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
     connectProbe,
     disconnectProbe,
   } = useProbeStore()
-
+  const {
+    channels: espChannels,
+    selectedUid: espSelectedUid,
+    info: espInfo,
+    identifying: espIdentifying,
+    refresh: refreshEsp,
+    disconnect: disconnectEsp,
+  } = useEspStore()
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  const espStatus = useEspBackendStatus()
+  const espAvailable = Boolean(espStatus.running && espStatus.port)
   const { status } = useBackendStatus()
   const selectedProbe = getSelectedProbe()
   const target = getSelectedTarget()
+  const selectedEsp = espChannels.find((c) => c.uid === espSelectedUid) ?? null
+  const espConnected = Boolean(selectedEsp && espInfo && espAvailable)
   // 会话进行中（connecting/active）时以会话为准：后端已确认持有会话，
   // 即使探针列表快照/瞬态事件把该探针状态覆盖成非 connected，也不应显示"未连接"。
   const zoneSessionUid = useZoneStore((s) => s.sessionUid)
@@ -50,7 +65,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
       ? 'connected'
       : selectedProbe.state
     : undefined
-  const isConnected = effectiveState === 'connected'
+  const armConnected = effectiveState === 'connected'
 
   // 当前设备显示名
   const currentDeviceName = target
@@ -69,10 +84,26 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
     }
   }, [status, fetchDevices])
 
-  // 连接/断开（调试探针）
-  const toggleProbeConnection = () => {
+  // ESP 通道只读扫描：服务可用时保持通道列表最新（不触发 esptool/目标访问）。
+  useEffect(() => {
+    if (!espAvailable) return
+    void refreshEsp()
+    const timer = window.setInterval(() => void refreshEsp(), 5000)
+    return () => window.clearInterval(timer)
+  }, [espAvailable, refreshEsp])
+
+  // 连接/断开（按当前活动设备分派）
+  const toggleConnection = () => {
+    if (activeKind === 'esp') {
+      if (espConnected) {
+        disconnectEsp()
+        return
+      }
+      setConfigDialogOpen(true)
+      return
+    }
     if (!selectedProbe) return
-    if (effectiveState === 'connected') {
+    if (armConnected) {
       disconnectProbe(selectedProbe.uid)
       return
     }
@@ -86,43 +117,67 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
     }
   }
 
+  const activeConnected = activeKind === 'esp' ? espConnected : armConnected
+  const activeSpinning =
+    activeKind === 'esp' ? espIdentifying : connecting || effectiveState === 'connecting'
+  const espTitle = selectedEsp
+    ? selectedEsp.display_name || 'ESP32-S3 USB Serial/JTAG'
+    : espAvailable
+      ? '未发现 ESP 调试器'
+      : 'ESP 后端不可用'
+  const espSubtitle = selectedEsp
+    ? `${selectedEsp.port} · ${
+        espConnected
+          ? espInfo?.chip_type?.replace(/\s*\(.*\)/, '') || selectedEsp.chip || '已连接'
+          : '未连接'
+      }`
+    : '点击打开连接配置'
+
   // 折叠态：仅一个图标按钮。
   if (collapsed) {
-    const spinning = connecting || effectiveState === 'connecting'
-    const onClick = isConnected
-      ? toggleProbeConnection
-      : () => setConfigDialogOpen(true)
-    const title = isConnected
+    const spinning = activeSpinning
+    const onClick = activeConnected ? toggleConnection : () => setConfigDialogOpen(true)
+    const title = activeConnected
       ? t('deviceSwitcher.disconnect')
       : t('deviceSwitcher.openConnectionConfig')
 
     return (
-      <button
-        onClick={onClick}
-        disabled={spinning}
-        title={title}
-        className={cn(
-          'mx-auto flex h-9 w-9 items-center justify-center rounded-md transition-colors disabled:opacity-50',
-          isConnected
-            ? 'text-green-600 hover:bg-green-500/10'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-        )}
-      >
-        {spinning ? (
-          <RefreshCw className="size-5 animate-spin" />
-        ) : isConnected ? (
-          <Link2 className="size-5" />
-        ) : (
-          <Usb className="size-5" />
-        )}
-      </button>
+      <>
+        <button
+          onClick={onClick}
+          disabled={spinning}
+          title={title}
+          className={cn(
+            'mx-auto flex h-9 w-9 items-center justify-center rounded-md transition-colors disabled:opacity-50',
+            activeConnected
+              ? 'text-green-600 hover:bg-green-500/10'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+          )}
+        >
+          {spinning ? (
+            <RefreshCw className="size-5 animate-spin" />
+          ) : activeConnected ? (
+            <Link2 className="size-5" />
+          ) : activeKind === 'esp' ? (
+            <Cpu className="size-5" />
+          ) : (
+            <Usb className="size-5" />
+          )}
+        </button>
+        <ConnectionConfigDialog
+          open={configDialogOpen}
+          onOpenChange={setConfigDialogOpen}
+          mode="config"
+          espAvailable={espAvailable}
+        />
+      </>
     )
   }
 
   return (
     <>
       <div className="flex items-center gap-1">
-        {/* 调试探针：打开连接配置弹窗 */}
+        {/* 当前设备：打开连接配置弹窗（ARM 仿真器 / ESP 通道在弹窗中统一选择） */}
         <button
           onClick={() => {
             setInitialError(null)
@@ -133,19 +188,23 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
           <div className="min-w-0 flex-1">
             <HoverScrollText
               text={
-                selectedProbe
-                  ? formatProbeName(selectedProbe.product, selectedProbe.vendor)
-                  : t('deviceSwitcher.noDeviceSelected')
+                activeKind === 'esp'
+                  ? espTitle
+                  : selectedProbe
+                    ? formatProbeName(selectedProbe.product, selectedProbe.vendor)
+                    : t('deviceSwitcher.noDeviceSelected')
               }
               className="text-sm font-medium"
             />
             <HoverScrollText
               text={
-                currentDeviceName
-                  ? currentDeviceName
-                  : effectiveState
-                    ? t(stateLabelKeys[effectiveState])
-                    : t('deviceSwitcher.clickToSelectProbe')
+                activeKind === 'esp'
+                  ? espSubtitle
+                  : currentDeviceName
+                    ? currentDeviceName
+                    : effectiveState
+                      ? t(stateLabelKeys[effectiveState])
+                      : t('deviceSwitcher.clickToSelectProbe')
               }
               className="text-xs text-muted-foreground"
             />
@@ -154,29 +213,29 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
         </button>
 
         {/* 连接/断开图标按钮 */}
-        {selectedProbe && (
+        {((activeKind === 'arm' && selectedProbe) || (activeKind === 'esp' && selectedEsp)) && (
           <button
-            onClick={toggleProbeConnection}
-            disabled={connecting || effectiveState === 'connecting'}
+            onClick={toggleConnection}
+            disabled={activeSpinning || (activeKind === 'arm' && connecting)}
             title={
-              connecting
+              activeSpinning
                 ? t('deviceSwitcher.processing')
-                : isConnected
+                : activeConnected
                   ? t('deviceSwitcher.disconnect')
-                  : pendingTarget
+                  : activeKind === 'arm' && pendingTarget
                     ? t('deviceSwitcher.connectTarget')
-                    : t('deviceSwitcher.selectTargetFirst')
+                    : t('deviceSwitcher.openConnectionConfig')
             }
             className={cn(
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-50',
-              isConnected
+              activeConnected
                 ? 'text-green-600 hover:bg-green-500/10'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            {connecting || effectiveState === 'connecting' ? (
+            {activeSpinning ? (
               <RefreshCw className="size-4 animate-spin" />
-            ) : isConnected ? (
+            ) : activeConnected ? (
               <Link2 className="size-4" />
             ) : (
               <Link2 className="size-4" />
@@ -191,6 +250,7 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
         onOpenChange={setConfigDialogOpen}
         mode="config"
         initialError={initialError}
+        espAvailable={espAvailable}
       />
     </>
   )

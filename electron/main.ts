@@ -7,9 +7,11 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
+import { ServiceBridge } from './service-bridge'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
+let espBridge: ServiceBridge | null = null
 
 // 启动窗口（Splash）状态：解码完成 + 主窗口就绪 + 应用页面首帧完成 后才关闭
 let splashWindow: BrowserWindow | null = null
@@ -173,6 +175,17 @@ async function startPythonBackend(): Promise<void> {
   }
 }
 
+/** Start this app's own ESP backend without blocking or affecting the ARM/link path. */
+async function startEspBackend(): Promise<void> {
+  espBridge = new ServiceBridge({ service: 'esp', protocol: 1, label: 'ESP' })
+  try {
+    const port = await espBridge.start()
+    console.log(`[ESP Backend] started on port ${port}`)
+  } catch (err) {
+    console.error('[ESP Backend] failed to start:', err)
+  }
+}
+
 /**
  * 解析随安装包分发的 tools/ 目录。
  * 生产：<安装目录>/tools（electron-builder extraFiles 复制到应用根）。
@@ -302,8 +315,16 @@ app.whenReady().then(async () => {
   // 生产模式下数据库会写入该用户可写目录（避免 Program Files 只读问题）
   // 开发模式下若未设置该变量，Python 仍会使用源码目录下 data/devices.db
   process.env.OMNI_DATA_DIR = app.getPath('userData')
+  // D42: keep the backend registry per owner instead of overwriting CLI state.
+  if (!process.env.OMNI_STATE_DIR) {
+    process.env.OMNI_STATE_DIR = join(app.getPath('userData'), 'backend-state', 'link')
+  }
+  if (!process.env.OMNI_ESP_STATE_DIR) {
+    process.env.OMNI_ESP_STATE_DIR = join(app.getPath('userData'), 'backend-state', 'esp')
+  }
 
   await startPythonBackend()
+  void startEspBackend()
 
   // IPC: 获取 Python 后端端口
   ipcMain.handle('python:get-port', () => {
@@ -319,6 +340,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('python:restart', async () => {
     if (!pythonBridge) pythonBridge = new PythonBridge()
     return pythonBridge.restart()
+  })
+  ipcMain.handle('esp:get-port', () => espBridge?.getPort() ?? null)
+  ipcMain.handle('esp:status', () => {
+    return espBridge?.getStatus() ?? { running: false, port: null, error: null }
   })
 
   // IPC: 写入剪贴板文本
@@ -368,7 +393,10 @@ app.whenReady().then(async () => {
     // Set it in the command string too: Windows Terminal's existing server
     // does not necessarily inherit wt.exe's environment block.
     const backendPort = pythonBridge?.getPort() ?? null
-    const portPrefix = backendPort ? `$env:OMNI_BACKEND_PORT='${backendPort}'; ` : ''
+    const espPort = espBridge?.getPort() ?? null
+    const portPrefix =
+      (backendPort ? `$env:OMNI_BACKEND_PORT='${backendPort}'; ` : '') +
+      (espPort ? `$env:OMNI_ESP_BACKEND_PORT='${espPort}'; ` : '')
     const shellPath = shellScript.replace(/'/g, "''")
     const baseArgs = hasShellScript
       ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command',
@@ -451,13 +479,18 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', () => {
+function stopBackends(): void {
   pythonBridge?.stop()
+  espBridge?.stop()
+}
+
+app.on('window-all-closed', () => {
+  stopBackends()
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
 
 app.on('before-quit', () => {
-  pythonBridge?.stop()
+  stopBackends()
 })

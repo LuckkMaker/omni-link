@@ -15,6 +15,13 @@ const api = {
   restartPython: (): Promise<{ running: boolean; port: number | null }> =>
     ipcRenderer.invoke('python:restart'),
 
+  /** 获取本应用拥有的 ESP 后端端口 */
+  getEspPort: (): Promise<number | null> => ipcRenderer.invoke('esp:get-port'),
+
+  /** 获取本应用拥有的 ESP 后端状态 */
+  getEspStatus: (): Promise<{ running: boolean; port: number | null; error: string | null }> =>
+    ipcRenderer.invoke('esp:status'),
+
   /** 打开文件选择对话框，返回选中文件路径或 null
    *
    *  opts.extensions：指定过滤后缀（如 ['elf','axf']），不传时默认 bin/hex/elf/axf + 所有文件（兼容 Flash 页）。

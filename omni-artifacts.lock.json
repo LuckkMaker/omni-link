@@ -4,6 +4,10 @@
     "link": {
       "version": "1.0.1",
       "protocol": 2
+    },
+    "esp": {
+      "version": "0.3.0",
+      "protocol": 1
     }
   }
 }

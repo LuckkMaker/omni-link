@@ -40,9 +40,10 @@
 !macro customInstall
   SetDetailsPrint both
   InitPluginsDir
-  DetailPrint "正在准备 OMNI CLI 与 link backend bundle..."
+  DetailPrint "正在准备 OMNI CLI 与 link/esp backend bundle..."
   File /oname=$PLUGINSDIR\omni-cli-setup.exe "${PROJECT_DIR}\${OMNI_CLI_SETUP_FILE}"
   File /oname=$PLUGINSDIR\omni-link-bundle.zip "${PROJECT_DIR}\${OMNI_LINK_BUNDLE_FILE}"
+  File /oname=$PLUGINSDIR\omni-esp-bundle.zip "${PROJECT_DIR}\${OMNI_ESP_BUNDLE_FILE}"
 
   StrCpy $R8 ""
   ReadRegStr $R8 HKCU "Software\OMNI\CLI" "InstallDir"
@@ -67,5 +68,6 @@
   ${EndIf}
 
   !insertmacro OmniInstallBundle "link" "${OMNI_LINK_BUNDLE_FILE}"
-  DetailPrint "OMNI Link 安装完成，link backend 由 OMNI CLI 管理。"
+  !insertmacro OmniInstallBundle "esp" "${OMNI_ESP_BUNDLE_FILE}"
+  DetailPrint "OMNI Link 安装完成，link/esp backend 由 OMNI CLI 管理。"
 !macroend

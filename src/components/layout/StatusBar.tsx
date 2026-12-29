@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Bell, Usb, ChevronDown, Check, CheckCircle2, AlertTriangle, XCircle, Info, Loader2, Trash2, X, Copy, ArrowDownToLine, ArrowUpFromLine, Activity, BugPlay, BugOff } from 'lucide-react'
+import { Bell, Usb, ChevronDown, Check, CheckCircle2, AlertTriangle, XCircle, Info, Loader2, Trash2, X, Copy, ArrowDownToLine, ArrowUpFromLine, Activity, BugPlay, BugOff, Cpu } from 'lucide-react'
 import { useProbeStore, SPEED_OPTIONS, type DebugInterface } from '@/stores/probe.store'
+import { useEspStore } from '@/stores/esp.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { useNotificationStore, type Notification } from '@/stores/notification.store'
 import { useRttStore } from '@/stores/rtt.store'
 import { useMonitorStore } from '@/stores/monitor.store'
@@ -219,6 +221,13 @@ export function StatusBar() {
   const setPendingSpeed = useProbeStore((s) => s.setPendingSpeed)
   const selectedUid = useProbeStore((s) => s.selectedUid)
   const probes = useProbeStore((s) => s.probes)
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  const espChannels = useEspStore((s) => s.channels)
+  const espSelectedUid = useEspStore((s) => s.selectedUid)
+  const espInfo = useEspStore((s) => s.info)
+  const espIdentifying = useEspStore((s) => s.identifying)
+  const espSelected = espChannels.find((c) => c.uid === espSelectedUid) ?? null
+  const espConnected = Boolean(espSelected && espInfo)
   // Zone 会话绑定的探针优先：会话启动后状态栏必须跟随会话探针，
   // 不能因探针列表瞬态变化（Windows WinUSB 独占导致枚举短暂缺失）显示成未连接
   const zoneSessionUid = useZoneStore((s) => s.sessionUid)
@@ -291,6 +300,39 @@ export function StatusBar() {
     <div className="flex h-6 items-center justify-between border-t border-statusbar-border bg-statusbar px-1 text-xs text-statusbar-foreground select-none shrink-0">
       {/* 左侧：目标设备连接状态（最前） + 接口/速度 + RTT 统计（紧凑内联） */}
       <div className="flex items-center gap-0.5">
+        {activeKind === 'esp' ? (
+          <>
+            <div className="flex items-center gap-1 px-2">
+              {espIdentifying ? (
+                <Loader2 className="size-3 animate-spin text-statusbar-foreground/80" />
+              ) : espConnected ? (
+                <Usb className="size-3 text-green-600 dark:text-green-400" />
+              ) : (
+                <Usb className="size-3 text-statusbar-foreground/40" />
+              )}
+              <span className={espConnected ? 'text-statusbar-foreground/80' : 'text-statusbar-foreground/50'}>
+                {espIdentifying ? 'Connecting...' : espConnected ? 'Connected' : 'Disconnected'}
+              </span>
+            </div>
+            <div className="w-px h-3 bg-statusbar-foreground/20" />
+            <div className="flex items-center gap-1 px-2" title="ESP USB Serial/JTAG">
+              <Cpu className="size-3 text-statusbar-foreground/70" />
+              <span className="text-statusbar-foreground/80">
+                {espSelected ? `ESP · ${espSelected.port}` : '未发现 ESP 设备'}
+              </span>
+            </div>
+            {espConnected && (
+              <>
+                <div className="w-px h-3 bg-statusbar-foreground/20" />
+                <div className="flex items-center gap-2 px-2 font-mono text-[10px] text-statusbar-foreground/70">
+                  <span>{espInfo?.chip_type?.replace(/\s*\(.*\)/, '') || 'ESP'}</span>
+                  {espInfo?.flash_size && <span>{espInfo.flash_size}</span>}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+        <>
         {/* 目标设备连接状态（置前） */}
         <div className="flex items-center gap-1 px-2">
           {isConnecting ? (
@@ -454,6 +496,8 @@ export function StatusBar() {
               <span className="text-statusbar-foreground/60 text-[10px] font-mono">{monSampleCount} pts</span>
             </div>
           </>
+        )}
+        </>
         )}
       </div>
 
