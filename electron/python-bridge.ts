@@ -107,7 +107,10 @@ export class PythonBridge {
 
       this.proc = spawn(pythonExe, args, {
         cwd,
-        env: managed ? this.managedBackendEnv() : { ...process.env, PYTHONUNBUFFERED: '1' },
+        env: {
+          ...(managed ? this.managedBackendEnv() : { ...process.env, PYTHONUNBUFFERED: '1' }),
+          OMNI_OWNER_PID: String(process.pid)
+        },
         windowsHide: true
       })
 

@@ -363,8 +363,16 @@ app.whenReady().then(async () => {
     )
     const shellScript = join(installDir, 'omni-shell.ps1')
     const hasShellScript = existsSync(shellScript)
+    // D42: a CLI launched by this app is a child of this owner and must reuse
+    // this app's own link backend instead of starting another backend.
+    // Set it in the command string too: Windows Terminal's existing server
+    // does not necessarily inherit wt.exe's environment block.
+    const backendPort = pythonBridge?.getPort() ?? null
+    const portPrefix = backendPort ? `$env:OMNI_BACKEND_PORT='${backendPort}'; ` : ''
+    const shellPath = shellScript.replace(/'/g, "''")
     const baseArgs = hasShellScript
-      ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', shellScript, '-NoTerminal']
+      ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command',
+         `${portPrefix}& '${shellPath}' -NoTerminal`]
       : [
           '-NoLogo',
           '-NoExit',
@@ -372,7 +380,7 @@ app.whenReady().then(async () => {
           'Bypass',
           '-Command',
           // 旧版 CLI 安装目录没有 omni-shell.ps1：直接打开已把 bin 加入 PATH 的 PowerShell
-          `$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
+          `${portPrefix}$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
         ]
 
     // 优先用 Windows Terminal 打开一个新窗口（-w new 保证窗口在前台弹出）。
