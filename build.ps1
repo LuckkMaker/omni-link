@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     OMNI 桌面应用打包脚本（只消费 OMNI CLI 发布的预构建制品）。
 .DESCRIPTION
