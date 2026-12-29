@@ -45,10 +45,10 @@ function userBundleHome(): string | null {
   try {
     const output = execFileSync(
       'reg',
-      ['query', 'HKCU\\Environment', '/v', 'OMNI_BUNDLE_HOME'],
+      ['query', 'HKCU\\Environment', '/v', 'OMNI_BACKEND_HOME'],
       { encoding: 'utf8', windowsHide: true, timeout: 2000 }
     )
-    const match = output.match(/OMNI_BUNDLE_HOME\s+REG_(?:SZ|EXPAND_SZ)\s+(.+)/i)
+    const match = output.match(/OMNI_BACKEND_HOME\s+REG_(?:SZ|EXPAND_SZ)\s+(.+)/i)
     cachedUserBundleHome = match ? match[1].trim() : null
   } catch {
     cachedUserBundleHome = null
@@ -58,22 +58,22 @@ function userBundleHome(): string | null {
 
 /**
  * A process launched before the user-level environment changed (or without
- * Explorer's environment) still needs to honour OMNI_BUNDLE_HOME. Explicit
+ * Explorer's environment) still needs to honour OMNI_BACKEND_HOME. Explicit
  * values always win; otherwise fall back to HKCU\Environment once.
  */
 export function withUserBundleHome(
   env: NodeJS.ProcessEnv,
   lookup: () => string | null = userBundleHome
 ): NodeJS.ProcessEnv {
-  if (env.OMNI_BUNDLE_HOME) return env
+  if (env.OMNI_BACKEND_HOME) return env
   const fallback = lookup()
-  return fallback ? { ...env, OMNI_BUNDLE_HOME: fallback } : env
+  return fallback ? { ...env, OMNI_BACKEND_HOME: fallback } : env
 }
 
 export function applyUserBundleHomeToProcess(): void {
   const resolved = withUserBundleHome(process.env)
-  if (resolved !== process.env && resolved.OMNI_BUNDLE_HOME) {
-    process.env.OMNI_BUNDLE_HOME = resolved.OMNI_BUNDLE_HOME
+  if (resolved !== process.env && resolved.OMNI_BACKEND_HOME) {
+    process.env.OMNI_BACKEND_HOME = resolved.OMNI_BACKEND_HOME
   }
 }
 

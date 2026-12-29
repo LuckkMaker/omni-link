@@ -59,8 +59,10 @@ function Resolve-OmniArtifacts {
         }
     }
 
-    $cliSrc = Join-Path $ArtifactsDir ([string]$manifest.cliInstaller.file)
-    Assert-ArtifactHash $cliSrc ([string]$manifest.cliInstaller.sha256)
+    $cliMeta = $manifest.cliInstaller
+    if ($manifest.cliCoreInstaller -and $manifest.cliCoreInstaller.file) { $cliMeta = $manifest.cliCoreInstaller }
+    $cliSrc = Join-Path $ArtifactsDir ([string]$cliMeta.file)
+    Assert-ArtifactHash $cliSrc ([string]$cliMeta.sha256)
     $cliDest = Join-Path $stageDir "omni-cli-setup.exe"
     Copy-Item -LiteralPath $cliSrc -Destination $cliDest -Force
 

@@ -81,18 +81,18 @@ describe('CLI-managed Link backend', () => {
     ).toBe('E:\\my-data')
   })
 
-  it('falls back to the user-level OMNI_BUNDLE_HOME without overriding an explicit value', () => {
+  it('falls back to the user-level OMNI_BACKEND_HOME without overriding an explicit value', () => {
     const base = { PATH: 'C:\\Tools' }
     expect(withUserBundleHome(base, () => 'D:\\OMNI_WK\\backend')).toEqual({
       PATH: 'C:\\Tools',
-      OMNI_BUNDLE_HOME: 'D:\\OMNI_WK\\backend'
+      OMNI_BACKEND_HOME: 'D:\\OMNI_WK\\backend'
     })
     expect(
       withUserBundleHome(
-        { ...base, OMNI_BUNDLE_HOME: 'E:\\explicit\\backend' },
+        { ...base, OMNI_BACKEND_HOME: 'E:\\explicit\\backend' },
         () => 'D:\\OMNI_WK\\backend'
       )
-    ).toEqual({ ...base, OMNI_BUNDLE_HOME: 'E:\\explicit\\backend' })
+    ).toEqual({ ...base, OMNI_BACKEND_HOME: 'E:\\explicit\\backend' })
     expect(withUserBundleHome(base, () => null)).toEqual(base)
   })
 })

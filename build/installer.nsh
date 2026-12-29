@@ -10,6 +10,13 @@
 !include "LogicLib.nsh"
 
 !macro OmniInstallBundle LABEL BUNDLE_PATH
+  ReadEnvStr $R9 "OMNI_BACKEND_HOME"
+  ${If} $R9 == ""
+    ReadRegStr $R9 HKCU "Environment" "OMNI_BACKEND_HOME"
+  ${EndIf}
+  ${If} $R9 != ""
+    System::Call 'Kernel32::SetEnvironmentVariable(t "OMNI_BACKEND_HOME", t "$R9")i'
+  ${EndIf}
   DetailPrint "正在登记 ${LABEL} backend bundle..."
   nsExec::ExecToStack '"$R8\bin\omni.exe" backend install "${PROJECT_DIR}\${BUNDLE_PATH}"'
   Pop $0
