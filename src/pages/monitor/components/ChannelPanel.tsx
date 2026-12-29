@@ -224,7 +224,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     if (!uid || checked.size === 0) return
     if (varEditLocked) {
       pushNotification({
-        type: 'warning', title: '采样运行中不能修改变量表',
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
         message: '请先停止 Monitor 采样，再添加 RTT/RTT+ 变量',
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -273,6 +274,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     setLoading(false)
     if (okCount > 0) {
       pushNotification({
+        source: 'monitor',
         type: 'success', title: '已添加到 Watch',
         message: `${okCount} 个变量`,
         autoClose: true, autoCloseDelay: 2000,
@@ -280,6 +282,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     }
     if (failures.length > 0) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: `${failures.length} 个变量添加失败`,
         message: failures.map((f) => `${f.name}: ${f.error}`).join('\n'),
         autoClose: false,
@@ -303,6 +306,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
         setElf(filePath, res.symbol_count)
         elfChangeNotifiedRef.current = false
         pushNotification({
+          source: 'monitor',
           type: 'success',
           title: 'ELF 已加载',
           message: `${res.symbol_count} 个变量符号`,
@@ -322,6 +326,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       }
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: 'ELF 加载失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 5000,
@@ -344,12 +349,14 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       setCollapsedGroups(new Set())
       fetchSymbols()
       pushNotification({
+        source: 'monitor',
         type: 'success', title: 'ELF 已重新加载',
         message: `${res.symbol_count} 个符号`,
         autoClose: true, autoCloseDelay: 2000,
       })
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: 'ELF 重载失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 5000,
@@ -370,6 +377,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           elfChangeNotifiedRef.current = true
           setElfChanged(true)
           pushNotification({
+            source: 'monitor',
             type: 'warning',
             title: 'ELF 文件已变化',
             message: `${elfPath.split(/[\\/]/).pop()} 已更新，建议重新加载以同步符号表`,
@@ -399,7 +407,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     if (!uid) return
     if (varEditLocked) {
       pushNotification({
-        type: 'warning', title: '采样运行中不能修改变量表',
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
         message: '请先停止 Monitor 采样，再增删 RTT/RTT+ 变量',
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -420,7 +429,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             continue
           }
           pushNotification({
-            type: 'error', title: '移除失败',
+            source: 'monitor',
+            type: 'error', title: '移除变量失败',
             message: e instanceof Error ? e.message : String(e),
             autoClose: true, autoCloseDelay: 3000,
           })
@@ -468,7 +478,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     if (!uid) return
     if (varEditLocked) {
       pushNotification({
-        type: 'warning', title: '采样运行中不能修改变量表',
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
         message: '请先停止 Monitor 采样，再增删 RTT/RTT+ 变量',
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -489,7 +500,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             removeVariable(varToRemove.id)
           } else {
             pushNotification({
-              type: 'error', title: '移除失败',
+              source: 'monitor',
+              type: 'error', title: '移除变量失败',
               message: e instanceof Error ? e.message : String(e),
               autoClose: true, autoCloseDelay: 3000,
             })
@@ -530,7 +542,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     if (!uid) return
     if (varEditLocked) {
       pushNotification({
-        type: 'warning', title: '采样运行中不能修改变量表',
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
         message: '请先停止 Monitor 采样，再移除 RTT/RTT+ 变量',
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -548,7 +561,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
         removeVariable(id)
       } else {
         pushNotification({
-          type: 'error', title: '移除失败',
+          source: 'monitor',
+          type: 'error', title: '移除变量失败',
           message: msg,
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -579,7 +593,8 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     if (!uid) return
     if (varEditLocked) {
       pushNotification({
-        type: 'warning', title: '采样运行中不能修改变量表',
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
         message: '请先停止 Monitor 采样，再添加 RTT/RTT+ 变量',
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -595,6 +610,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       if (res.success) {
         addVariable(res.variable)
         pushNotification({
+          source: 'monitor',
           type: 'success', title: '已添加手动变量',
           message: `${manualName.trim()} @ 0x${(v.addr! >>> 0).toString(16).toUpperCase().padStart(8, '0')}`,
           autoClose: true, autoCloseDelay: 3000,

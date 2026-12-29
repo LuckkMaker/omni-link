@@ -334,8 +334,9 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     st.setError(null)
     // 整合"启动中"与"已完成"为同一条通知：先以 progress 显示，完成后 update 为 success/error
     const notifId = useNotificationStore.getState().push({
+      source: 'rtt',
       type: 'progress',
-      title: 'RTT 会话启动中',
+      title: '正在启动 RTT 会话',
       message: st.scanMode === 'auto' ? '正在扫描 RTT 控制块...' : '正在与下位机建立 RTT 连接...',
     })
 
@@ -418,9 +419,10 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     st.setStarting(true)
     st.setError(null)
     const notifId = useNotificationStore.getState().push({
+      source: 'rtt',
       type: 'progress',
-      title: 'RTT 会话启动中',
-      message: `正在连接控制块 ${formatAddress(candidate.address)}...`,
+      title: '正在启动 RTT 会话',
+      message: `正在连接控制块 ${formatAddress(candidate.address)}…`,
     })
     const finishError = (message: string) => {
       useRttStore.getState().setError(message)
@@ -465,6 +467,7 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
     setRunning(false)
     reset()
     useNotificationStore.getState().push({
+      source: 'rtt',
       type: 'info',
       title: 'RTT 会话已停止',
     })

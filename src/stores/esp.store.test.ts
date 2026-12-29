@@ -12,6 +12,7 @@ vi.mock('@/services/esp', () => ({
 }))
 
 import { selectedEspChannel, useEspStore } from './esp.store'
+import { useLogStore } from './log.store'
 
 const channel = (uid: string, port: string): EspChannel => ({
   uid,
@@ -21,10 +22,17 @@ const channel = (uid: string, port: string): EspChannel => ({
   capabilities: ['flash.program']
 })
 
+function espLogs() {
+  return useLogStore.getState().logs
+    .filter((l) => l.device === 'esp')
+    .map(({ level, message }) => ({ level, message }))
+}
+
 describe('ESP device store', () => {
   beforeEach(() => {
     mocks.list.mockReset()
     mocks.identify.mockReset()
+    useLogStore.setState({ logs: [], filter: 'all', showDebug: false })
     useEspStore.setState({
       channels: [],
       selectedUid: null,
@@ -88,5 +96,62 @@ describe('ESP device store', () => {
     await useEspStore.getState().refresh()
     expect(useEspStore.getState().error).toBe('后端未启动')
     expect(useEspStore.getState().channels).toHaveLength(1)
+  })
+
+  it('logs connection start, success and real disconnect under the esp source', async () => {
+    mocks.list.mockResolvedValue([channel('esp-a', 'COM15')])
+    await useEspStore.getState().refresh()
+    mocks.identify.mockResolvedValue({
+      success: true,
+      port: 'COM15',
+      chip: 'esp32s3',
+      chip_type: 'ESP32-S3 (QFN56) (revision v0.2)',
+      flash_size: '16MB'
+    })
+
+    expect(await useEspStore.getState().connect()).toBe(true)
+    expect(espLogs()).toEqual([
+      { level: 'info', message: '正在连接（COM15）：esptool 识别' },
+      { level: 'info', message: '连接成功（COM15）：ESP32-S3 (QFN56) (revision v0.2)' }
+    ])
+    expect(useLogStore.getState().logs.every((l) => l.source === 'system' && l.device === 'esp' && !Number.isNaN(Date.parse(l.timestamp)))).toBe(true)
+
+    useEspStore.getState().disconnect()
+    expect(espLogs()).toEqual([
+      { level: 'info', message: '正在连接（COM15）：esptool 识别' },
+      { level: 'info', message: '连接成功（COM15）：ESP32-S3 (QFN56) (revision v0.2)' },
+      { level: 'info', message: '已断开（COM15）' }
+    ])
+
+    useEspStore.getState().disconnect()
+    expect(espLogs()).toHaveLength(3)
+  })
+
+  it('keeps the backend error in failed connection logs', async () => {
+    mocks.list.mockResolvedValue([channel('esp-a', 'COM15')])
+    await useEspStore.getState().refresh()
+    mocks.identify.mockRejectedValue(new Error('目标被占用'))
+
+    expect(await useEspStore.getState().connect()).toBe(false)
+    expect(espLogs()).toEqual([
+      { level: 'info', message: '正在连接（COM15）：esptool 识别' },
+      { level: 'error', message: '连接失败（COM15）：目标被占用' }
+    ])
+    expect(useEspStore.getState().error).toBe('目标被占用')
+  })
+
+  it('does not log channel refresh, selection, or disconnect without info', async () => {
+    expect(await useEspStore.getState().connect()).toBe(false)
+
+    mocks.list.mockResolvedValue([channel('esp-a', 'COM15'), channel('esp-b', 'COM16')])
+    await useEspStore.getState().refresh()
+    await useEspStore.getState().refresh()
+    useEspStore.getState().select('esp-b')
+    mocks.list.mockRejectedValue(new Error('后端未启动'))
+    await useEspStore.getState().refresh()
+    expect(useEspStore.getState().error).toBe('后端未启动')
+
+    useEspStore.getState().disconnect()
+    expect(useLogStore.getState().logs).toHaveLength(0)
   })
 })

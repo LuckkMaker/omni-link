@@ -4,26 +4,14 @@ import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import type { LogEvent } from '@shared/types'
+import { LOG_LEVEL_META, type LogLevel } from '@shared/log'
+import { formatLogLine, formatLogTime, normalizeLogSource, sourceLabel } from '@/lib/logFormat'
 
-const levelColor: Record<LogEvent['level'], string> = {
+const levelColor: Record<LogLevel, string> = {
+  debug: 'text-muted-foreground',
   info: 'text-foreground',
   warning: 'text-yellow-500',
   error: 'text-red-500',
-}
-
-const levelTag: Record<LogEvent['level'], string> = {
-  info: 'INFO',
-  warning: 'WARN',
-  error: 'ERR ',
-}
-
-function formatTime(ts: string | number): string {
-  try {
-    const d = new Date(ts)
-    return d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0')
-  } catch {
-    return String(ts)
-  }
 }
 
 interface LogConsoleProps {
@@ -32,10 +20,12 @@ interface LogConsoleProps {
   title?: string
   /** 标题栏插槽：渲染在标题右侧（可用于来源筛选等），最右为保存/清除 */
   headerExtra?: React.ReactNode
+  /** 是否显示来源列（全局日志为 true；仅展示单一来源的嵌入控制台可关闭） */
+  showSource?: boolean
 }
 
 /** 共享日志控制台组件，可被 Flash / RTT / Commander 等页面复用 */
-export function LogConsole({ logs, onClear, title = '日志', headerExtra }: LogConsoleProps) {
+export function LogConsole({ logs, onClear, title = '日志', headerExtra, showSource = true }: LogConsoleProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   // 鼠标是否在日志区域内：Ctrl+A 只在"人在日志区操作"时拦截
   const hoverRef = useRef(false)
@@ -85,7 +75,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     e.preventDefault()
     const lastLog = logs[logs.length - 1]
     if (lastLog) {
-      e.clipboardData.setData('text/plain', `[${formatTime(lastLog.timestamp)}] [${levelTag[lastLog.level].trim()}] ${lastLog.message}`)
+      e.clipboardData.setData('text/plain', formatLogLine({ ...lastLog, source: normalizeLogSource(lastLog.source) }))
     }
   }, [logs])
 
@@ -98,9 +88,9 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     const savePath = await window.electron?.saveFileDialog?.(`log_${ts}.log`)
     if (!savePath) return
 
-    const content = logs.map((log) =>
-      `[${formatTime(log.timestamp)}] [${levelTag[log.level].trim()}] ${log.message}`
-    ).join('\n')
+    const content = logs
+      .map((log) => formatLogLine({ ...log, source: normalizeLogSource(log.source) }))
+      .join('\n')
 
     const base64 = btoa(unescape(encodeURIComponent(content)))
     const { api } = await import('@/services/api')
@@ -108,6 +98,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     await client.post('/api/files/save', { file_path: savePath, data: base64 })
 
     useNotificationStore.getState().push({
+      source: 'system',
       type: 'success',
       title: '日志已保存',
       message: savePath.split(/[\\/]/).pop() ?? savePath,
@@ -170,11 +161,19 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
           ) : (
             logs.map((log, i) => (
               <div key={i} className="flex gap-2 py-0.5">
-                <span className="shrink-0 text-muted-foreground/60">{formatTime(log.timestamp)}</span>
-                <span className={cn('shrink-0 font-bold', levelColor[log.level])}>
-                  [{levelTag[log.level]}]
+                <span className="shrink-0 text-muted-foreground/60">{formatLogTime(log.timestamp)}</span>
+                <span className={cn('shrink-0 font-bold', levelColor[LOG_LEVEL_META[log.level].tone])}>
+                  [{LOG_LEVEL_META[log.level].tag}]
                 </span>
-                <span className={levelColor[log.level]}>{log.message}</span>
+                {showSource && (
+                  <span
+                    className="w-28 shrink-0 truncate text-muted-foreground"
+                    title={sourceLabel(normalizeLogSource(log.source), log.device)}
+                  >
+                    {sourceLabel(normalizeLogSource(log.source), log.device)}
+                  </span>
+                )}
+                <span className={levelColor[LOG_LEVEL_META[log.level].tone]}>{log.message}</span>
               </div>
             ))
           )}

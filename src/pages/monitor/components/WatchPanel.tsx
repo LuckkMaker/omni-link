@@ -225,7 +225,8 @@ export function WatchPanel({ uid, onCollapse, cursorData, yAxisVarId = null, onY
       const msg = e instanceof Error ? e.message : String(e)
       if (status !== 404 && !/404|not found/i.test(msg)) {
         pushNotification({
-          type: 'error', title: '移除失败',
+          source: 'monitor',
+          type: 'error', title: '移除变量失败',
           message: msg,
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -277,7 +278,8 @@ export function WatchPanel({ uid, onCollapse, cursorData, yAxisVarId = null, onY
     const val = parseInt(editValue, editValue.startsWith('0x') ? 16 : 10)
     if (isNaN(val)) {
       pushNotification({
-        type: 'warning', title: '无效的值', message: '请输入十进制或 0x 前缀的十六进制',
+        source: 'monitor',
+        type: 'warning', title: '无法写入变量', message: '请输入十进制或 0x 前缀的十六进制',
         autoClose: true, autoCloseDelay: 3000,
       })
       return
@@ -287,7 +289,8 @@ export function WatchPanel({ uid, onCollapse, cursorData, yAxisVarId = null, onY
       setEditingId(null)
     } catch (e) {
       pushNotification({
-        type: 'error', title: '写入失败',
+        source: 'monitor',
+        type: 'error', title: '写入变量失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })

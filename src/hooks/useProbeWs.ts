@@ -108,6 +108,7 @@ export function useProbeWs(port: number | null): void {
         autoCloseDelay?: number
       }
       useNotificationStore.getState().push({
+        source: 'system',
         type: (n.type as 'info' | 'success' | 'error' | 'warning') || 'info',
         title: n.title || '',
         message: n.message || '',

@@ -222,6 +222,7 @@ export default function ZonePage() {
       }
       const loc = ev.file ? `${ev.file}:${ev.line}` : `0x${(ev.address >>> 0).toString(16)}`
       useNotificationStore.getState().push({
+        source: 'zone',
         type: 'info',
         title: `${reasonText[ev.reason] ?? '断点'}已跳过`,
         message: `${loc} (${ev.mode})${ev.error ? ` · ${ev.error}` : ''}`,

@@ -38,3 +38,19 @@ export interface EspInfo {
   raw?: string
   duration_ms?: number
 }
+
+export interface EspFlashResult {
+  success: boolean
+  bytes_written?: number
+  bytes_verified?: number
+  bytes_erased?: number
+  bytes_read?: number
+  base_address?: number
+  base64_data?: string
+  duration_ms?: number
+  error?: string
+  port?: string
+  flash_offset?: number
+  output_path?: string
+  verified?: boolean
+}

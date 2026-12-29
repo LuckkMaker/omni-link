@@ -156,6 +156,7 @@ interface FlashStore {
   busy: boolean
   result: FlashResult | null
   activeNotifId: string | null
+  activeNotifTitle: string | null
 
   // ── 日志 ──────────────────────────────
   logs: LogEvent[]
@@ -241,6 +242,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
   busy: false,
   result: null,
   activeNotifId: null,
+  activeNotifTitle: null,
 
   logs: [],
 
@@ -341,7 +343,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
       // bin 格式直接保存 base64 数据
       await client.post('/api/files/save', { file_path: savePath, data: tab.data })
     }
-    useNotificationStore.getState().push({ type: 'success', title: '另存为', message: `已保存到 ${getFileName(savePath)}`, autoClose: true, autoCloseDelay: 3000 })
+    useNotificationStore.getState().push({ source: 'flash', type: 'success', title: '另存为成功', message: `已保存到 ${getFileName(savePath)}`, autoClose: true, autoCloseDelay: 3000 })
   },
 
   reloadFileTab: async (tabId) => {
@@ -362,10 +364,10 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         highlightOffset: null,
         scrollTop: 0,
       })
-      useNotificationStore.getState().push({ type: 'success', title: '文件已重新加载', message: tab.title, autoClose: true, autoCloseDelay: 3000 })
+      useNotificationStore.getState().push({ source: 'flash', type: 'success', title: '文件已重新加载', message: tab.title, autoClose: true, autoCloseDelay: 3000 })
     } catch (err) {
       get().updateTab(tabId, { loading: false })
-      useNotificationStore.getState().push({ type: 'error', title: '重新加载失败', message: err instanceof Error ? err.message : '未知错误', autoClose: true })
+      useNotificationStore.getState().push({ source: 'flash', type: 'error', title: '文件重新加载失败', message: err instanceof Error ? err.message : '未知错误', autoClose: true })
     }
   },
 
@@ -380,6 +382,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
           get().updateTab(tab.id, { fileChangeNotified: true })
           // 全局通知 + 操作按钮
           useNotificationStore.getState().push({
+            source: 'flash',
             type: 'warning',
             title: '文件已变更',
             message: `"${tab.title}" 在磁盘上已被修改`,
@@ -453,7 +456,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     }, undefined, ['blank'])
     const state = get()
     if (state.result?.error?.includes('非空白')) {
-      useNotificationStore.getState().push({ type: 'warning', title: '检查空白', message: state.result.error, autoClose: true, autoCloseDelay: 5000 })
+      useNotificationStore.getState().push({ source: 'flash', type: 'warning', title: '检查空白失败', message: state.result.error, autoClose: true, autoCloseDelay: 5000 })
     }
   },
 
@@ -481,7 +484,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     const deviceInfo = target ? probeStore.getDeviceInfo(target.part_number) : undefined
     const ranges = selectedSectorsToRanges(probeStore.selectedSectorIndices, target, deviceInfo)
     if (ranges.length === 0) {
-      useNotificationStore.getState().push({ type: 'warning', title: '扇区擦除', message: '未选中任何扇区，请在 Flash 配置中选择', autoClose: true })
+      useNotificationStore.getState().push({ source: 'flash', type: 'warning', title: '扇区擦除未执行', message: '未选中任何扇区，请在 Flash 配置中选择', autoClose: true })
       return
     }
     const rangeDesc = ranges.map((r) => `${formatHex(r.start)}~${formatHex(r.end)}`).join(', ')
@@ -573,7 +576,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     const deviceInfo = target ? probeStore.getDeviceInfo(target.part_number) : undefined
     const ranges = selectedSectorsToRanges(probeStore.selectedSectorIndices, target, deviceInfo)
     if (ranges.length === 0) {
-      useNotificationStore.getState().push({ type: 'warning', title: '读回', message: '未选中任何扇区，请在 Flash 配置中选择', autoClose: true })
+      useNotificationStore.getState().push({ source: 'flash', type: 'warning', title: '读回未执行', message: '未选中任何扇区，请在 Flash 配置中选择', autoClose: true })
       return
     }
     // 逐个 range 读取，间隙用 0xFF 填充（模拟擦除后的 Flash 状态）
@@ -654,15 +657,15 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
 
     // 校验：必须有激活的可编辑 Tab 且有数据
     if (!tab) {
-      notif.push({ type: 'warning', title: '填充内存', message: '没有激活的数据 Tab', autoClose: true, autoCloseDelay: 5000 })
+      notif.push({ source: 'flash', type: 'warning', title: '填充内存未执行', message: '没有激活的数据 Tab', autoClose: true, autoCloseDelay: 5000 })
       return
     }
     if (tab.type === 'compare') {
-      notif.push({ type: 'warning', title: '填充内存', message: '比较 Tab 不支持填充操作，请切换到文件或设备 Tab', autoClose: true, autoCloseDelay: 5000 })
+      notif.push({ source: 'flash', type: 'warning', title: '填充内存未执行', message: '比较 Tab 不支持填充操作，请切换到文件或设备 Tab', autoClose: true, autoCloseDelay: 5000 })
       return
     }
     if (!tab.data) {
-      notif.push({ type: 'warning', title: '填充内存', message: '当前 Tab 没有数据，请先打开文件或读回 Flash', autoClose: true, autoCloseDelay: 5000 })
+      notif.push({ source: 'flash', type: 'warning', title: '填充内存未执行', message: '当前 Tab 没有数据，请先打开文件或读回 Flash', autoClose: true, autoCloseDelay: 5000 })
       return
     }
 
@@ -673,8 +676,9 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     const fillEnd = address + size - 1
     if (fillStart < dataStart || fillEnd > dataEnd) {
       notif.push({
+        source: 'flash',
         type: 'warning',
-        title: '填充内存',
+        title: '填充内存未执行',
         message: `地址范围超出数据范围。数据范围: ${formatHex(dataStart)}..${formatHex(dataEnd)}，请求范围: ${addrStr}..${endStr}`,
         autoClose: true,
         autoCloseDelay: 5000,
@@ -683,7 +687,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     }
 
     // UI 反馈：progress 通知 → success/error（沿用 wrapOperation 的反馈模式）
-    const notifId = notif.push({ type: 'progress', title: '填充内存', message: `正在填充 ${addrStr}..${endStr} (${valStr})...`, progress: 0 })
+    const notifId = notif.push({ source: 'flash', type: 'progress', title: '正在填充内存', message: `填充 ${addrStr}..${endStr} (${valStr})`, progress: 0 })
     try {
       // base64 解码为字节数组
       const binary = atob(tab.data)
@@ -743,7 +747,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
         autoClose: true,
         autoCloseDelay: 3000,
       })
-      set({ activeNotifId: null })
+      set({ activeNotifId: null, activeNotifTitle: null })
     }
   },
 
@@ -753,7 +757,7 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
     set({ showCompareDialog: false })
 
     const notif = useNotificationStore.getState()
-    const notifId = notif.push({ type: 'progress', title: '比较', message: '正在加载参考文件...' })
+    const notifId = notif.push({ source: 'flash', type: 'progress', title: '正在比较', message: '正在加载参考文件…' })
 
     try {
       const isBin = filePath.toLowerCase().endsWith('.bin')
@@ -903,26 +907,26 @@ export const useFlashStore = create<FlashStore>((set, get) => ({
 
   onComplete: (data) => {
     set({ phase: data.success ? 'done' : 'error', busy: false, result: data, progress: data.success ? 100 : get().progress })
-    const { activeNotifId } = get()
+    const { activeNotifId, activeNotifTitle } = get()
     if (activeNotifId) {
       const notif = useNotificationStore.getState()
       if (data.success) {
         const stages = describeStages(data)
         notif.update(activeNotifId, {
           type: 'success',
-          title: '操作完成',
+          title: `${activeNotifTitle ?? '操作'}完成`,
           message: `写入 ${formatSize(data.bytes_written ?? 0)} · 耗时 ${(data.duration_ms / 1000).toFixed(2)}s${stages ? ` · ${stages}` : ''}`,
           autoClose: true,
           autoCloseDelay: 3000,
         })
       } else {
-        notif.update(activeNotifId, { type: 'error', title: '操作失败', message: data.error ?? '未知错误', autoClose: true, autoCloseDelay: 5000 })
+        notif.update(activeNotifId, { type: 'error', title: `${activeNotifTitle ?? '操作'}失败`, message: data.error ?? '未知错误', autoClose: true, autoCloseDelay: 5000 })
       }
-      set({ activeNotifId: null })
+      set({ activeNotifId: null, activeNotifTitle: null })
     }
   },
 
-  reset: () => set({ phase: 'idle', progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: [], progressStageCursor: 0, progressStageMax: 0, busy: false, result: null, logs: [], activeNotifId: null }),
+  reset: () => set({ phase: 'idle', progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: [], progressStageCursor: 0, progressStageMax: 0, busy: false, result: null, logs: [], activeNotifId: null, activeNotifTitle: null }),
 
   clearLogs: () => set({ logs: [] }),
 }))
@@ -943,9 +947,10 @@ async function wrapOperation(
   // 防止重复操作
   if (get().busy) {
     useNotificationStore.getState().push({
+      source: 'flash',
       type: 'warning',
-      title: '操作繁忙',
-      message: `正在执行${get().phase === 'erasing' ? '擦除' : get().phase === 'programming' ? '编程' : get().phase === 'verifying' ? '校验' : '操作'}中，请稍候...`,
+      title: '操作未执行',
+      message: `当前正在执行${get().phase === 'erasing' ? '擦除' : get().phase === 'programming' ? '编程' : get().phase === 'verifying' ? '校验' : '其他操作'}，请稍候`,
       autoClose: true,
       autoCloseDelay: 3000,
     })
@@ -953,11 +958,11 @@ async function wrapOperation(
   }
 
   const notif = useNotificationStore.getState()
-  const notifId = notif.push({ type: 'progress', title, message: startMsg, progress: 0 })
-  set({ busy: true, progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: phases, progressStageCursor: 0, progressStageMax: 0, result: null, logs: [{ level: 'info', message: `── ${title} ──`, timestamp: new Date().toISOString() }], activeNotifId: notifId })
+  const notifId = notif.push({ source: 'flash', type: 'progress', title: `正在${title}`, message: startMsg, progress: 0 })
+  set({ busy: true, progress: 0, progressCurrent: 0, progressTotal: 0, progressUnit: 'bytes', progressStages: phases, progressStageCursor: 0, progressStageMax: 0, result: null, logs: [{ level: 'info', message: `── ${title} ──`, timestamp: new Date().toISOString() }], activeNotifId: notifId, activeNotifTitle: title })
   try {
     const result = await fn()
-    set({ phase: result.success ? 'done' : 'error', busy: false, result: result as FlashResult, activeNotifId: null })
+    set({ phase: result.success ? 'done' : 'error', busy: false, result: result as FlashResult, activeNotifId: null, activeNotifTitle: null })
     if (result.success) {
       notif.update(notifId, { type: 'success', title: `${title}完成`, message: successMsg ? successMsg(result) : '操作成功', autoClose: true, autoCloseDelay: 5000 })
     } else {
@@ -966,7 +971,7 @@ async function wrapOperation(
   } catch (err) {
     // 后端 409/504 等的 detail 比 axios 的 “Request failed with status code 409” 更可执行
     const msg = extractApiDetail(err) ?? (err instanceof Error ? err.message : `${title}失败`)
-    set({ phase: 'error', busy: false, result: { success: false, bytes_written: 0, duration_ms: 0, error: msg }, activeNotifId: null })
+    set({ phase: 'error', busy: false, result: { success: false, bytes_written: 0, duration_ms: 0, error: msg }, activeNotifId: null, activeNotifTitle: null })
     notif.update(notifId, { type: 'error', title: `${title}失败`, message: msg, autoClose: true, autoCloseDelay: 5000 })
   }
 }

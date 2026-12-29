@@ -1,3 +1,5 @@
+import type { DeviceKind, LogLevel, LogSource } from './log'
+
 /** 仿真器信息 */
 export interface ProbeInfo {
   uid: string
@@ -180,10 +182,12 @@ export interface FlashProgressEvent {
 /** 日志事件 */
 export interface LogEvent {
     timestamp: string
-    level: 'info' | 'warning' | 'error'
+    level: LogLevel
     message: string
-    /** 日志来源（后端按消息内容推断）：monitor / flash / rtt / commander / system */
-    source?: string
+    /** 日志来源页面/模块；ESP 设备的来源另由 device 标识，不再混作 source。 */
+    source?: LogSource
+    /** 目标设备族（可选）；仅用于来源列显示，不参与页面筛选。 */
+    device?: DeviceKind
     /** 内部诊断日志（如组件实现细节），仅用于排障，不面向用户展示 */
     internal?: boolean
   }

@@ -33,9 +33,11 @@ import { ReadBackRangeDialog } from './components/ReadBackRangeDialog'
 import { CompareDialog } from './components/CompareDialog'
 import { useFlashStore } from '@/stores/flash.store'
 import { useProbeStore } from '@/stores/probe.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { cn } from '@/lib/utils'
 import { ResizeHandle } from '@/components/LogConsole'
 import { InfoPanel } from './components/InfoPanel'
+import { EspFlashView } from './esp/EspFlashView'
 
 const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
 const SIDEBAR_DEFAULT_WIDTH = 288 // w-72
@@ -44,7 +46,7 @@ function getSidebarMaxWidth(): number {
   return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
 }
 
-export default function FlashPage() {
+function ArmFlashPage() {
   const {
     busy,
     doCheckBlank,
@@ -285,4 +287,9 @@ export default function FlashPage() {
       </Dialog>
     </div>
   )
+}
+
+export default function FlashPage() {
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  return activeKind === 'esp' ? <EspFlashView /> : <ArmFlashPage />
 }

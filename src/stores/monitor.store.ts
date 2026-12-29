@@ -262,6 +262,7 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
     const state = get()
     if (on && state.channels.filter((c) => c.visible).length > 1) {
       useNotificationStore.getState().push({
+        source: 'monitor',
         type: 'warning',
         title: '共享 Y 轴已开启',
         message: '所有通道将共用原始 Y 轴；量级差异大时小信号可能被压扁，需要各自量程时关闭共享 Y 轴',

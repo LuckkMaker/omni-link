@@ -78,6 +78,7 @@ export function TitleBar({
           ? t('titlebar.cliUnsupported')
           : (result.error ?? '')
     useNotificationStore.getState().push({
+      source: 'system',
       type: 'error',
       title: t('titlebar.launchCliFailed'),
       message,
@@ -91,6 +92,7 @@ export function TitleBar({
     setRestarting(true)
     // 点击后立即给出进行中反馈，完成后原地更新为成功/失败
     const notificationId = useNotificationStore.getState().push({
+      source: 'system',
       type: 'progress',
       title: t('titlebar.restartNotifyTitle'),
       message: t('titlebar.restartNotifyMessage'),

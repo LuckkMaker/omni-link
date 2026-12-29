@@ -235,6 +235,7 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       const msg = err instanceof Error ? err.message : '获取仿真器列表失败'
       set({ loadingProbes: false, error: msg })
       useNotificationStore.getState().push({
+        source: 'system',
         type: 'error',
         title: '获取仿真器列表失败',
         message: msg,
@@ -358,8 +359,9 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       }))
       probeLog('error', `仿真器连接失败（${uid}）：${msg}`)
       useNotificationStore.getState().push({
+        source: 'system',
         type: 'error',
-        title: '连接失败',
+        title: '连接仿真器失败',
         message: msg,
         autoClose: true,
         autoCloseDelay: 8000,
@@ -387,6 +389,7 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       set({ connecting: false, error: msg })
       probeLog('error', `仿真器断开失败（${uid}）：${msg}`)
       useNotificationStore.getState().push({
+        source: 'system',
         type: 'error',
         title: '断开仿真器失败',
         message: msg,
@@ -414,6 +417,7 @@ export const useProbeStore = create<ProbeStore>((set, get) => ({
       const msg = err instanceof Error ? err.message : '设置目标芯片失败'
       set({ connecting: false, error: msg })
       useNotificationStore.getState().push({
+        source: 'system',
         type: 'error',
         title: '设置目标芯片失败',
         message: msg,

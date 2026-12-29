@@ -10,19 +10,9 @@ import { useMonitorStore } from '@/stores/monitor.store'
 import { useZoneStore } from '@/stores/zone.store'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
-
-const typeConfig = {
-  info: { icon: Info, color: 'text-blue-400' },
-  success: { icon: CheckCircle2, color: 'text-green-600 dark:text-green-400' },
-  warning: { icon: AlertTriangle, color: 'text-yellow-400' },
-  error: { icon: XCircle, color: 'text-red-400' },
-  progress: { icon: Loader2, color: 'text-blue-400' },
-} as const
-
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`
-}
+import { NOTIFICATION_TYPE_META } from '@/lib/notificationMeta'
+import { formatNotificationCopy } from '@/lib/notificationFormat'
+import { formatLogTime, sourceLabel } from '@/lib/logFormat'
 
 /** 复制文本到剪贴板（优先 Clipboard API，失败回退 execCommand） */
 async function copyText(text: string): Promise<boolean> {
@@ -138,7 +128,7 @@ function NotificationHistory() {
   }
 
   const copyOne = async (n: Notification) => {
-    const text = `${n.title}${n.message ? `\n${n.message}` : ''}\n[${formatTime(n.timestamp)}]`
+    const text = formatNotificationCopy(n)
     if (await copyText(text)) flashCopied(n.id)
   }
 
@@ -173,15 +163,18 @@ function NotificationHistory() {
           </div>
         ) : (
           history.map((n) => {
-            const config = typeConfig[n.type]
+            const config = NOTIFICATION_TYPE_META[n.type]
             const Icon = config.icon
             return (
               <div key={n.id} className="group flex items-start gap-2 px-3 py-2 border-b border-border/50 last:border-b-0 hover:bg-muted/30 transition-colors">
-                <Icon className={cn('mt-0.5 size-3.5 shrink-0', config.color, n.type === 'progress' && 'animate-spin')} />
+                <Icon className={cn('mt-0.5 size-3.5 shrink-0', config.historyColor, n.type === 'progress' && 'animate-spin')} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium">{n.title}</div>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span className="shrink-0 text-[10px] text-muted-foreground">{sourceLabel(n.source, n.device)}</span>
+                    <span className="text-xs font-medium">{n.title}</span>
+                  </div>
                   {n.message && <div className="text-xs text-muted-foreground mt-0.5 break-words">{n.message}</div>}
-                  <div className="text-[10px] text-muted-foreground/60 mt-0.5">{formatTime(n.timestamp)}</div>
+                  <div className="text-[10px] text-muted-foreground/60 mt-0.5">{formatLogTime(n.timestamp)}</div>
                 </div>
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button

@@ -161,6 +161,7 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
       if (!text) return false
       const ok = await writeClipboard(text)
       useNotificationStore.getState().push({
+        source: 'rtt',
         type: ok ? 'success' : 'error',
         title: ok ? '已复制' : '复制失败',
         message: ok ? `已复制 ${text.length} 字符到剪贴板` : '无法访问系统剪贴板',
@@ -410,6 +411,7 @@ export const RttTerminal = forwardRef<RttTerminalApi, RttTerminalProps>(
       if (prevMode.current !== displayMode) {
         prevMode.current = displayMode
         useNotificationStore.getState().push({
+          source: 'rtt',
           type: 'info',
           title: '显示模式已切换',
           message: displayMode === 'text' ? '文本' : '十六进制',

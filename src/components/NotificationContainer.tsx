@@ -1,22 +1,16 @@
 import { useEffect, useRef } from 'react'
-import { Info, CheckCircle2, AlertTriangle, XCircle, Loader2, X, Ban } from 'lucide-react'
+import { X, Ban } from 'lucide-react'
 import { useNotificationStore, type Notification } from '@/stores/notification.store'
 import { useFlashStore } from '@/stores/flash.store'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
-
-const typeConfig = {
-  info: { icon: Info, accent: 'border-l-primary', iconColor: 'text-primary', titleColor: 'text-primary' },
-  success: { icon: CheckCircle2, accent: 'border-l-green-500', iconColor: 'text-green-500', titleColor: 'text-green-600' },
-  warning: { icon: AlertTriangle, accent: 'border-l-yellow-500', iconColor: 'text-yellow-500', titleColor: 'text-yellow-600' },
-  error: { icon: XCircle, accent: 'border-l-red-500', iconColor: 'text-red-500', titleColor: 'text-red-600' },
-  progress: { icon: Loader2, accent: 'border-l-primary', iconColor: 'text-primary', titleColor: 'text-primary' },
-} as const
+import { NOTIFICATION_TYPE_META } from '@/lib/notificationMeta'
+import { sourceLabel } from '@/lib/logFormat'
 
 function NotificationItem({ notification }: { notification: Notification }) {
   const t = useT()
   const { dismiss } = useNotificationStore()
-  const config = typeConfig[notification.type]
+  const config = NOTIFICATION_TYPE_META[notification.type]
   const Icon = config.icon
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -51,7 +45,12 @@ function NotificationItem({ notification }: { notification: Notification }) {
 
       {/* 内容 */}
       <div className="min-w-0 flex-1">
-        <div className={cn('text-sm font-medium', config.titleColor)}>{notification.title}</div>
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
+            {sourceLabel(notification.source, notification.device)}
+          </span>
+          <div className={cn('text-sm font-medium', config.titleColor)}>{notification.title}</div>
+        </div>
         {notification.message && (
           <div className="mt-0.5 text-xs text-muted-foreground break-words">{notification.message}</div>
         )}

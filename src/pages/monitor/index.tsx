@@ -190,8 +190,9 @@ export default function MonitorPage() {
       if (payload.uid !== uid) return
       setError(payload.error)
       pushNotification({
+        source: 'monitor',
         type: 'error',
-        title: 'Monitor 错误',
+        title: 'Monitor 采样失败',
         message: payload.error,
         autoClose: false,
       })
@@ -208,6 +209,7 @@ export default function MonitorPage() {
       const payload = data as { uid: string; message: string }
       if (payload.uid !== uid) return
       pushNotification({
+        source: 'monitor',
         type: 'warning',
         title: '目标内核已暂停',
         message: payload.message,
@@ -228,12 +230,14 @@ export default function MonitorPage() {
         await monitorService.pause(uid)
         setPaused(true)
         pushNotification({
-          type: 'info', title: '采样已暂停',
+          source: 'monitor',
+          type: 'info', title: 'Monitor 采样已暂停',
           message: '', autoClose: true, autoCloseDelay: 2000,
         })
       } catch (e) {
         pushNotification({
-          type: 'error', title: '暂停失败',
+          source: 'monitor',
+          type: 'error', title: '暂停采样失败',
           message: e instanceof Error ? e.message : String(e),
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -244,12 +248,14 @@ export default function MonitorPage() {
         await monitorService.resume(uid)
         setPaused(false)
         pushNotification({
-          type: 'info', title: '采样已恢复',
+          source: 'monitor',
+          type: 'info', title: 'Monitor 采样已恢复',
           message: '', autoClose: true, autoCloseDelay: 2000,
         })
       } catch (e) {
         pushNotification({
-          type: 'error', title: '恢复失败',
+          source: 'monitor',
+          type: 'error', title: '恢复采样失败',
           message: e instanceof Error ? e.message : String(e),
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -258,8 +264,9 @@ export default function MonitorPage() {
       // 未运行 → 启动
       if (variables.length === 0) {
         pushNotification({
-          type: 'warning', title: '请先添加监视变量',
-          message: '在右侧边栏加载 ELF 文件并选择变量',
+          source: 'monitor',
+          type: 'warning', title: '无法启动 Monitor 采样',
+          message: '请先添加监视变量：在右侧边栏加载 ELF 文件并选择变量',
           autoClose: true, autoCloseDelay: 4000,
         })
         return
@@ -269,8 +276,9 @@ export default function MonitorPage() {
       setFollow(true)
       clearSamples()
       notifIdRef.current = pushNotification({
-        type: 'progress', title: 'Monitor 采样启动中',
-        message: `正在以 ${rateHz} Hz 启动采样...`,
+        source: 'monitor',
+        type: 'progress', title: '正在启动 Monitor 采样',
+        message: `正在以 ${rateHz} Hz 启动采样…`,
       })
       try {
         const result = await monitorService.start(uid, { rate_hz: rateHz, transport })
@@ -307,6 +315,7 @@ export default function MonitorPage() {
       setPaused(false)
       setFollow(false)
       pushNotification({
+        source: 'monitor',
         type: 'info', title: 'Monitor 采样已停止',
         message: '', autoClose: true, autoCloseDelay: 2000,
       })
@@ -314,7 +323,8 @@ export default function MonitorPage() {
       const msg = e instanceof Error ? e.message : String(e)
       setError(msg)
       pushNotification({
-        type: 'error', title: '停止采样失败',
+        source: 'monitor',
+        type: 'error', title: '停止 Monitor 采样失败',
         message: msg, autoClose: false,
       })
     }
@@ -334,7 +344,8 @@ export default function MonitorPage() {
       }
     } catch (e) {
       pushNotification({
-        type: 'error', title: '设备控制失败',
+        source: 'monitor',
+        type: 'error', title: '目标内核控制失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -347,11 +358,13 @@ export default function MonitorPage() {
       const result = await monitorService.deviceReset(uid, true)
       setCoreState(result.state === 'halted' ? 'halted' : 'running')
       pushNotification({
-        type: 'info', title: '目标已复位',
+        source: 'monitor',
+        type: 'info', title: '目标已复位并运行',
         message: '', autoClose: true, autoCloseDelay: 2000,
       })
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: '复位失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
@@ -392,6 +405,7 @@ export default function MonitorPage() {
         a.click()
         URL.revokeObjectURL(url)
         pushNotification({
+          source: 'monitor',
           type: 'success', title: 'CSV 导出成功',
           message: `${result.count} 个采样点`,
           autoClose: true, autoCloseDelay: 3000,
@@ -399,7 +413,8 @@ export default function MonitorPage() {
       }
     } catch (e) {
       pushNotification({
-        type: 'error', title: '导出失败',
+        source: 'monitor',
+        type: 'error', title: 'CSV 导出失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })

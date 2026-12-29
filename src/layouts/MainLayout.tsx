@@ -29,7 +29,7 @@ import { useProbeStore } from '@/stores/probe.store'
 import { useEspStore } from '@/stores/esp.store'
 import { useDeviceSelection } from '@/stores/device.store'
 import { resetApiClient } from '@/services/api'
-import { isArmOnlyDeviceRoute } from '@/lib/device-routes'
+import { isEspHiddenRoute } from '@/lib/device-routes'
 import { useT } from '@/i18n'
 import { DeviceSwitcher } from '@/components/layout/DeviceSwitcher'
 import { StatusBar } from '@/components/layout/StatusBar'
@@ -93,7 +93,7 @@ export default function MainLayout() {
 
   // B 方案：ESP 尚无功能页时先隔离 ARM-only 路由，避免把 ESP 选中态用于 ARM 操作。
   useEffect(() => {
-    if (activeKind === 'esp' && isArmOnlyDeviceRoute(location.pathname)) {
+    if (activeKind === 'esp' && isEspHiddenRoute(location.pathname)) {
       navigate('/settings', { replace: true })
     }
   }, [activeKind, location.pathname, navigate])
@@ -169,7 +169,7 @@ export default function MainLayout() {
   }, [status, epoch, fetchProbes, fetchTargets, fetchJlinkDevices])
 
   const visibleNavItems = activeKind === 'esp'
-    ? navItems.filter((item) => !isArmOnlyDeviceRoute(item.to))
+    ? navItems.filter((item) => !isEspHiddenRoute(item.to))
     : navItems
   const settingsStart = visibleNavItems.length - 1
 

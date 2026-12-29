@@ -101,8 +101,9 @@ export function MultiStringDialog({ open, onOpenChange, uid, running, getSendCha
     const items = sorted.filter((it) => it.enabled)
     if (items.length === 0) {
       useNotificationStore.getState().push({
+        source: 'rtt',
         type: 'warning',
-        title: '无启用的条目',
+        title: '无法发送',
         message: '请先勾选要发送的条目',
       })
       return
@@ -129,6 +130,7 @@ export function MultiStringDialog({ open, onOpenChange, uid, running, getSendCha
         }
       }
       useNotificationStore.getState().push({
+        source: 'rtt',
         type: 'success',
         title: '顺序发送完成',
         message: `已发送 ${sentCount} / ${items.length} 条`,

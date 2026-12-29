@@ -42,7 +42,7 @@ export function useRttSession() {
       const payload = data as { uid: string }
       if (payload.uid !== uidRef.current) return
       setRunning(true)
-      logEvent({ level: 'info', message: 'RTT 会话已启动', timestamp: new Date().toISOString() })
+      logEvent({ level: 'info', message: 'RTT 会话已启动', timestamp: new Date().toISOString(), source: 'rtt' })
     })
 
     const unsubStopped = wsClient.on('rtt.stopped', (data: unknown) => {
@@ -55,8 +55,10 @@ export function useRttSession() {
           level: 'warning',
           message: '检测到目标复位或固件切换，RTT 会话已停止，请重新启动',
           timestamp: new Date().toISOString(),
+          source: 'rtt',
         })
         useNotificationStore.getState().push({
+          source: 'rtt',
           type: 'warning',
           title: 'RTT 会话已随复位停止',
           message: '目标复位或固件切换后控制块可能已变化，请重新启动 RTT',
@@ -65,13 +67,13 @@ export function useRttSession() {
         })
         return
       }
-      logEvent({ level: 'info', message: `RTT 会话已停止 (${payload.reason})`, timestamp: new Date().toISOString() })
+      logEvent({ level: 'info', message: `RTT 会话已停止 (${payload.reason})`, timestamp: new Date().toISOString(), source: 'rtt' })
     })
 
     const unsubError = wsClient.on('rtt.error', (data: unknown) => {
       const payload = data as { uid: string; error: string }
       if (payload.uid !== uidRef.current) return
-      logEvent({ level: 'error', message: payload.error, timestamp: new Date().toISOString() })
+      logEvent({ level: 'error', message: payload.error, timestamp: new Date().toISOString(), source: 'rtt' })
     })
 
     // 全局订阅 rtt.data，按通道分发到对应 Tab
@@ -144,6 +146,7 @@ export function useRttSession() {
           level: 'warning',
           message: '已与后端同步：RTT 会话不存在（后端已重启或探针已断开）',
           timestamp: new Date().toISOString(),
+          source: 'rtt',
         })
       }
       return
@@ -163,6 +166,7 @@ export function useRttSession() {
         level: 'info',
         message: '已与后端同步：RTT 会话正在运行',
         timestamp: new Date().toISOString(),
+        source: 'rtt',
       })
     } else if (st.running) {
       st.setRunning(false)
@@ -170,6 +174,7 @@ export function useRttSession() {
         level: 'warning',
         message: '已与后端同步：RTT 会话已停止',
         timestamp: new Date().toISOString(),
+        source: 'rtt',
       })
     }
   }, [logEvent])

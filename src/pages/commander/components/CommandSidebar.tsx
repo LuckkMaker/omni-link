@@ -310,8 +310,9 @@ export function CommandSidebar({
       const canRun = connected || !cmd.requires_connection
       if (!canRun) {
         useNotificationStore.getState().push({
+          source: 'commander',
           type: 'warning',
-          title: '命令不可用',
+          title: '无法执行命令',
           message: '该命令需要连接目标设备',
           autoClose: true,
           autoCloseDelay: 3000,
@@ -337,8 +338,9 @@ export function CommandSidebar({
       const requiresConn = cmdInfo?.requires_connection ?? true
       if (requiresConn && !connected) {
         useNotificationStore.getState().push({
+          source: 'commander',
           type: 'warning',
-          title: '命令不可用',
+          title: '无法执行命令',
           message: '该命令需要连接目标设备',
           autoClose: true,
           autoCloseDelay: 3000,

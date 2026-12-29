@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
-import type { EspChannel, EspInfo } from '@shared/esp'
+import type { EspChannel, EspFlashResult, EspInfo } from '@shared/esp'
 
 /** Cached by port: a restarted backend gets a new port and therefore a new client. */
 let cached: { port: number; client: AxiosInstance } | null = null
@@ -59,6 +59,99 @@ export async function identifyEspChannel(uid: string): Promise<EspInfo> {
       timeout: 60000
     })
     return data as EspInfo
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
+}
+
+export interface EspProgramOptions {
+  filePath: string
+  baseAddress: number
+  verify: boolean
+  reset: boolean
+  erase: 'sector' | 'chip'
+}
+
+export async function programEsp(uid: string, options: EspProgramOptions): Promise<EspFlashResult> {
+  try {
+    const client = await espClient()
+    const { data } = await client.post(`/api/esp/${encodeURIComponent(uid)}/flash/program`, {
+      file_path: options.filePath,
+      base_address: options.baseAddress,
+      verify: options.verify,
+      reset: options.reset,
+      erase: options.erase,
+      transport: 'cdc'
+    }, { timeout: 300000 })
+    return data as EspFlashResult
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
+}
+
+export async function verifyEsp(
+  uid: string,
+  filePath: string,
+  baseAddress: number
+): Promise<EspFlashResult> {
+  try {
+    const client = await espClient()
+    const { data } = await client.post(`/api/esp/${encodeURIComponent(uid)}/flash/verify`, {
+      file_path: filePath,
+      base_address: baseAddress,
+      transport: 'cdc'
+    }, { timeout: 240000 })
+    return data as EspFlashResult
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
+}
+
+export async function eraseEspChip(uid: string): Promise<EspFlashResult> {
+  try {
+    const client = await espClient()
+    const { data } = await client.post(`/api/esp/${encodeURIComponent(uid)}/flash/erase`, {
+      type: 'chip',
+      transport: 'cdc'
+    }, { timeout: 300000 })
+    return data as EspFlashResult
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
+}
+
+export async function readEspFlash(
+  uid: string,
+  address: number,
+  size: number
+): Promise<EspFlashResult> {
+  try {
+    const client = await espClient()
+    const { data } = await client.post(`/api/esp/${encodeURIComponent(uid)}/flash/read`, {
+      address,
+      size,
+      output_path: '',
+      transport: 'cdc'
+    }, { timeout: 300000 })
+    return data as EspFlashResult
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
+}
+
+export async function resetEsp(uid: string, run: boolean): Promise<EspFlashResult> {
+  try {
+    const client = await espClient()
+    const { data } = await client.post(`/api/esp/${encodeURIComponent(uid)}/reset`, {
+      run,
+      transport: 'cdc'
+    }, { timeout: 60000 })
+    return data as EspFlashResult
   } catch (err) {
     resetEspClient()
     throw new Error(errorText(err))

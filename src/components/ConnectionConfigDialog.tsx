@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { RefreshCw, Cpu, FileCode2, Settings2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -150,6 +151,7 @@ export function ConnectionConfigDialog({
     getSelectedTarget,
     getDeviceInfo,
   } = useProbeStore()
+  const navigate = useNavigate()
   const {
     channels: espChannels,
     selectedUid: espSelectedUid,
@@ -412,6 +414,7 @@ export function ConnectionConfigDialog({
     const ok = await connectEsp()
     if (ok) {
       onOpenChange(false)
+      navigate('/flash', { replace: true })
       setErrorMsg(null)
       setProbeError(null)
       setElfError(null)
