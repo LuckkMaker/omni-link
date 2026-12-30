@@ -22,6 +22,8 @@ PR 目标为 `main`、检查与评审状态已报告并等待用户确认合并�
   确认合并。即使检查全绿、评审通过，或此前只说过“提交并开 PR”“启用/同步 skill”，也不得调用
   merge API、`gh pr merge` 或点击合并按钮；只有用户在当前对话明确确认要合并某个 PR 后，才可按其
   指示执行。工作区有别人的未提交改动时，不要切换、清理或 reset 覆盖它们；先停下确认或保存现场。
+- 多个对话/代理并行修改同一仓库时，各自使用独立 worktree（§9）和独立 feature 分支；不要共用同一个
+  working tree 来回切分支。
 - 生成物、构建目录、临时文件和密钥不进提交（例如 `build/`、`out/`、`tmp/`、`__pycache__/`）。
 
 ## 2. 分支命名
@@ -214,9 +216,44 @@ git merge origin/main
 - [ ] 提交符合 Conventional Commits，无无关文件/生成物/密钥；
 - [ ] 相关测试、构建、静态检查已运行并记录结果；
 - [ ] 已推送 feature 并创建目标为 `main` 的 PR，描述齐全；
+- [ ] 多对话并行时各自使用独立 worktree（§9），未与他人共用 working tree；
 - [ ] PR 已创建/更新并交用户确认合并（代理未自动合并）；用户确认合并后再同步 main、清理分支。
 
-## 9. 资源
+## 9. 多对话并行：一个对话一个 worktree
+
+多个对话/代理在同仓同时开发时，**不要共用同一个 working tree 来回切分支**；每个对话使用独立
+worktree 和独立 feature 分支。分支负责提交历史与 PR，worktree 负责隔离工作区、暂存区和未提交改动。
+
+1. 在主工作区先更新 `main`，再从它创建 worktree 和分支：
+
+   ```console
+   git fetch origin --prune
+   git worktree add -b <type>/<short-topic> ../<repo>-<topic> origin/main
+   ```
+
+   已有分支时用 `git worktree add ../<repo>-<topic> <type>/<short-topic>`。
+2. 每个对话只在自己的 worktree 目录工作；`build/`、`out/`、`tmp/` 和未提交文件互不影响。
+   有子模块时在新 worktree 执行 `git submodule update --init --recursive`。
+3. 在主工作区查看：`git worktree list`。不要在两个 worktree 同时检出同一分支。
+4. 用户确认合并或用户已自行合并后清理：
+
+   ```console
+   git switch main
+   git pull --ff-only origin main
+   git worktree remove ../<repo>-<topic>
+   git worktree prune
+   git branch -d <type>/<short-topic>
+   ```
+
+注意：
+
+- worktree 共享同一个 `.git` 对象库和分支引用：force push/rebase 仍会影响其他工作区看到的分支，
+  只操作自己的 feature 分支，不 force push `main`。
+- gitignored 文件（`.env`、IDE 配置、探针/串口本机配置）和构建缓存不共享，需要按 worktree 准备。
+- worktree 只隔离工作区，不能消除两个人改同一文件的合并冲突；提交前仍按 §4 检查并在 PR 前同步。
+- 单对话串行小改动不需要额外 worktree；临时审查/测试用 worktree 用完即删。
+
+## 10. 资源
 
 - [templates/pull-request.md](templates/pull-request.md)：创建 PR 时复制的描述骨架（目标、变更、
   验证、风险/回滚、检查表）。
