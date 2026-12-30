@@ -149,6 +149,8 @@ npm run package:clean       # 清理后重新打包
 
 沿用仓库现有风格：Conventional Commits + 中文描述，格式 `type(scope): 描述`。
 
+分支、PR、合并与冲突处理以 `.agents/skills/git-workflow/SKILL.md` 为准：`main` 只接受 PR，从最新 `main` 创建 feature 分支。
+
 - type：`feat` / `fix` / `chore` / `docs` / `test` / `refactor` / `perf` / `style` / `build` / `ci`
 - scope 常用：`omni cli`、`flash`、`zone`、`commander`、`rtt`、`monitor`、`build`、`config`、`pyocd`、`release`
 - 描述聚焦「为什么改」，一句话说清，不加句号
@@ -169,6 +171,7 @@ npm run package:clean       # 清理后重新打包
 | `vendor/omni-backend/docs/migration.md` | 后端迁出 GUI 仓库的记录与取舍 |
 | `vendor/omni-cli/docs/backend-protocol.md` | 指向后端协议文档的一行链接 |
 | `.agents/skills/incremental-refactor-coaching/SKILL.md` | 跨 Electron/React/Python/CLI/子模块大改的拆步、取证与评审方法 |
+| `.agents/skills/git-workflow/SKILL.md` | 分支、Conventional Commits、PR 到 main、合并与冲突处理 |
 | `docs/tech/code-signing.md` | 代码签名流程 |
 | `README.md` | 功能概览与内置芯片支持列表 |
 
