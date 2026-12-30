@@ -380,7 +380,7 @@ git -C vendor/omni-backend diff --check   # 如包含后端改动
 | 关键行为观测值（PC/指令/寄存器/内存字节/断点地址） | 最终一轮 COM15：暂停 PC `0x40374922`；Registers 显示 Xtensa 40 个寄存器（pc/ps 等）；Memory `0x3FC9_1AE0 · 256 B` 读取成功（含 48 0E 28 1E 等字节）；地址断点 `0x40374B3F` 可新增/禁用/删除且后端 `configured_breakpoints` 同步；ELF 加载后 Source Files 列出源文件、Disassembly 显示真实指令（含 `retw.n`/`entry` 等）、SourceView 显示 `irq.c` 内容、Functions 列出函数、Call Stack 显示 `irq_connect` 等帧；源码行断点 `main.c:53` 可从复制后的 BreakPointsPanel 新增并显示、可禁用/删除 |
 | 硬件/环境实测（ESP COM15、USB-JTAG、ARM 回归） | 隔离 `--user-data-dir` + `--remote-debugging-port=9230` 启动当前源码 Electron，COM15 连接/开始会话/暂停/寄存器/内存/断点/ELF/反汇编通过；`full-ui-core-results.json` `passed:true`、console errors 0；最终断开后无 COM15 租约。ARM 实板本轮未操作，仅靠类型检查/全量纯逻辑测试/共享组件未改语义约束 |
 | 未完成/踩坑 | **保留但尚未支持/未完整验证的面板：Memory Usage、Core Peripherals、Peripherals、Watch（适配已接线但未完整真机面板验收）**；源码内容/保存仍走现有本地文件接口（未改造为 ESP 专属接口）。一次连续脚本中源码断点曾出现 `configured.enabled=true` 但 `active=false`（随后直接后端重建/回读 active=true），需后续排查 GDB 后台刷新与 OpenOCD 硬件断点的竞态；`Call Stack` 在 ELF 加载前会先报缺少 ELF，加载后已修正为重新刷新。 |
-| 已知设计偏移（后续逐项对照 ARM 修正） | ① ESP 工具栏多出独立的 `Load ELF` 按钮；② `Start Session` 目前直接开始 ESP 会话，不打开 ARM 的「调试会话配置」弹窗；③ BreakPoints 面板为 ESP 增加了地址/源码行新增表单，行样式与 ARM 原面板仍有差异。用户已指出，留待后续按 ARM Zone 截图逐项修正。 |
+| 设计偏移（2026-12-30 已修正） | ① 工具栏独立 `Load ELF` 按钮已移除；② `Start Session` 已改为打开「调试会话配置」弹窗，ESP 在会话页选 ELF 后点「连接并启动」，ESP 启动流程先建立会话再加载 ELF，隐藏不适用的「运行到 main()」；③ BreakPoints 面板已恢复 ARM 原组件的样式与右键/启停/删除交互，断点新增改回 SourceView 行号槽，已通过 COM15 点击 `irq.c:53` 验证新增且后端 active=true。 |
 
 ## 8. 下一步
 

@@ -5,13 +5,13 @@ import {
   BugPlay,
   ChevronDown,
   CircleSlash,
-  FolderOpen,
   Play,
   RefreshCw,
   RotateCcw,
   Square,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ConnectionConfigDialog } from '@/components/ConnectionConfigDialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -109,7 +109,6 @@ export function EspDebugToolbar({
   const state = useZoneStore((s) => s.state)
   const pc = useZoneStore((s) => s.pc)
   const busy = useZoneStore((s) => s.busy)
-  const elfPath = useZoneStore((s) => s.elfPath)
   const breakpoints = useZoneStore((s) => s.breakpoints)
   const sessionStatus = useZoneStore((s) => s.sessionStatus)
   const startSession = useZoneStore((s) => s.startSession)
@@ -120,6 +119,7 @@ export function EspDebugToolbar({
   const stepInto = useZoneStore((s) => s.step)
   const refreshStatus = useZoneStore((s) => s.refreshStatus)
   const clearBreakpoints = useZoneStore((s) => s.clearBreakpoints)
+  const [configOpen, setConfigOpen] = useState(false)
 
   const sessionActive = sessionStatus === 'active'
   const sessionConnecting = sessionStatus === 'connecting'
@@ -153,19 +153,16 @@ export function EspDebugToolbar({
       if (uid) void stopSession(uid)
       return
     }
-    void startSession(connectedUid, 'attach_running', '')
-  }, [startStopDisabled, connectedUid, sessionActive, uid, stopSession, startSession])
+    setConfigOpen(true)
+  }, [startStopDisabled, connectedUid, sessionActive, uid, stopSession])
 
-  const handlePickElf = useCallback(async () => {
-    if (!canDebug || !connectedUid || !targetReady || busy) return
-    const path = await window.electron?.openFileDialog?.({
-      extensions: ['elf'],
-      title: '选择 ESP ELF 文件',
-      pathKey: 'elf',
-    })
-    if (!path) return
-    await useZoneStore.getState().loadElf(connectedUid, path)
-  }, [canDebug, connectedUid, targetReady, busy])
+  const handleStartSessionFromDialog = useCallback(
+    (elfPath: string) => {
+      if (!connectedUid) return
+      void startSession(connectedUid, 'attach_running', elfPath)
+    },
+    [connectedUid, startSession]
+  )
 
   return (
     <div
@@ -289,23 +286,6 @@ export function EspDebugToolbar({
         <span data-toolbar-label>Refresh</span>
       </Button>
 
-      <Separator orientation="vertical" className="mx-1 h-5" />
-
-      {/* ESP ELF 选择（ARM 由会话配置弹窗完成） */}
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={!canDebug || !connectedUid || !targetReady || busy || sessionConnecting}
-        onClick={() => void handlePickElf()}
-        className="h-[30px] max-w-48 gap-1.5 text-[13px]"
-        title={elfPath ?? 'Load ELF'}
-      >
-        <FolderOpen className="size-4 shrink-0" />
-        <span className="truncate" data-toolbar-label>
-          {elfPath ? elfPath.split(/[\\/]/).pop() || elfPath : 'Load ELF'}
-        </span>
-      </Button>
-
       {sessionActive ? (
         <div className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
           <span className={cn('inline-flex items-center gap-1', runStateClass(state))}>
@@ -317,6 +297,16 @@ export function EspDebugToolbar({
       ) : (
         <div className="ml-auto" />
       )}
+
+      <ConnectionConfigDialog
+        open={configOpen}
+        onOpenChange={setConfigOpen}
+        mode="start"
+        startOnConfirm
+        startConnected={canDebug}
+        espAvailable
+        onStartSession={handleStartSessionFromDialog}
+      />
     </div>
   )
 }

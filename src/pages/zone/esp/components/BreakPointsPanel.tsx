@@ -1,11 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useZoneStore } from '../store'
 import type { SourceBreakpoint } from '@/services/espZone.service'
-import { addEspBreakpointAddress, addEspBreakpointSource } from '@/services/espDebug.service'
 import { cn } from '@/lib/utils'
 
 /** 取文件 basename（兼容 Windows/Unix 路径分隔符） */
@@ -73,56 +70,6 @@ export function BreakPointsPanel({ uid, connected }: { uid: string | null; conne
 
   const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null)
   const ctxMenuRef = useRef<HTMLDivElement>(null)
-  const [address, setAddress] = useState('')
-  const [length, setLength] = useState('2')
-  const [file, setFile] = useState('')
-  const [line, setLine] = useState('')
-  const [localError, setLocalError] = useState<string | null>(null)
-  const state = useZoneStore((s) => s.state)
-  const busy = useZoneStore((s) => s.busy)
-  const canEdit = Boolean(uid) && connected && !busy
-
-  const handleAddAddress = async () => {
-    if (!uid || !canEdit) return
-    const addrText = address.trim().toLowerCase()
-    const addr = addrText.startsWith('0x') ? parseInt(addrText.slice(2), 16) : parseInt(addrText, 16)
-    const len = Number(length.trim())
-    if (!Number.isFinite(addr) || addr < 0) {
-      setLocalError('断点地址格式无效')
-      return
-    }
-    if (len !== 2 && len !== 4) {
-      setLocalError('Xtensa 硬件断点长度只支持 2 或 4 字节')
-      return
-    }
-    setLocalError(null)
-    try {
-      await addEspBreakpointAddress(uid, addr, len)
-      setAddress('')
-      await refreshBreakpoints(uid)
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  const handleAddSource = async () => {
-    if (!uid || !canEdit) return
-    const name = file.trim()
-    const lineNo = Number(line.trim())
-    if (!name || !Number.isInteger(lineNo) || lineNo <= 0) {
-      setLocalError('请输入源码文件名和正整数行号')
-      return
-    }
-    setLocalError(null)
-    try {
-      await addEspBreakpointSource(uid, name, lineNo)
-      setFile('')
-      setLine('')
-      await refreshBreakpoints(uid)
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : String(err))
-    }
-  }
 
   // 点击断点跳转源码：先经源文件列表把 basename 解析为完整路径（与 PC 定位一致），再 gotoSource
   const jumpTo = (bp: SourceBreakpoint) => {
@@ -172,66 +119,6 @@ export function BreakPointsPanel({ uid, connected }: { uid: string | null; conne
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 space-y-2 border-b border-border p-2">
-        <div className="flex items-center gap-1.5">
-          <Input
-            aria-label="断点地址"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="0x40374B24"
-            className="h-7 min-w-0 flex-1 font-mono text-xs"
-            disabled={!canEdit}
-          />
-          <Input
-            aria-label="断点长度"
-            value={length}
-            onChange={(e) => setLength(e.target.value)}
-            placeholder="2"
-            className="h-7 w-10 font-mono text-xs"
-            disabled={!canEdit}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={!canEdit}
-            onClick={() => void handleAddAddress()}
-          >
-            <Plus className="size-3.5" />
-            地址
-          </Button>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Input
-            aria-label="源码文件"
-            value={file}
-            onChange={(e) => setFile(e.target.value)}
-            placeholder="main.c"
-            className="h-7 min-w-0 flex-1 text-xs"
-            disabled={!canEdit || state !== 'halted'}
-          />
-          <Input
-            aria-label="源码行号"
-            value={line}
-            onChange={(e) => setLine(e.target.value)}
-            placeholder="53"
-            className="h-7 w-11 font-mono text-xs"
-            disabled={!canEdit || state !== 'halted'}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={!canEdit || state !== 'halted'}
-            onClick={() => void handleAddSource()}
-            title={state !== 'halted' ? '请先暂停目标，再设置源码行断点' : '添加源码行断点'}
-          >
-            <Plus className="size-3.5" />
-            源码行
-          </Button>
-        </div>
-        {localError ? <p className="text-xs text-destructive">{localError}</p> : null}
-      </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {breakpoints.length === 0 ? (
           <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted-foreground">
@@ -258,18 +145,10 @@ export function BreakPointsPanel({ uid, connected }: { uid: string | null; conne
                   'min-w-0 flex-1 cursor-pointer truncate font-mono hover:text-primary',
                   !bp.enabled && 'text-muted-foreground'
                 )}
-                title={
-                  bp.file && bp.line
-                    ? `${bp.file}:${bp.line} (0x${bp.address.toString(16)})`
-                    : `0x${bp.address.toString(16)}`
-                }
-                onClick={() => {
-                  if (bp.file && bp.line) jumpTo(bp)
-                }}
+                title={`${bp.file}:${bp.line} (0x${bp.address.toString(16)})`}
+                onClick={() => jumpTo(bp)}
               >
-                {bp.file && bp.line
-                  ? `${baseName(bp.file)}:${bp.line}`
-                  : `0x${bp.address.toString(16).toUpperCase().padStart(8, '0')}`}
+                {baseName(bp.file)}:{bp.line}
               </span>
               {!bp.enabled && (
                 <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">

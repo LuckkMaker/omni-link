@@ -170,7 +170,8 @@ export function ConnectionConfigDialog({
   const selectedProbe = getSelectedProbe()
   const target = getSelectedTarget()
   const isConnected = selectedProbe?.state === 'connected'
-  const espInteractive = mode === 'config' && espAvailable
+  // ESP 调试会话配置同样复用本弹窗（Start Session 入口），因此 start 模式也要刷新 ESP 通道。
+  const espInteractive = espAvailable
   const effectiveKind = espInteractive && activeKind === 'esp' ? 'esp' : 'arm'
   const selectedEsp = espChannels.find((c) => c.uid === espSelectedUid) ?? null
   const espConnected = Boolean(selectedEsp && espInfo)
@@ -315,8 +316,8 @@ export function ConnectionConfigDialog({
   // 选择 ELF 文件（仅 start 模式；每次启动会话都须重新选择文件，但对话框会记住上次目录）
   const handlePickElf = async () => {
     const path = await window.electron?.openFileDialog?.({
-      extensions: ['elf', 'axf'],
-      title: '选择 ELF 文件',
+      extensions: effectiveKind === 'esp' ? ['elf'] : ['elf', 'axf'],
+      title: effectiveKind === 'esp' ? '选择 ESP ELF 文件' : '选择 ELF 文件',
       pathKey: 'elf',
     })
     if (path) {
@@ -329,6 +330,27 @@ export function ConnectionConfigDialog({
 
   const handleConfirm = () => {
     if (showElf && startOnConfirm) {
+      if (effectiveKind === 'esp') {
+        if (!espConnected) {
+          setProbeError('请先连接 ESP 调试器')
+          setActiveTab('connect')
+          return
+        }
+        if (!elfPath) {
+          setElfError('请选择 ELF 文件')
+          setActiveTab('session')
+          return
+        }
+        const path = elfPath
+        localStorage.setItem(LAST_ELF_KEY, path)
+        onOpenChange(false)
+        setErrorMsg(null)
+        setProbeError(null)
+        setElfError(null)
+        setElfPath(null)
+        onStartSession?.(path, false)
+        return
+      }
       if (!selectedProbe) {
         setProbeError('请先选择仿真器')
         setActiveTab('connect')
@@ -414,7 +436,7 @@ export function ConnectionConfigDialog({
     const ok = await connectEsp()
     if (ok) {
       onOpenChange(false)
-      navigate('/flash', { replace: true })
+      navigate('/zone', { replace: true })
       setErrorMsg(null)
       setProbeError(null)
       setElfError(null)
@@ -773,11 +795,16 @@ export function ConnectionConfigDialog({
                 <FileCode2 className={cn('size-4 shrink-0', needElf ? 'text-primary' : 'text-muted-foreground')} />
               </button>
               {needElf && (
-                <p className="text-xs text-amber-600">请选择要加载到目标的 ELF/AXF 可执行文件，再点击“连接并启动”</p>
+                <p className="text-xs text-amber-600">
+                  {effectiveKind === 'esp'
+                    ? '请选择要加载到目标的 ELF 可执行文件，再点击“连接并启动”'
+                    : '请选择要加载到目标的 ELF/AXF 可执行文件，再点击“连接并启动”'}
+                </p>
               )}
             </div>
 
             {/* 会话选项 */}
+            {effectiveKind !== 'esp' && (
             <div className="min-w-0 space-y-2">
               <span className="text-sm font-medium">会话选项</span>
               <label
@@ -797,6 +824,7 @@ export function ConnectionConfigDialog({
                 <span className="select-none">运行到 main()</span>
               </label>
             </div>
+            )}
           </>
           )}
 
@@ -858,7 +886,11 @@ export function ConnectionConfigDialog({
                 <Button
                   className="gap-2"
                   onClick={handleConfirm}
-                  disabled={connecting || selectedProbe?.state === 'connecting'}
+                  disabled={
+                    effectiveKind === 'esp'
+                      ? espIdentifying
+                      : connecting || selectedProbe?.state === 'connecting'
+                  }
                 >
                   {startOnConfirm ? '连接并启动' : '完成'}
                 </Button>

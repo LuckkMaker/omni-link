@@ -809,10 +809,11 @@ export const useZoneStore = create<ZoneStore>()(
         }
       },
 
-      startSession: async (uid, _mode, _path, _opts) => {
-        // ESP USB-JTAG：仅建立/恢复后端持久 OpenOCD 会话，不烧录、不切换 ARM 连接模式。
-        // mode/path 保留参数形状以复用 ARM Zone 的调用面；ELF 通过工具栏的 Load ELF 加载。
-        void _mode; void _path; void _opts;
+      startSession: async (uid, _mode, path, _opts) => {
+        // ESP USB-JTAG：先建立/恢复后端持久 OpenOCD 会话并置 active，再加载配置选择的 ELF，
+        // 这样依赖 elfLoaded 的面板（函数/源码/反汇编）会在 ELF 就绪后正常拉取。
+        // 不烧录、不切换 ARM 连接模式；mode/opts 保留参数形状以复用 ARM Zone 调用面。
+        void _mode; void _opts;
         const nonce = get().sessionNonce + 1
         set({ busy: true, error: null, followSource: true, sessionStatus: 'connecting', sessionNonce: nonce, sessionUid: uid })
         const notifId = useNotificationStore.getState().push({
@@ -822,8 +823,10 @@ export const useZoneStore = create<ZoneStore>()(
           message: '正在连接 ESP USB-JTAG…',
           autoClose: false,
         })
+        let started = false
         try {
           await startEspDebugSession(uid)
+          started = true
           zoneLog('info', `ESP Debug session started uid=${uid}`)
           if (get().sessionNonce !== nonce) {
             useNotificationStore.getState().dismiss(notifId)
@@ -832,6 +835,30 @@ export const useZoneStore = create<ZoneStore>()(
           set({ sessionStatus: 'active' })
           await get().refreshStatus(uid)
           await get().refreshBreakpoints(uid)
+          if (path) {
+            useNotificationStore.getState().update(notifId, { message: '正在加载 ELF 符号…' })
+            const ok = await get().loadElf(uid, path, true)
+            if (get().sessionNonce !== nonce) {
+              useNotificationStore.getState().dismiss(notifId)
+              return false
+            }
+            if (!ok) {
+              try {
+                await stopEspDebugSession(uid)
+              } catch {
+                // best effort cleanup
+              }
+              set({ sessionStatus: 'idle', sessionUid: null, busy: false })
+              useNotificationStore.getState().update(notifId, {
+                type: 'error',
+                title: '调试会话启动失败',
+                message: get().error ?? 'ELF 加载失败',
+                autoClose: true,
+                autoCloseDelay: 5000,
+              })
+              return false
+            }
+          }
           set({ busy: false })
           useNotificationStore.getState().update(notifId, {
             type: 'success',
@@ -842,6 +869,13 @@ export const useZoneStore = create<ZoneStore>()(
           })
           return true
         } catch (err) {
+          if (started) {
+            try {
+              await stopEspDebugSession(uid)
+            } catch {
+              // best effort cleanup
+            }
+          }
           const detail = extractApiErrorDetail(err)
           const fallback = err instanceof Error ? err.message : '会话启动失败'
           const msg = detail ?? fallback

@@ -94,7 +94,7 @@ export default function MainLayout() {
   // B 方案：ESP 尚无功能页时先隔离 ARM-only 路由，避免把 ESP 选中态用于 ARM 操作。
   useEffect(() => {
     if (activeKind === 'esp' && isEspHiddenRoute(location.pathname)) {
-      navigate('/settings', { replace: true })
+      navigate('/zone', { replace: true })
     }
   }, [activeKind, location.pathname, navigate])
 
