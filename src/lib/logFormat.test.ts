@@ -35,8 +35,8 @@ describe('global log formatting', () => {
     expect(LOG_SOURCE_META.tools.label).toBe('Tools')
     expect(LOG_SOURCE_META.settings.label).toBe('Settings')
     expect(LOG_FILTER_SOURCE_ORDER).toEqual(['system', 'commander', 'flash', 'monitor', 'rtt', 'zone'])
-    expect(sourceLabel('flash', 'esp')).toBe('Flash · ESP')
-    expect(sourceLabel('system', 'esp')).toBe('System · ESP')
+    expect(sourceLabel('flash')).toBe('Flash')
+    expect(sourceLabel('system')).toBe('System')
   })
 
   it('normalizes legacy/unknown sources to System', () => {
@@ -61,19 +61,20 @@ describe('global log formatting', () => {
     expect(filterLogs(logs, 'zone', true).map((l) => l.message)).toEqual(['disasm'])
   })
 
-  it('formats copy/save lines with level and source and without source when requested', () => {
+  it('formats copy/save lines with level and message but without the source column', () => {
     const flash = entry({
       level: 'info',
       source: 'flash',
       device: 'esp',
       message: '编程并校验完成',
     })
-    expect(formatLogLine(flash)).toMatch(/^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[INF\] Flash · ESP 编程并校验完成$/)
-    expect(formatLogLine(flash, { includeSource: false })).toMatch(/^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[INF\] 编程并校验完成$/)
+    expect(formatLogLine(flash)).toMatch(/^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[INF\] 编程并校验完成$/)
+    expect(formatLogLine(flash)).not.toContain('Flash')
+    expect(formatLogLine(flash)).not.toContain('ESP')
     expect(formatLogLine(entry({ level: 'debug', source: 'zone', message: '反汇编：test' }))).toMatch(
-      /\[DBG\] Zone 反汇编：test$/
+      /\[DBG\] 反汇编：test$/
     )
-    expect(formatLogLine(entry({ level: 'warning', source: 'system', message: 'test' }))).toContain('[WRN] System test')
-    expect(formatLogLine(entry({ level: 'error', source: 'system', message: 'test' }))).toContain('[ERR] System test')
+    expect(formatLogLine(entry({ level: 'warning', source: 'system', message: 'test' }))).toContain('[WRN] test')
+    expect(formatLogLine(entry({ level: 'error', source: 'system', message: 'test' }))).toContain('[ERR] test')
   })
 })

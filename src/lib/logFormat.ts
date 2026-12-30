@@ -22,9 +22,8 @@ export function normalizeLogSource(source: string | null | undefined): LogSource
   return 'system'
 }
 
-export function sourceLabel(source: LogSource, device?: DeviceKind): string {
-  const label = LOG_SOURCE_META[source]?.label ?? LOG_SOURCE_META.system.label
-  return device ? `${label} · ${device.toUpperCase()}` : label
+export function sourceLabel(source: LogSource): string {
+  return LOG_SOURCE_META[source]?.label ?? LOG_SOURCE_META.system.label
 }
 
 export function formatLogTime(ts: string | number): string {
@@ -47,12 +46,7 @@ export function filterLogs<T extends Pick<LogLike, 'level' | 'source'>>(
   })
 }
 
-export function formatLogLine(
-  entry: LogLike,
-  options: { includeSource?: boolean } = {}
-): string {
-  const includeSource = options.includeSource ?? true
+export function formatLogLine(entry: LogLike): string {
   const prefix = `[${formatLogTime(entry.timestamp)}] [${LOG_LEVEL_META[entry.level].tag}]`
-  if (!includeSource) return `${prefix} ${entry.message}`
-  return `${prefix} ${sourceLabel(entry.source, entry.device)} ${entry.message}`
+  return `${prefix} ${entry.message}`
 }

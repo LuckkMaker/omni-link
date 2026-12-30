@@ -5,7 +5,7 @@ import { useFlashStore } from '@/stores/flash.store'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { NOTIFICATION_TYPE_META } from '@/lib/notificationMeta'
-import { sourceLabel } from '@/lib/logFormat'
+import { notificationBody } from '@/lib/notificationFormat'
 
 function NotificationItem({ notification }: { notification: Notification }) {
   const t = useT()
@@ -45,15 +45,10 @@ function NotificationItem({ notification }: { notification: Notification }) {
 
       {/* 内容 */}
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
-            {sourceLabel(notification.source, notification.device)}
-          </span>
-          <div className={cn('text-sm font-medium', config.titleColor)}>{notification.title}</div>
+        <div className={cn('text-sm font-medium', config.titleColor)}>{notification.title}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground break-words">
+          {notificationBody(notification)}
         </div>
-        {notification.message && (
-          <div className="mt-0.5 text-xs text-muted-foreground break-words">{notification.message}</div>
-        )}
         {/* 操作按钮 */}
         {notification.action && (
           <button

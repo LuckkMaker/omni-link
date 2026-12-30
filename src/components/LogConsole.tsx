@@ -5,13 +5,13 @@ import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import type { LogEvent } from '@shared/types'
 import { LOG_LEVEL_META, type LogLevel } from '@shared/log'
-import { formatLogLine, formatLogTime, normalizeLogSource, sourceLabel } from '@/lib/logFormat'
+import { formatLogLine, formatLogTime, normalizeLogSource } from '@/lib/logFormat'
 
 const levelColor: Record<LogLevel, string> = {
   debug: 'text-muted-foreground',
   info: 'text-foreground',
-  warning: 'text-yellow-500',
-  error: 'text-red-500',
+  warning: 'text-amber-500',
+  error: 'text-red-600',
 }
 
 interface LogConsoleProps {
@@ -20,12 +20,10 @@ interface LogConsoleProps {
   title?: string
   /** 标题栏插槽：渲染在标题右侧（可用于来源筛选等），最右为保存/清除 */
   headerExtra?: React.ReactNode
-  /** 是否显示来源列（全局日志为 true；仅展示单一来源的嵌入控制台可关闭） */
-  showSource?: boolean
 }
 
 /** 共享日志控制台组件，可被 Flash / RTT / Commander 等页面复用 */
-export function LogConsole({ logs, onClear, title = '日志', headerExtra, showSource = true }: LogConsoleProps) {
+export function LogConsole({ logs, onClear, title = '日志', headerExtra }: LogConsoleProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   // 鼠标是否在日志区域内：Ctrl+A 只在"人在日志区操作"时拦截
   const hoverRef = useRef(false)
@@ -160,19 +158,11 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra, showS
             </div>
           ) : (
             logs.map((log, i) => (
-              <div key={i} className="flex gap-2 py-0.5">
-                <span className="shrink-0 text-muted-foreground/60">{formatLogTime(log.timestamp)}</span>
-                <span className={cn('shrink-0 font-bold', levelColor[LOG_LEVEL_META[log.level].tone])}>
+              <div key={i} className="break-words py-0.5">
+                <span className="mr-2 text-muted-foreground/60">{formatLogTime(log.timestamp)}</span>
+                <span className={cn('font-bold', levelColor[LOG_LEVEL_META[log.level].tone])}>
                   [{LOG_LEVEL_META[log.level].tag}]
-                </span>
-                {showSource && (
-                  <span
-                    className="w-28 shrink-0 truncate text-muted-foreground"
-                    title={sourceLabel(normalizeLogSource(log.source), log.device)}
-                  >
-                    {sourceLabel(normalizeLogSource(log.source), log.device)}
-                  </span>
-                )}
+                </span>{' '}
                 <span className={levelColor[LOG_LEVEL_META[log.level].tone]}>{log.message}</span>
               </div>
             ))

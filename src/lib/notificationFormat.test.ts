@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatNotificationCopy } from './notificationFormat'
+import { formatNotificationCopy, notificationBody } from './notificationFormat'
 import { NOTIFICATION_TYPE_META } from './notificationMeta'
 
 const base = {
@@ -19,15 +19,20 @@ describe('notification formatting', () => {
     expect(NOTIFICATION_TYPE_META.error.copyTag).toBe('ERR')
   })
 
-  it('formats copy text with time, level, source and message', () => {
+  it('puts the source tag in the notification body instead of the title', () => {
+    expect(notificationBody({ source: 'flash', message: '目标已复位' })).toBe('[Flash] 目标已复位')
+    expect(notificationBody({ source: 'system', message: '' })).toBe('[System]')
+  })
+
+  it('formats copy text with time, level, title and prefixed body', () => {
     expect(formatNotificationCopy({ ...base, type: 'error' })).toMatch(
-      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[ERR\] Flash · ESP 编程并校验失败：目标被占用$/
+      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[ERR\] 编程并校验失败：\[Flash\] 目标被占用$/
     )
     expect(formatNotificationCopy({ ...base, type: 'warning', source: 'system', device: undefined })).toMatch(
-      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[WRN\] System 编程并校验失败：目标被占用$/
+      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[WRN\] 编程并校验失败：\[System\] 目标被占用$/
     )
     expect(formatNotificationCopy({ ...base, type: 'success', message: undefined })).toMatch(
-      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[INF\] Flash · ESP 编程并校验失败$/
+      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[INF\] 编程并校验失败：\[Flash\]$/
     )
   })
 })
