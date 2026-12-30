@@ -11,6 +11,7 @@
 - [step-m23-12b-esp-flash-page.md](step-m23-12b-esp-flash-page.md)：现有 Flash 页面接入 ESP（CDC/esptool only、`.bin` only、Device Memory 交互、Read Back、Reset Run/Reset）。
 - [step-m23-12c-esp-global-log.md](step-m23-12c-esp-global-log.md)：ESP 连接/识别/断开及全部现有 Flash 操作接入全局日志区，新增独立 `ESP` 筛选（已实施并验证，待用户检查）。
 - [step-m23-12d-esp-commander-page.md](step-m23-12d-esp-commander-page.md)：ESP Commander 页面适配（复用现有 `/commander`；后端 esp 新增 Commander 适配层，OpenOCD 原生命令 + GDB-backed `disasm/stack/locals/elf`；右侧操作/例程/流程/路径插入同步为 ESP 版本；**已实施并通过 COM15 实机 + 隔离 UI/ARM 回归，待用户检查；未提交；esp 0.5.0 已本地构建安装，lock/官方发布待收口**）。
+- [step-m23-12e-esp-debug-zone-page.md](step-m23-12e-esp-debug-zone-page.md)：**ESP Debug / Zone — 已实施（2026-12-30；支持面板已调通并完成 COM15/隔离 UI 验证，未支持面板保留，未提交）**。按用户后续要求直接复制 ARM Zone 壳和全部面板到 `src/pages/zone/esp/`，用 `espZone.service.ts`/`espZone.store.ts` 适配 ESP；已调通开始/暂停/运行/单步/复位、寄存器、内存、地址/源码断点、ELF、Source Files、Disassembly、Functions、SourceView、Call Stack 等；Memory Usage、Core Peripherals、Peripherals、Watch 仍保留待后续讨论。后端 `esp 0.5.1` 只增 `configured_breakpoints`。详见该卡 §7。
 
 > 跨仓库/共享资料仍留在 `D:\workspace\embedded\omni-embedded\debug_plan\`：`records.md`（M23-12 全程实测记录）、`decisions.md`（D14/D39/D42 等）、`plan\M23-esp32.md`、`plan\release-artifacts.md`、`plan\step\step-m23-15-backend-owner-lifecycle.md`（三应用+CLI 共用 owner 生命周期）、`plan\step\step-m23-16-esp-debug-robustness.md`（其他并发会话的调试健壮性计划）。后端/CLI 计划仍归 `omni-embedded`（`omni-backend` / `omni-cli`）；本目录只维护 OMNI Link 前端/桌面应用接入计划。
 
@@ -58,6 +59,7 @@
 ## 仍待排期/边界
 
 - ESP Serial Viewer：计划先后置；用户倾向串口监视器直接由 OMNI Bus 承载、不在 OMNI Link 中新增串口页面（待确认具体归口，暂不写 Serial step）。
+- ESP Debug / Zone：[step-m23-12e](step-m23-12e-esp-debug-zone-page.md) 已实施（完整复制 ARM Zone 壳/组件，支持面板已调通，未支持面板保留），**待用户检查；未提交**。
 - ESP Commander：`step-m23-12d` 已实施并验收（后端 esp 0.5.0 本地构建/安装、OpenOCD + GDB-backed 命令、右侧 ESP 操作/例程/流程）；Debug 主页面、Zone/RTT/Monitor 仍未迁移，总卡 Phase 3B/3C 仍继续。
 - `omni-link-esp` 独立应用退役：待上述迁移与验收后；当前其他会话仍在做后端/CLI 事项，勿混入。
 - UART-only ESP 支持：因无接 ESP 的 UART 模块，**用户决定延后**，见 `omni-embedded/debug_plan/plan/backlog.md` §7（后续 UART 候选探测/波特率/复位等）。不在当前 Flash 首版。

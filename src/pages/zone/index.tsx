@@ -17,6 +17,8 @@ import * as zoneService from '@/services/zone.service'
 import { wsClient } from '@/services/ws'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
+import { useDeviceSelection } from '@/stores/device.store'
+import EspZonePage from './esp'
 
 // ── 尺寸常量 ──────────────────────────────
 const SOURCE_PANEL_DEFAULT = 300
@@ -100,7 +102,7 @@ function BottomTab({
  * Zone 调试工作台主页（SEGGER Ozone 式布局）
  * 顶部工具栏 + 左侧纵向tab(源码文件/函数/内存占用) + 主源码视图 + 右侧(反汇编/纵向tab检查器) + 底部(控制台/调用栈/调用图/观察)
  */
-export default function ZonePage() {
+function ArmZonePage() {
   const selectedProbe = useProbeStore((s) => {
     const uid = s.selectedUid
     return uid ? s.probes.find((p) => p.uid === uid) ?? null : null
@@ -386,4 +388,9 @@ export default function ZonePage() {
       </div>
     </div>
   )
+}
+
+export default function ZonePage() {
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  return activeKind === 'esp' ? <EspZonePage /> : <ArmZonePage />
 }
