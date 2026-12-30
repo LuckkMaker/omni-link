@@ -1,13 +1,13 @@
 ---
 name: "git-workflow"
-description: "Git 分支、提交、PR、合并与冲突处理：main 只接受 PR，从更新后的 main 创建 feature 分支，用 type(scope): subject 规范提交，推送 feature 并 PR 到 main。用于要求建分支、提交、推送、开 PR、合并、解决冲突、写 commit message，或问 main 能不能直接 push 时；不用于 GitHub Actions 日志排障（用 omni-ci）或编写 skill（用 skill-authoring）。"
+description: "Git 分支、提交、PR、合并与冲突处理：main 只接受 PR，从更新后的 main 创建 feature 分支，用 type(scope): subject 规范提交，推送 feature 并 PR 到 main。PR 必须由用户确认后才可合并，代理不自动合并。用于要求建分支、提交、推送、开 PR、合并、解决冲突、写 commit message，或问 main 能不能直接 push 时；不用于 GitHub Actions 日志排障（用 omni-ci）或编写 skill（用 skill-authoring）。"
 ---
 
 # Git 工作流：feature 分支与 PR 到 main
 
 目标是让 `main` 始终可发布：**不直接向 `main` 推送**，每项工作从最新 `main` 建 feature 分支，
-提交到 feature 分支，再通过 PR 合并到 `main`。完成标准是分支命名和提交格式合规、PR 目标为
-`main`、检查与评审得到处理、合并后本地与远端干净。
+提交到 feature 分支，再通过 PR 交用户确认后合并到 `main`。完成标准是分支命名和提交格式合规、
+PR 目标为 `main`、检查与评审状态已报告并等待用户确认合并；用户确认合并后再收尾。
 
 ## 1. 硬规则
 
@@ -18,8 +18,12 @@ description: "Git 分支、提交、PR、合并与冲突处理：main 只接受 
 - 一个分支只做一件事；一个提交只表达一个逻辑变化。不要把无关修改、格式化全仓或生成物混进来。
 - 禁止对 `main` 使用 force push；`--force-with-lease` 只可用于自己的 feature 分支，且不得覆盖
   别人的提交。
-- 不经用户明确要求，不代替用户点击合并或执行合并。工作区有别人的未提交改动时，不要切换、
-  清理或 reset 覆盖它们；先停下确认或保存现场。
+- **代理不自动合并 PR**：创建/更新 PR 后停下，把链接、检查与评审状态报告给用户，等待用户自己
+  确认合并。即使检查全绿、评审通过，或此前只说过“提交并开 PR”“启用/同步 skill”，也不得调用
+  merge API、`gh pr merge` 或点击合并按钮；只有用户在当前对话明确确认要合并某个 PR 后，才可按其
+  指示执行。工作区有别人的未提交改动时，不要切换、清理或 reset 覆盖它们；先停下确认或保存现场。
+- 多个对话/代理并行修改同一仓库时，各自使用独立 worktree（§9）和独立 feature 分支；不要共用同一个
+  working tree 来回切分支。
 - 生成物、构建目录、临时文件和密钥不进提交（例如 `build/`、`out/`、`tmp/`、`__pycache__/`）。
 
 ## 2. 分支命名
@@ -132,7 +136,8 @@ Refs: #123
 
 ## 5. 合并
 
-只有 PR 满足以下条件才合并：
+**默认由用户确认并执行合并；代理在创建/更新 PR 后到此为止，不自动合并。** 只有用户在当前对话
+明确确认“合并 PR #N”后，才可在满足以下条件时按其指示执行合并：
 
 - 必需检查全部通过（失败时先看清是代码失败还是基础设施/计费失败，不能把“没跑”当通过）；
 - 必需评审已通过、评审意见已解决、PR 无冲突且分支已基于最新 `main` 更新；
@@ -169,9 +174,11 @@ git fetch origin --prune
    打印 token。`--fill` 仅在提交标题都符合规范且单一主题时使用。
 4. 等待检查并处理评审：失败就回到 feature 分支修复、提交、推送，PR 自动更新；不直接改 `main`。
    评审要求修改时同样追加提交；需要回答或在网页 resolve conversation。
-5. 用户只要求“提交并开 PR”时停在 PR 链接和状态，不自行合并；用户明确要求合并、且检查与评审
-   通过时才执行合并（按 §5 的方式）。CI 因账号计费等原因无法启动时如实报告，不当成通过。
-6. 合并后确认 PR 已 merged，删除 feature 分支，按 §5 同步本地 `main`。
+5. **交付到 PR 为止**：创建/更新 PR 后报告链接、标题、CI 与评审状态并等待用户确认合并；不要自动
+   合并。即使用户说“提交并开 PR”“启用/同步 skill”，也不等于授权合并；只有用户在当前对话明确
+   确认“合并 PR #N”后，才按 §5 在满足条件时执行。CI 因账号计费等原因无法启动时如实报告，
+   不当成通过。
+6. 用户确认合并或已自行合并后，再确认 PR 状态、删除 feature 分支并同步本地 `main`。
 
 ## 7. 冲突解决
 
@@ -209,9 +216,44 @@ git merge origin/main
 - [ ] 提交符合 Conventional Commits，无无关文件/生成物/密钥；
 - [ ] 相关测试、构建、静态检查已运行并记录结果；
 - [ ] 已推送 feature 并创建目标为 `main` 的 PR，描述齐全；
-- [ ] 检查与评审通过后经 PR 合并（不是直接 push main），主线已同步、分支已清理。
+- [ ] 多对话并行时各自使用独立 worktree（§9），未与他人共用 working tree；
+- [ ] PR 已创建/更新并交用户确认合并（代理未自动合并）；用户确认合并后再同步 main、清理分支。
 
-## 9. 资源
+## 9. 多对话并行：一个对话一个 worktree
+
+多个对话/代理在同仓同时开发时，**不要共用同一个 working tree 来回切分支**；每个对话使用独立
+worktree 和独立 feature 分支。分支负责提交历史与 PR，worktree 负责隔离工作区、暂存区和未提交改动。
+
+1. 在主工作区先更新 `main`，再从它创建 worktree 和分支：
+
+   ```console
+   git fetch origin --prune
+   git worktree add -b <type>/<short-topic> ../<repo>-<topic> origin/main
+   ```
+
+   已有分支时用 `git worktree add ../<repo>-<topic> <type>/<short-topic>`。
+2. 每个对话只在自己的 worktree 目录工作；`build/`、`out/`、`tmp/` 和未提交文件互不影响。
+   有子模块时在新 worktree 执行 `git submodule update --init --recursive`。
+3. 在主工作区查看：`git worktree list`。不要在两个 worktree 同时检出同一分支。
+4. 用户确认合并或用户已自行合并后清理：
+
+   ```console
+   git switch main
+   git pull --ff-only origin main
+   git worktree remove ../<repo>-<topic>
+   git worktree prune
+   git branch -d <type>/<short-topic>
+   ```
+
+注意：
+
+- worktree 共享同一个 `.git` 对象库和分支引用：force push/rebase 仍会影响其他工作区看到的分支，
+  只操作自己的 feature 分支，不 force push `main`。
+- gitignored 文件（`.env`、IDE 配置、探针/串口本机配置）和构建缓存不共享，需要按 worktree 准备。
+- worktree 只隔离工作区，不能消除两个人改同一文件的合并冲突；提交前仍按 §4 检查并在 PR 前同步。
+- 单对话串行小改动不需要额外 worktree；临时审查/测试用 worktree 用完即删。
+
+## 10. 资源
 
 - [templates/pull-request.md](templates/pull-request.md)：创建 PR 时复制的描述骨架（目标、变更、
   验证、风险/回滚、检查表）。
