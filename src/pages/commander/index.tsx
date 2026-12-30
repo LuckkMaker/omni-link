@@ -8,7 +8,7 @@ import { useEspStore } from '@/stores/esp.store'
 import { useCommanderStore } from '@/stores/commander.store'
 import { useUiStore } from '@/stores/ui.store'
 import { resetContext } from '@/services/commander.service'
-import { stopEspDebugSession } from '@/services/esp'
+import { stopEspDebugSession } from '@/services/espDebug.service'
 
 const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
 const SIDEBAR_DEFAULT_WIDTH = 288 // w-72

@@ -33,7 +33,7 @@ export function resetEspClient(): void {
 
 /** Generic ESP backend request with consistent detail/error handling. */
 export async function espRequest<T>(
-  method: 'get' | 'post' | 'delete',
+  method: 'get' | 'post' | 'delete' | 'patch',
   path: string,
   data?: unknown,
   config?: AxiosRequestConfig
@@ -173,9 +173,4 @@ export async function resetEsp(uid: string, run: boolean): Promise<EspFlashResul
     resetEspClient()
     throw new Error(errorText(err))
   }
-}
-
-/** Best-effort cleanup of an ESP USB-JTAG debug session on explicit disconnect. */
-export async function stopEspDebugSession(uid: string): Promise<void> {
-  await espRequest('delete', `/api/esp/${encodeURIComponent(uid)}/debug/session`)
 }
