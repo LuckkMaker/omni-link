@@ -60,11 +60,39 @@ export function TitleBar({
     }
   }, [menuOpen])
 
+  const handleLaunchCli = async (): Promise<void> => {
+    let result: { ok: boolean; error?: string } | undefined
+    try {
+      result = await window.electron?.launchCli?.()
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+    if (!result) {
+      result = { ok: false, error: t('titlebar.cliUnsupported') }
+    }
+    if (result.ok) return
+    const message =
+      result.error === 'cli-not-installed'
+        ? t('titlebar.cliNotInstalled')
+        : result.error === 'unsupported-platform'
+          ? t('titlebar.cliUnsupported')
+          : (result.error ?? '')
+    useNotificationStore.getState().push({
+      source: 'system',
+      type: 'error',
+      title: t('titlebar.launchCliFailed'),
+      message,
+      autoClose: true,
+      autoCloseDelay: 6000,
+    })
+  }
+
   const handleRestartBackend = async (): Promise<void> => {
     if (restarting) return
     setRestarting(true)
     // 点击后立即给出进行中反馈，完成后原地更新为成功/失败
     const notificationId = useNotificationStore.getState().push({
+      source: 'system',
       type: 'progress',
       title: t('titlebar.restartNotifyTitle'),
       message: t('titlebar.restartNotifyMessage'),
@@ -137,6 +165,9 @@ export function TitleBar({
             >
               {backendRunning ? (backendVersion ? `v${backendVersion}` : t('titlebar.running')) : t('titlebar.stopped')}
             </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-xs" onSelect={() => void handleLaunchCli()}>
+            {t('titlebar.launchCli')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem className="text-xs" onSelect={() => setAboutOpen(true)}>

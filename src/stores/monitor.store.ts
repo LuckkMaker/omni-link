@@ -1,5 +1,7 @@
 import { create } from 'zustand'
-import type { MonitorVariable, SamplePoint, MonitorVarType } from '@/services/monitor.service'
+import type {
+  MonitorVariable, SamplePoint, MonitorVarType, MonitorTransport,
+} from '@/services/monitor.service'
 import { useNotificationStore } from '@/stores/notification.store'
 
 /** 前端 ring buffer 容量上限（与后端对齐；60 万点 @2.8kHz ≈ 3.5 分钟，
@@ -26,6 +28,8 @@ export interface ChannelConfig {
   movingAverage: number
   /** Y 轴分辨率（每格代表的数值，0 表示自动） */
   yResolution: number
+  /** 独立 Y 轴垂直偏移（单位：格；0 表示居中） */
+  yOffset: number
   /** 触发方式：none=无，rising=上升沿，falling=下降沿，level=电平触发 */
   triggerMode: 'none' | 'rising' | 'falling' | 'level'
   /** 触发阈值（信号穿越/达到此值时触发） */
@@ -60,7 +64,7 @@ interface MonitorState {
   error: string | null
   rateHz: number
   actualRateHz: number  // 实际采样率（由后端统计，用于诊断 HSS 性能）
-  transport: 'swd' | 'rtt'
+  transport: MonitorTransport
   // ── ELF ──
   elfPath: string | null
   elfLoaded: boolean
@@ -92,8 +96,8 @@ interface MonitorState {
   /** 波形图渲染帧率（FPS），控制重绘频率，默认 30 */
   fps: number
   channels: ChannelConfig[]
-  /** Y 轴自动归一化：开启后每个通道按各自数据范围独立缩放（多量级通道共存时互不压缩） */
-  yNormalized: boolean
+  /** 是否让所有通道共用同一个原始 Y 轴；关闭时每个变量使用自己的 Y 轴量程 */
+  sharedYAxis: boolean
 
   // ── 目标设备状态 ──
   /** CPU 内核状态：running=运行中, halted=已暂停, unknown=未知/未连接 */
@@ -109,14 +113,16 @@ interface MonitorState {
   setError: (error: string | null) => void
   setRateHz: (hz: number) => void
   setActualRateHz: (hz: number) => void
-  setTransport: (t: 'swd' | 'rtt') => void
+  setTransport: (t: MonitorTransport) => void
   setFollow: (on: boolean) => void
   setTimebase: (t: number) => void
   setFps: (fps: number) => void
-  setYNormalized: (on: boolean) => void
+  setSharedYAxis: (on: boolean) => void
   setCoreState: (state: 'running' | 'halted' | 'unknown') => void
 
   setElf: (path: string, count: number) => void
+  /** 与后端 elf_loaded 对齐（断连后后端会释放 ELF 缓存） */
+  setElfLoaded: (loaded: boolean) => void
   setElfChanged: (v: boolean) => void
   setVariables: (vars: MonitorVariable[]) => void
   addVariable: (v: MonitorVariable) => void
@@ -160,8 +166,8 @@ let channelColorSeq = 0
 
 // ── 采样点高频缓冲（消除每次 appendSamples 的全量数组拷贝）──
 // samplesBuffer：引用稳定的可变数组，直接暴露给订阅方（长度实时变化）
-// pendingSamples：WS 消息到达时先入队，每 ~16ms 批量提交一次（分帧合并 set，
-//   把高频采样下的 set/重渲染频率从"每消息一次"降到 ~60 次/秒）
+// pendingSamples：WS 消息到达时先入队，每 ~33ms 批量提交一次（分帧合并 set，
+//   把高频采样下的 set/重渲染频率限制在 ~30 次/秒，避免采样率高于界面刷新率）
 const samplesBuffer: SamplePoint[] = []
 let pendingSamples: SamplePoint[] = []
 let pendingTotal = 0
@@ -182,7 +188,7 @@ function flushPending(set: (partial: Partial<MonitorState>) => void, get: () => 
 
 function scheduleFlush(set: (partial: Partial<MonitorState>) => void, get: () => MonitorState) {
   if (flushTimer !== null) return
-  flushTimer = setTimeout(() => flushPending(set, get), 16)
+  flushTimer = setTimeout(() => flushPending(set, get), 33)
 }
 
 function clearSamplesBuffer(set: (partial: Partial<MonitorState>) => void, get: () => MonitorState) {
@@ -204,33 +210,12 @@ function makeChannel(varId: string): ChannelConfig {
     format: 'dec',
     min: null,
     max: null,
-    movingAverage: 8,
+    movingAverage: 0,
     yResolution: 0,
+    yOffset: 0,
     triggerMode: 'none',
     triggerLevel: 0,
   }
-}
-
-/**
- * 自动归一化状态：可见变量通道 > 1 时自动开启（每通道独立缩放，多量级变量互不压扁），
- * 且**只自动开启、不自动关闭**——变量减少/隐藏到 ≤1 个时保持当前状态（尊重用户选择），
- * 由用户手动关闭（≤1 个通道时按钮可操作）。
- */
-function computeAutoNormalize(prevYNorm: boolean, channels: ChannelConfig[]): boolean {
-  const visibleCount = channels.filter((c) => c.visible).length
-  if (visibleCount > 1) {
-    if (!prevYNorm) {
-      useNotificationStore.getState().push({
-        type: 'info',
-        title: 'Y 轴归一化已开启',
-        message: `当前 ${visibleCount} 个可见变量通道，每个通道按各自数据范围独立缩放显示（Min/Max 量程设置在此模式下不生效）`,
-        autoClose: true,
-        autoCloseDelay: 3000,
-      })
-    }
-    return true
-  }
-  return prevYNorm
 }
 
 export const useMonitorStore = create<MonitorState>((set, get) => ({
@@ -258,7 +243,7 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
   follow: true,
   timebase: 1,
   fps: 30,
-  yNormalized: false,
+  sharedYAxis: false,
   channels: [],
   arrayGroups: [],
   coreState: 'unknown',
@@ -273,10 +258,26 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
   setFollow: (on) => set({ follow: on }),
   setTimebase: (t) => set({ timebase: t }),
   setFps: (fps) => set({ fps }),
-  setYNormalized: (on) => set({ yNormalized: on }),
+  setSharedYAxis: (on) => {
+    const state = get()
+    if (on && state.channels.filter((c) => c.visible).length > 1) {
+      useNotificationStore.getState().push({
+        source: 'monitor',
+        type: 'warning',
+        title: '共享 Y 轴已开启',
+        message: '所有通道将共用原始 Y 轴；量级差异大时小信号可能被压扁，需要各自量程时关闭共享 Y 轴',
+        autoClose: true,
+        autoCloseDelay: 5000,
+      })
+    }
+    set({ sharedYAxis: on })
+  },
   setCoreState: (state) => set({ coreState: state }),
 
   setElf: (path, count) => set({ elfPath: path, elfLoaded: true, symbolCount: count, elfChanged: false }),
+  setElfLoaded: (loaded) => set((s) => (
+    s.elfLoaded === loaded ? s : { elfLoaded: loaded, symbolCount: loaded ? s.symbolCount : 0 }
+  )),
   setElfChanged: (v) => set({ elfChanged: v }),
 
   setVariables: (vars) => {
@@ -293,9 +294,7 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
     const s = get()
     const variables = s.variables.filter((v) => v.id !== id)
     const channels = s.channels.filter((c) => c.varId !== id)
-    // 删除变量后重算自动归一化（可见通道 ≤1 时恢复共享量程并通知）
-    const yNormalized = computeAutoNormalize(s.yNormalized, channels)
-    set({ variables, channels, yNormalized })
+    set({ variables, channels })
   },
 
   updateVariable: (id, patch) => set((s) => ({
@@ -350,19 +349,13 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
     const channels = s.variables.map((v) =>
       existing.get(v.id) ?? makeChannel(v.id)
     )
-    // 自动归一化：可见通道 > 1 开启、≤1 恢复（变化时全局通知）
-    const yNormalized = computeAutoNormalize(s.yNormalized, channels)
-    set({ channels, yNormalized })
+    set({ channels })
   },
 
   setChannel: (varId, patch) => {
     const s = get()
     const channels = s.channels.map((c) => (c.varId === varId ? { ...c, ...patch } : c))
-    // 仅 visible（隐藏/显示通道）变化时重算自动归一化；其他配置修改不影响
-    const yNormalized = patch.visible !== undefined
-      ? computeAutoNormalize(s.yNormalized, channels)
-      : s.yNormalized
-    set({ channels, yNormalized })
+    set({ channels })
   },
 
   registerArrayGroup: (g) => set((s) => ({
@@ -399,7 +392,7 @@ export const useMonitorStore = create<MonitorState>((set, get) => ({
       channels: [],
       arrayGroups: [],
       coreState: 'unknown',
-      yNormalized: false,
+      sharedYAxis: false,
       historyLoading: false,
       historyError: null,
     })

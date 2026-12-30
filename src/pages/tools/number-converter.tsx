@@ -86,7 +86,7 @@ export default function NumberConverter() {
     const now = Date.now()
     if (lastWarnRef.current.key === key && now - lastWarnRef.current.at < 1500) return
     lastWarnRef.current = { key, at: now }
-    notify({ type: 'warning', title, message, autoClose: true, autoCloseDelay: 3000 })
+    notify({ source: 'tools', type: 'warning', title, message, autoClose: true, autoCloseDelay: 3000 })
   }, [notify])
 
   // 移位位数（0-31），用于左移 / 右移操作

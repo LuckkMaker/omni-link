@@ -116,6 +116,7 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
       if (info.flash_size) update('flash_size', String(info.flash_size))
     } catch {
       notify({
+        source: 'settings',
         type: 'warning',
         title: t('customChip.notify.extractFailed'),
         message: t('customChip.notify.extractFailedHint'),
@@ -164,8 +165,8 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
   }
 
   const handleSubmit = async () => {
-    if (!form.flm_path) { notify({ type: 'warning', title: t('customChip.notify.flmRequired') }); return }
-    if (!form.part_number) { notify({ type: 'warning', title: t('customChip.notify.partRequired') }); return }
+    if (!form.flm_path) { notify({ source: 'settings', type: 'warning', title: t('customChip.notify.flmRequired') }); return }
+    if (!form.part_number) { notify({ source: 'settings', type: 'warning', title: t('customChip.notify.partRequired') }); return }
 
     setCreating(true)
     try {
@@ -183,12 +184,12 @@ export function CustomChipDialog({ open, onOpenChange, onSuccess }: CustomChipDi
         ram_regions,
       }
       await createCustomDevice(req)
-      notify({ type: 'success', title: t('customChip.notify.created', { part: form.part_number }) })
+      notify({ source: 'settings', type: 'success', title: t('customChip.notify.created', { part: form.part_number }) })
       setForm({ ...EMPTY_FORM, ram_rows: [...EMPTY_FORM.ram_rows] })
       onOpenChange(false)
       onSuccess()
     } catch (e) {
-      notify({ type: 'error', title: t('customChip.notify.createFailed'), message: e instanceof Error ? e.message : String(e) })
+      notify({ source: 'settings', type: 'error', title: t('customChip.notify.createFailed'), message: e instanceof Error ? e.message : String(e) })
     } finally {
       setCreating(false)
     }

@@ -1,10 +1,15 @@
 import { create } from 'zustand'
+import type { DeviceKind, LogSource } from '@shared/log'
 
 export type NotificationType = 'info' | 'success' | 'warning' | 'error' | 'progress'
 
 export interface Notification {
   id: string
   type: NotificationType
+  /** 页面/功能来源，与全局日志共用同一套枚举与显示名 */
+  source: LogSource
+  /** 设备族（如 ESP Flash 通知），仅用于来源展示 */
+  device?: DeviceKind
   title: string
   message?: string
   /** 进度百分比 0-100，仅 type='progress' */
@@ -61,6 +66,8 @@ export const useNotificationStore = create<NotificationStore>((set) => ({
     const notification: Notification = {
       id,
       type: n.type,
+      source: n.source,
+      device: n.device,
       title: n.title,
       message: n.message,
       progress: n.progress,

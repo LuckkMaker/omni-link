@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import * as commanderService from '@/services/commander.service'
-import type { CommandInfo, CommandResult } from '@/services/commander.service'
+import type { CommandInfo, CommandResult, CommanderKind } from '@/services/commander.service'
 
 interface CommanderStore {
   // ── 状态 ──────────────────────────────
@@ -12,14 +12,16 @@ interface CommanderStore {
   commands: CommandInfo[]
   /** 命令列表是否已加载 */
   commandsLoaded: boolean
+  /** 当前命令列表对应的 target key（kind:uid），用于丢弃过期请求结果 */
+  commandsKey: string | null
   /** 错误信息 */
   error: string | null
 
   // ── 操作 ──────────────────────────────
   /** 执行命令，返回结果（终端写入由组件处理） */
-  execute: (uid: string, command: string) => Promise<CommandResult>
+  execute: (uid: string, command: string, kind?: CommanderKind) => Promise<CommandResult>
   /** 拉取可用命令列表 */
-  fetchCommands: (uid: string | null) => Promise<void>
+  fetchCommands: (uid: string | null, kind?: CommanderKind) => Promise<void>
   /** 获取历史命令（用于 ↑↓ 键），index 从 0 开始，0 = 最近一条 */
   getHistory: (index: number) => string | undefined
   /** 清空命令历史 */
@@ -34,10 +36,11 @@ export const useCommanderStore = create<CommanderStore>((set, get) => ({
   runningCommand: null,
   commands: [],
   commandsLoaded: false,
+  commandsKey: null,
   error: null,
 
   // ── 操作 ──────────────────────────────
-  execute: async (uid, command) => {
+  execute: async (uid, command, kind = 'arm') => {
     const trimmed = command.trim()
     if (!trimmed) {
       return { success: false, output: '', error: 'Empty command', command: trimmed }
@@ -45,7 +48,7 @@ export const useCommanderStore = create<CommanderStore>((set, get) => ({
 
     set({ runningCommand: trimmed, error: null })
     try {
-      const result = await commanderService.execCommand(uid, trimmed)
+      const result = await commanderService.execCommand(uid, trimmed, kind)
 
       // 记录到历史（去重连续相同命令）
       set((state) => {
@@ -69,14 +72,18 @@ export const useCommanderStore = create<CommanderStore>((set, get) => ({
     }
   },
 
-  fetchCommands: async (uid) => {
+  fetchCommands: async (uid, kind = 'arm') => {
+    const key = `${kind}:${uid ?? ''}`
+    set({ commandsKey: key })
     try {
       const cmds = uid
-        ? await commanderService.listCommands(uid)
-        : await commanderService.listAllCommands()
+        ? await commanderService.listCommands(uid, kind)
+        : await commanderService.listAllCommands(kind)
+      if (get().commandsKey !== key) return
       set({ commands: cmds, commandsLoaded: true })
     } catch (err) {
       console.error('[commander.store] fetchCommands failed:', err)
+      if (get().commandsKey === key) set({ commands: [], commandsLoaded: true })
     }
   },
 

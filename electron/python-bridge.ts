@@ -1,6 +1,11 @@
 import { spawn, execFile, ChildProcess } from 'child_process'
 import { join } from 'path'
 import { existsSync, readFileSync } from 'fs'
+import {
+  bundledBackendExecutable,
+  findBundledBackend,
+  linkBackendDataDir
+} from './backend-runtime'
 
 interface PythonStatus {
   running: boolean
@@ -39,15 +44,51 @@ export class PythonBridge {
     if (this.port) return Promise.resolve(this.port)
     if (this.ready) return this.ready
 
-    this.ready = new Promise<number>((resolve, reject) => {
-      const isDev = !!process.env.ELECTRON_RENDERER_URL
-      const pythonExe = this.findPython()
-      const scriptPath = this.findScript()
+    this.ready = this.prepareBackend().then(({ executable, scriptPath, managed }) =>
+      this.launchBackend(executable, scriptPath, managed)
+    )
+    return this.ready
+  }
 
-      if (!pythonExe) {
-        reject(new Error('Python not found. Please ensure Python is installed and in PATH.'))
-        return
+  /**
+   * 解析本次启动使用的 backend。
+   * 生产态始终启动随应用分发的 link 后端，不读取 OMNI CLI 或它的 store。
+   * 开发态显式提供 OMNI_BACKEND_DIR 源码时可用 `python server.py`，
+   * 否则使用 build.ps1 解包到仓库内的随包后端。
+   */
+  private async prepareBackend(): Promise<{
+    executable: string
+    scriptPath: string | null
+    managed: boolean
+  }> {
+    const isDev = !!process.env.ELECTRON_RENDERER_URL
+    if (isDev) {
+      const scriptPath = this.findScript()
+      if (scriptPath) {
+        const executable = this.findPython()
+        if (executable) {
+          return { executable, scriptPath, managed: false }
+        }
       }
+    }
+    const bundled = findBundledBackend('link')
+    if (bundled) {
+      console.log(`[PythonBridge] Using bundled link backend: ${bundled}`)
+      return { executable: bundled, scriptPath: null, managed: true }
+    }
+    throw new Error(
+      `随应用分发的 link 后端缺失：${bundledBackendExecutable('link')}。请重新安装 OMNI Link；开发态可用 OMNI_BACKEND_DIR 指向 backend 源码。`
+    )
+  }
+
+  private launchBackend(
+    executable: string,
+    scriptPath: string | null,
+    managed: boolean
+  ): Promise<number> {
+    return new Promise<number>((resolve, reject) => {
+      const isDev = !!process.env.ELECTRON_RENDERER_URL
+      const pythonExe = executable
 
       // 开发模式端口来源：环境变量 OMNI_BACKEND_PORT > backend.config.json > 默认 8765；生产模式用 0（自动分配）
       const portArg = isDev ? String(this.resolveDevPort()) : '0'
@@ -67,7 +108,10 @@ export class PythonBridge {
 
       this.proc = spawn(pythonExe, args, {
         cwd,
-        env: { ...process.env, PYTHONUNBUFFERED: '1' },
+        env: {
+          ...(managed ? this.bundledBackendEnv() : { ...process.env, PYTHONUNBUFFERED: '1' }),
+          OMNI_OWNER_PID: String(process.pid)
+        },
         windowsHide: true
       })
 
@@ -134,8 +178,19 @@ export class PythonBridge {
         this.ready = null
       })
     })
+  }
 
-    return this.ready
+  /**
+   * 随包后端所在的应用安装目录只读，用户库/Pack 必须写到用户数据目录。
+   * 优先尊重主进程已设置的 OMNI_DATA_DIR，其次沿用：
+   * OMNI_STATE_DIR/data 或 %LOCALAPPDATA%\omni-link\data。
+   */
+  private bundledBackendEnv(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...process.env, PYTHONUNBUFFERED: '1' }
+    const dataDir = linkBackendDataDir(env, process.platform)
+    if (!dataDir) return env
+    env.OMNI_DATA_DIR = dataDir
+    return env
   }
 
   /** 停止 Python 后端（连同其派生的子进程一起终止） */
@@ -197,7 +252,7 @@ export class PythonBridge {
     }
   }
 
-  /** 等待后端 /api/health 可访问，确认 uvicorn 已真正开始监听 */
+  /** 等待后端 /api/health 就绪，确认监听端口属于本次启动的 link 服务 */
   private async waitForHealth(port: number, timeoutMs = 15000): Promise<void> {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
@@ -208,13 +263,22 @@ export class PythonBridge {
         const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
           signal: AbortSignal.timeout(1000)
         })
-        if (res.ok) return
+        if (res.ok) {
+          try {
+            const health = (await res.json()) as { status?: unknown; service?: unknown } | null
+            if (health?.status === 'ok' && health?.service === 'link') return
+          } catch {
+            // 非 JSON（例如启动中的错误页），继续等待
+          }
+        }
       } catch {
         // 尚未监听，继续等待
       }
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
-    throw new Error(`Python backend health check timeout (${timeoutMs}ms)`)
+    throw new Error(
+      `Python backend health check timeout (${timeoutMs}ms): /api/health did not report service "link" with status "ok"`
+    )
   }
 
   private waitForExit(proc: ChildProcess, timeoutMs: number): Promise<void> {
@@ -263,7 +327,7 @@ export class PythonBridge {
     const isDev = !!process.env.ELECTRON_RENDERER_URL
     if (isDev) {
       // __dirname = <project>/out/main or <project>/electron
-      // 向上查找直到找到后端入口（vendor/omni-backend 子模块优先，兼容旧 python/ 布局）
+      // 向上查找项目根（package.json）
       let dir = __dirname
       for (let i = 0; i < 5; i++) {
         if (this.findDevBackendScript(dir) || existsSync(join(dir, 'package.json'))) return dir
@@ -278,10 +342,8 @@ export class PythonBridge {
    *
    * 1. `OMNI_BACKEND_DIR`（显式指定后端目录；既接受服务目录 `<dir>/server.py`，
    *    也接受后端仓库根 `<dir>/link/server.py`）；
-   * 2. 后端仓库子模块：`<repo>/vendor/omni-backend/link/server.py`；
-   * 3. 旧布局兜底：`<repo>/python/server.py`（迁移过渡期保留）。
-   *
-   * 生产态不走这里：直接用 extraResources 里的 `resources/python/omni-link-backend.exe`。
+   * 2. 旧布局兜底：`<repo>/python/server.py`（仅开发态过渡）。
+   * 应用仓库不再带 backend 子模块。
    */
   private devBackendCandidates(root: string): string[] {
     const candidates: string[] = []
@@ -290,7 +352,6 @@ export class PythonBridge {
       candidates.push(join(explicit, 'server.py'))
       candidates.push(join(explicit, 'link', 'server.py'))
     }
-    candidates.push(join(root, 'vendor', 'omni-backend', 'link', 'server.py'))
     candidates.push(join(root, 'python', 'server.py'))
     return candidates
   }
@@ -312,14 +373,6 @@ export class PythonBridge {
       return venvPython
     }
 
-    // 生产环境：PyInstaller 打包的后端 exe
-    // extraResources 将 python/dist/omni-link-backend/ 复制到 resources/python/
-    const bundledExe = join(process.resourcesPath ?? '', 'python', 'omni-link-backend.exe')
-    if (existsSync(bundledExe)) {
-      console.log(`[PythonBridge] Using bundled backend: ${bundledExe}`)
-      return bundledExe
-    }
-
     // 系统 Python（可能缺少 libusb_package，不推荐）
     console.warn('[PythonBridge] venv Python not found, falling back to system Python')
     return 'python'
@@ -328,19 +381,9 @@ export class PythonBridge {
   private findScript(): string | null {
     const root = this.getProjectRoot()
 
-    // 开发模式：vendor/omni-backend 子模块里的后端入口（兼容旧 python/ 布局）
+    // 开发模式：仅外部源码目录（OMNI_BACKEND_DIR 或旧 python/ 布局）。
     const devPath = this.findDevBackendScript(root)
     if (devPath) return devPath
-
-    // 生产环境：PyInstaller exe 不需要 script 参数，但 spawn 时需要占位
-    // 实际上 exe 本身就是入口，这里返回 null 让调用方处理
-    const bundledExe = join(process.resourcesPath ?? '', 'python', 'omni-link-backend.exe')
-    if (existsSync(bundledExe)) {
-      return null  // exe 自包含，不需要额外脚本
-    }
-
-    const prodPath = join(process.resourcesPath ?? '', 'python', 'server.py')
-    if (existsSync(prodPath)) return prodPath
 
     return null
   }

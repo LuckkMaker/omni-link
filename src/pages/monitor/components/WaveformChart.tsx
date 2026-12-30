@@ -4,6 +4,7 @@ import 'uplot/dist/uPlot.min.css'
 import type { MonitorVariable, SamplePoint } from '@/services/monitor.service'
 import type { ChannelConfig } from '@/stores/monitor.store'
 import { TIMEBASE_OPTIONS, findNearestTimebaseIndex, GRID_DIVS } from '../constants'
+import { lowerBoundSampleByTime, buildAlignedWindow } from './monitorPlotData'
 
 export interface CursorMeasurement {
   /** 左游标时间（秒） */
@@ -38,8 +39,10 @@ interface Props {
   onCursorValueChange?: (data: { values: Map<string, number | null>; sampleIndex: number } | null) => void
   /** 全览信号：数值递增时缩放显示全部已采数据（关闭 Follow + X 轴覆盖数据首尾 + Y 轴重新自适应） */
   fitSignal?: number
-  /** Y 轴自动归一化：开启后每个通道按各自数据范围独立缩放（等价于所有通道都设了 yResolution） */
-  yNormalized?: boolean
+  /** 是否让所有通道共用同一原始 Y 轴；默认 false：每个变量独立自动/手动 Y 轴 */
+  sharedYAxis?: boolean
+  /** 当前左侧 Y 轴刻度显示哪个变量；null/不可见时取第一个可见通道 */
+  yAxisVarId?: string | null
 }
 
 // 降采样由 uPlot decimation 基于可视像素宽度完成（稳定分桶，无索引漂移伪影）
@@ -58,6 +61,17 @@ function formatTimeValue(v: number): string {
   if (abs < 0.001) return `${(v * 1e6).toFixed(0)}μs`
   if (abs < 1) return `${(v * 1e3).toFixed(1)}ms`
   return `${v.toFixed(2)}s`
+}
+
+function formatYValue(v: number): string {
+  const abs = Math.abs(v)
+  if (!Number.isFinite(v)) return '--'
+  if (abs >= 1e9) return `${(v / 1e9).toFixed(2)}G`
+  if (abs >= 1e6) return `${(v / 1e6).toFixed(2)}M`
+  if (abs >= 1e4) return v.toFixed(0)
+  if (abs >= 100) return v.toFixed(1)
+  if (abs >= 1) return v.toFixed(2)
+  return v.toFixed(3)
 }
 
 /**
@@ -83,12 +97,17 @@ function niceTimeStep(span: number): number {
 export function WaveformChart({
   variables, channels, samples, samplesVersion, follow, paused = false,
   windowSec = 10, fps = 30, className, onCursorSelect, onTimebaseChange, onFollowChange, onCursorValueChange,
-  fitSignal, yNormalized = false,
+  fitSignal, sharedYAxis = false, yAxisVarId = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<uPlot | null>(null)
+  // 新建 uPlot 时内部还没有真实数据，scales 是默认值（通常 x=[0,1]）；
+  // 不能用它们做 savedX/savedY，否则变量增删后在 Follow 关闭时会把
+  // 视图锁在默认量程，真实数据完全看不到。
+  const freshPlotRef = useRef(true)
   const dirtyRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pageVisibleRef = useRef(typeof document === 'undefined' ? true : !document.hidden)
   const followRef = useRef(follow)
   const pausedRef = useRef(paused)
   const samplesRef = useRef(samples)
@@ -99,14 +118,14 @@ export function WaveformChart({
   // Y 轴 hysteresis：记录上次设置的 Y 范围
   const yRangeRef = useRef<{ min: number; max: number } | null>(null)
   // Y 轴配置变化检测：yResolution/min/max/visible 变化时重置 yRangeRef，强制重新计算 Y 轴
-  const prevYConfigRef = useRef<Map<string, { yRes: number; min: number | null; max: number | null; visible: boolean }>>(new Map())
-  // 逐通道 Y 归一化参数（示波器模式：每通道独立 Y 量程，共享 0..GRID_DIVS 网格）
-  // key = varId, value = { yRes: 每格数值, center: 数据中心 }
-  const normParamsRef = useRef<Map<string, { yRes: number; center: number }>>(new Map())
-  // 是否处于归一化模式（任意通道设了 yResolution > 0）
-  const normalizedRef = useRef(false)
-  // 归一化模式下是否需要重置 Y 轴到 0..GRID_DIVS
-  const normYResetRef = useRef(true)
+  const prevYConfigRef = useRef<Map<string, { yResolution: number; yOffset: number; min: number | null; max: number | null; visible: boolean }>>(new Map())
+  // 逐通道独立 Y 轴参数（显示网格 0..GRID_DIVS 到物理值的映射）
+  // key = varId, value = { perDiv: 每格数值, center: 数据中心, yOffset: 格偏移 }
+  const normParamsRef = useRef<Map<string, { perDiv: number; center: number; yOffset: number }>>(new Map())
+  // 当前是否处于独立 Y 轴模式（sharedYAxis 的反值）
+  const normalizedRef = useRef(!sharedYAxis)
+  // 当前左侧 Y 轴刻度对应的变量（独立量程模式下转换为物理值显示）
+  const yAxisInfoRef = useRef<{ name: string; center: number; perDiv: number; yOffset: number } | null>(null)
   // 游标回调 ref（避免重建 uPlot）
   const onCursorRef = useRef(onCursorSelect)
   useEffect(() => { onCursorRef.current = onCursorSelect }, [onCursorSelect])
@@ -119,13 +138,11 @@ export function WaveformChart({
   // 游标值变化回调 ref（JScope 风格）
   const onCursorValueRef = useRef(onCursorValueChange)
   useEffect(() => { onCursorValueRef.current = onCursorValueChange }, [onCursorValueChange])
-  // Y 轴自动归一化开关 ref（buildPlotData 是 useCallback，需经 ref 读取最新值）
-  const yNormRef = useRef(yNormalized)
-  useEffect(() => { yNormRef.current = yNormalized }, [yNormalized])
-  // 自动归一化判定缓存：多通道量级差异大时自动启用逐通道独立量程。
-  // 范围计算全量遍历数据，用 500ms 节流避免每帧重算（60 万点 × 通道数）。
-  const autoNormRef = useRef(false)
-  const autoNormAtRef = useRef(0)
+  // 独立 Y 轴/共享 Y 轴开关 ref（buildPlotData 是 useCallback，需经 ref 读取最新值）
+  const sharedYAxisRef = useRef(sharedYAxis)
+  useEffect(() => { sharedYAxisRef.current = sharedYAxis }, [sharedYAxis])
+  const yAxisVarIdRef = useRef<string | null>(yAxisVarId)
+  useEffect(() => { yAxisVarIdRef.current = yAxisVarId }, [yAxisVarId])
 
   // ── 构建可见通道列表（visible=true 的通道）──
   const getVisibleSeries = useCallback(() => {
@@ -155,19 +172,24 @@ export function WaveformChart({
 
     const nSer = series.length
 
-    // 1) 提取原始对齐数据：times[i] + rows[i][si]（保留全部采样点，不去重）
-    const times: number[] = new Array(pts.length)
-    const rows: (number | null)[][] = new Array(pts.length)
-    for (let i = 0; i < pts.length; i++) {
-      const pt = pts[i]
-      times[i] = pt.t_ms / 1000
-      const row: (number | null)[] = new Array(nSer)
-      for (let si = 0; si < nSer; si++) {
-        const v = pt.values.find((x) => x.id === series[si].variable.id)
-        row[si] = v?.value ?? null
+    // 只构建当前可视时间窗（加少量 overscan）的数据，避免每帧遍历最长 60 万点。
+    // Follow 时取最后 window*GRID_DIVS；非 Follow 时取当前 uPlot X 范围。
+    let startIdx = 0
+    let endIdx = pts.length
+    if (followRef.current) {
+      const lastSec = pts[pts.length - 1].t_ms / 1000
+      const span = windowRef.current * GRID_DIVS
+      startIdx = lowerBoundSampleByTime(pts, Math.max(0, lastSec - span * 1.1))
+    } else if (!freshPlotRef.current && plotRef.current) {
+      const xs = plotRef.current.scales.x
+      if (xs && xs.min !== undefined && xs.max !== undefined && xs.max > xs.min) {
+        const span = xs.max - xs.min
+        startIdx = lowerBoundSampleByTime(pts, xs.min - span * 0.1)
+        endIdx = lowerBoundSampleByTime(pts, xs.max + span * 0.1)
       }
-      rows[i] = row
     }
+    const { times, rows } = buildAlignedWindow(
+      pts, series.map((s) => s.variable.id), startIdx, endIdx)
 
     // 1.5) 确保时间戳单调递增（uPlot 要求 X 轴严格递增）
     // 安全网：后端已保证单调性，但暂停/恢复时序不精确可能导致微小回退。
@@ -228,56 +250,20 @@ export function WaveformChart({
       }
     }
 
-    // 4) 逐通道 Y 归一化（示波器模式）
-    // 触发条件：任意通道设置了 yResolution > 0、全局开启"Y 轴自动归一化"，
-    // 或自动判定（多通道量级差异 >8 倍时自动启用，避免大数值变量加入后
-    // 压扁小数值变量波形，如 s_cnt 0~4000 与 var -100~100 同时可见）。
-    // 开启后所有通道数据归一化到 0..GRID_DIVS 网格，每通道独立缩放：
-    // yResolution 决定每格代表的数值（未设置的通道按自身数据范围自动计算）。
-    const anyYRes = series.some((s) => (s.channel.yResolution ?? 0) > 0)
-    let autoNorm = autoNormRef.current
-    if (!anyYRes && !yNormRef.current && nSer >= 2) {
-      const now = performance.now()
-      if (now - autoNormAtRef.current > 500) {
-        autoNormAtRef.current = now
-        // 计算各通道数据范围（全量，500ms 节流）
-        const ranges: { min: number; max: number }[] = []
-        for (let si = 0; si < nSer; si++) {
-          const arr = valArrays[si]
-          let mn = Infinity, mx = -Infinity
-          for (let i = 0; i < arr.length; i++) {
-            const v = arr[i]
-            if (v !== null && typeof v === 'number') {
-              if (v < mn) mn = v
-              if (v > mx) mx = v
-            }
-          }
-          if (mn !== Infinity && mx !== -Infinity) ranges.push({ min: mn, max: mx })
-        }
-        if (ranges.length >= 2) {
-          const maxRange = Math.max(...ranges.map((r) => r.max - r.min))
-          const minRange = Math.min(...ranges.map((r) => r.max - r.min))
-          autoNormRef.current = minRange > 0 && maxRange / minRange > 8
-        } else {
-          autoNormRef.current = false
-        }
-      }
-      autoNorm = autoNormRef.current
-    }
-    const prevNorm = normalizedRef.current
-    normalizedRef.current = anyYRes || yNormRef.current || autoNorm
-    // 模式切换（共享量程 <-> 归一化）：重置 Y 轴与量程缓存，避免坐标系停留旧模式
-    if (normalizedRef.current !== prevNorm) {
-      normYResetRef.current = true
-      yRangeRef.current = null
-    }
-    if (normalizedRef.current) {
-      const normParams = normParamsRef.current
+    // 4) Y 轴映射
+    // 默认独立模式：每个变量自动按自己的数据范围选量程；用户可逐通道改
+    // yResolution（每格数值）/ yOffset（格偏移）/ Min-Max（固定范围）。
+    // 共享 Y 轴模式（显式开启）才把所有通道放到同一原始量纲，大小信号会互相压缩。
+    const independent = !sharedYAxisRef.current
+    normalizedRef.current = independent
+    yAxisInfoRef.current = null
+    if (independent) {
+      const params = normParamsRef.current
       const halfGrid = GRID_DIVS / 2
+      const activeSeries = series.find((s) => s.variable.id === yAxisVarIdRef.current) ?? series[0]
       for (let si = 0; si < nSer; si++) {
-        const yRes = series[si].channel.yResolution ?? 0
+        const ch = series[si].channel
         const arr = valArrays[si]
-        // 计算通道数据范围（全量数据，保证稳定性）
         let yMin = Infinity, yMax = -Infinity
         for (let i = 0; i < arr.length; i++) {
           const v = arr[i]
@@ -286,24 +272,39 @@ export function WaveformChart({
             if (v > yMax) yMax = v
           }
         }
-        if (yMin === Infinity) continue // 全 null，跳过
-        // 通道未设 yResolution 时自动计算（按数据范围填满网格）
-        const effectiveRes = yRes > 0 ? yRes : ((yMax - yMin) || 1) / GRID_DIVS
-        const dataCenter = (yMin + yMax) / 2
-        // Hysteresis：数据中心漂移不超过 1 格时保持不变，避免波形上下跳动
+        if (yMin === Infinity) continue
         const varId = series[si].variable.id
-        const prev = normParams.get(varId)
-        let center = dataCenter
-        if (prev && prev.yRes === effectiveRes && Math.abs(dataCenter - prev.center) < effectiveRes) {
-          center = prev.center
+        let center: number
+        let perDiv: number
+        if (ch.min !== null && ch.max !== null && ch.max > ch.min) {
+          // Min/Max 是每通道自己的固定 Y 量程
+          center = (ch.min + ch.max) / 2
+          perDiv = (ch.max - ch.min) / GRID_DIVS
+        } else {
+          // 自动量程不要贴着上下边界铺满：给上下各留 Y_PADDING，
+          // 让信号波动居中落在网格内，删除其他通道后也保持同样观感。
+          const autoRange = (yMax - yMin) * (1 + 2 * Y_PADDING)
+          perDiv = (ch.yResolution ?? 0) > 0
+            ? ch.yResolution
+            : ((autoRange || 1) / GRID_DIVS)
+          center = (yMin + yMax) / 2
+          const prev = params.get(varId)
+          if (prev && prev.perDiv === perDiv && Math.abs(center - prev.center) < perDiv) {
+            center = prev.center
+          }
         }
-        normParams.set(varId, { yRes: effectiveRes, center })
-        // 归一化：(value - center) / yRes + GRID_DIVS/2
-        valArrays[si] = arr.map(v => {
+        const yOffset = ch.yOffset ?? 0
+        params.set(varId, { perDiv, center, yOffset })
+        valArrays[si] = arr.map((v) => {
           if (v === null || typeof v !== 'number') return null
-          return (v - center) / effectiveRes + halfGrid
+          return (v - center) / perDiv + halfGrid + yOffset
         })
+        if (activeSeries && varId === activeSeries.variable.id) {
+          yAxisInfoRef.current = { name: series[si].variable.name, center, perDiv, yOffset }
+        }
       }
+    } else {
+      normParamsRef.current.clear()
     }
 
     return {
@@ -319,6 +320,8 @@ export function WaveformChart({
 
     const { data, series } = buildPlotData()
     if (data[0].length === 0) return
+    const isFreshPlot = freshPlotRef.current
+    freshPlotRef.current = false
 
     // 保存当前 X/Y 轴范围 —— plot.setData() 会触发 uPlot 自动缩放两轴，
     // 需在之后恢复，否则每次渲染都会重置用户的视图（已渲染波形会因 Y 轴跳变而"变化"）
@@ -326,15 +329,18 @@ export function WaveformChart({
     const savedXMax = plot.scales.x?.max
     const savedYMin = plot.scales.y?.min
     const savedYMax = plot.scales.y?.max
-    const hasSavedX = savedXMin !== undefined && savedXMax !== undefined
-    const hasSavedY = savedYMin !== undefined && savedYMax !== undefined
+    const hasSavedX = !isFreshPlot && savedXMin !== undefined && savedXMax !== undefined
+    const hasSavedY = !isFreshPlot && savedYMin !== undefined && savedYMax !== undefined
 
     plot.setData(data)
 
     // 立即恢复 Y 轴范围（setData 会自动缩放 Y 轴到新数据范围）
     // 防止已渲染波形因 Y 轴跳变而视觉上"变化"
-    if (hasSavedY) {
+    if (hasSavedY && !normalizedRef.current) {
       plot.setScale('y', { min: savedYMin!, max: savedYMax! })
+    }
+    if (normalizedRef.current) {
+      plot.setScale('y', { min: 0, max: GRID_DIVS })
     }
 
     // Y 轴自适应辅助：根据可见 X 范围计算并设置 Y 量程
@@ -461,7 +467,6 @@ export function WaveformChart({
       // Y 轴：归一化模式固定 0..GRID_DIVS，非归一化模式 autoFitY（ratchet 只扩不缩）
       if (normalizedRef.current) {
         plot.setScale('y', { min: 0, max: GRID_DIVS })
-        normYResetRef.current = false
       } else {
         autoFitY(xMin, xMax, true)
       }
@@ -472,11 +477,8 @@ export function WaveformChart({
       if (hasSavedX) {
         plot.setScale('x', { min: savedXMin!, max: savedXMax! })
         if (normalizedRef.current) {
-          // 归一化模式：配置变更时重置 Y 到 0..GRID_DIVS，否则保留用户缩放
-          if (normYResetRef.current) {
-            plot.setScale('y', { min: 0, max: GRID_DIVS })
-            normYResetRef.current = false
-          }
+          // 独立 Y 轴模式：每通道映射后的显示网格固定 0..GRID_DIVS
+          plot.setScale('y', { min: 0, max: GRID_DIVS })
         } else if (!yRangeRef.current) {
           autoFitY(savedXMin!, savedXMax!)
         }
@@ -491,7 +493,6 @@ export function WaveformChart({
         plot.setScale('x', { min: fitMin, max: fitMax })
         if (normalizedRef.current) {
           plot.setScale('y', { min: 0, max: GRID_DIVS })
-          normYResetRef.current = false
         } else {
           yRangeRef.current = null
           autoFitY(fitMin, fitMax)
@@ -502,6 +503,7 @@ export function WaveformChart({
 
   // ── 渲染调度（按 FPS 节流）──
   const scheduleRender = useCallback(() => {
+    if (!pageVisibleRef.current) return
     if (timerRef.current !== null) return
     const interval = 1000 / Math.max(1, fpsRef.current)
     timerRef.current = setTimeout(() => {
@@ -509,6 +511,20 @@ export function WaveformChart({
       doRender()
     }, interval)
   }, [doRender])
+
+  // 页面/窗口隐藏时暂停主动重绘；重新可见时立即补一帧。
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const onVisibility = () => {
+      pageVisibleRef.current = !document.hidden
+      if (pageVisibleRef.current) {
+        dirtyRef.current = true
+        scheduleRender()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [scheduleRender])
 
   // 同步 ref（避免重建 uPlot）
   // Follow 关闭时重置 yRangeRef，使非 Follow 模式下 Y 轴按可见数据重新计算，
@@ -523,15 +539,14 @@ export function WaveformChart({
     scheduleRender()
   }, [follow, scheduleRender])
 
-  // Y 轴自动归一化开关切换：清空归一化参数与 Y 轴缓存，强制按新模式重算
-  // （归一化模式 <-> 共享量程模式）
+  // 独立 Y 轴 <-> 共享 Y 轴切换：清空映射参数与 Y 轴缓存，强制重算
   useEffect(() => {
-    normYResetRef.current = true
     normParamsRef.current.clear()
+    normalizedRef.current = !sharedYAxis
     yRangeRef.current = null
     dirtyRef.current = true
     scheduleRender()
-  }, [yNormalized, scheduleRender])
+  }, [sharedYAxis, scheduleRender])
 
   // ── 全览：fitSignal 递增时，关闭 Follow + X 轴缩放覆盖全部已采数据 + Y 轴重新自适应 ──
   const lastFitSignalRef = useRef(0)
@@ -550,7 +565,6 @@ export function WaveformChart({
       onFollowChangeRef.current?.(false)
     }
     yRangeRef.current = null
-    normYResetRef.current = true
     plot.setScale('x', { min: first, max: last })
     // Y 轴自适应在 doRender 内按新可见窗口重新计算
     dirtyRef.current = true
@@ -566,23 +580,29 @@ export function WaveformChart({
     //   Y 轴停留在包含已删通道的范围，剩余通道波形可能不可见
     const prevMap = prevYConfigRef.current
     const prevCount = prevMap.size   // 遍历前记录旧通道数（遍历中会新增 key）
+    const nextMap = new Map<string, { yResolution: number; yOffset: number; min: number | null; max: number | null; visible: boolean }>()
     let yConfigChanged = false
     for (const ch of channels) {
       const prev = prevMap.get(ch.varId)
-      const curr = { yRes: ch.yResolution ?? 0, min: ch.min, max: ch.max, visible: ch.visible ?? true }
-      if (prev && (prev.yRes !== curr.yRes || prev.min !== curr.min || prev.max !== curr.max || prev.visible !== curr.visible)) {
+      const curr = {
+        yResolution: ch.yResolution ?? 0, yOffset: ch.yOffset ?? 0,
+        min: ch.min, max: ch.max, visible: ch.visible ?? true,
+      }
+      if (prev && (prev.yResolution !== curr.yResolution || prev.yOffset !== curr.yOffset ||
+          prev.min !== curr.min || prev.max !== curr.max || prev.visible !== curr.visible)) {
         yConfigChanged = true
       }
-      prevMap.set(ch.varId, curr)
+      nextMap.set(ch.varId, curr)
     }
     if (prevCount !== channels.length) {
       yConfigChanged = true
     }
+    // 删除变量后必须丢弃旧 key，否则 prevCount 永远保留最大数量，
+    // 后续每次 channels 变化都被误判成通道数变化并重置 Y 轴归一化缓存。
+    prevYConfigRef.current = nextMap
     if (yConfigChanged) {
       yRangeRef.current = null
-      // 归一化模式下 Y Res 变化需重置 Y 轴到 0..GRID_DIVS
-      normYResetRef.current = true
-      // 清除旧的归一化参数，强制重新计算数据中心
+      // 清除旧的独立 Y 轴参数，强制重新计算数据中心
       normParamsRef.current.clear()
     }
     chansRef.current = channels
@@ -637,6 +657,9 @@ export function WaveformChart({
     if (!containerRef.current) return
 
     const series = getVisibleSeries()
+    // 独立/共享 Y 轴模式完全由 sharedYAxis 决定，重建前同步一次
+    normalizedRef.current = !sharedYAxisRef.current
+    const activeYVar = series.find((s) => s.variable.id === yAxisVarId)?.variable ?? series[0]?.variable
     const width = containerRef.current.clientWidth || 600
     const height = containerRef.current.clientHeight || 300
 
@@ -663,20 +686,22 @@ export function WaveformChart({
           values: (_self: uPlot, ticks: number[]) => ticks.map(formatTimeValue),
         },
         {
-          label: 'Value',
+          label: normalizedRef.current
+            ? (activeYVar ? `Value (${activeYVar.name})` : 'Value')
+            : 'Value (shared)',
           space: 50,
-          // 归一化模式显示格数（0..GRID_DIVS），非归一化模式显示实际数值
+          // 独立 Y 轴模式：把 0..GRID_DIVS 网格反算成当前选中变量的物理值；
+          // 共享 Y 轴模式：直接显示原始数值
           values: (_self: uPlot, ticks: number[]) => {
             if (normalizedRef.current) {
+              const info = yAxisInfoRef.current
+              if (info) {
+                return ticks.map((t) =>
+                  formatYValue((t - GRID_DIVS / 2 - info.yOffset) * info.perDiv + info.center))
+              }
               return ticks.map((v) => v.toFixed(0))
             }
-            return ticks.map((v) => {
-              const abs = Math.abs(v)
-              if (abs >= 10000) return v.toFixed(0)
-              if (abs >= 100) return v.toFixed(1)
-              if (abs >= 1) return v.toFixed(2)
-              return v.toFixed(3)
-            })
+            return ticks.map(formatYValue)
           },
         },
       ],
@@ -741,8 +766,16 @@ export function WaveformChart({
       // 桶基于像素列、稳定无漂移；因此前端不再做自研索引分桶降采样（见 buildPlotData）。
     }
 
+    // 最大化窗口 + 高 DPI 时 canvas 像素量按 DPR² 增长，容易拖垮软件
+    // 渲染的 Electron/集成显卡环境；限制到 1.5x，保留清晰度同时控制开销。
+    uPlot.pxRatio = Math.min(1.5, typeof window === 'undefined' ? 1 : (window.devicePixelRatio || 1))
     const plot = new uPlot(opts, [[]], containerRef.current)
     plotRef.current = plot
+    freshPlotRef.current = true
+    // 重建 uPlot 时给的是空数据；不要依赖旧 plot 留下的节流定时器。
+    // 启动/暂停期间没有新样本到达时，旧定时器可能已经清空，必须主动排队一次渲染。
+    dirtyRef.current = true
+    scheduleRender()
 
     // ── 鼠标滚轮缩放 ──
     // X 轴：离散时基步进（示波器风格），每次滚动切换一档时基，钳位到最小/最大
@@ -860,24 +893,38 @@ export function WaveformChart({
       wheelTarget.addEventListener('mouseleave', onMouseLeave)
     }
 
-    // ResizeObserver 监听容器大小变化
+    // ResizeObserver 监听容器大小变化：合并到下一帧并过滤相同尺寸，
+    // 避免最大化/拖动窗口期间反复 setSize 与 ResizeObserver 回环。
+    let resizeRaf: number | null = null
+    let lastWidth = Math.round(width)
+    let lastHeight = Math.round(height)
     const resizeObserver = new ResizeObserver(() => {
-      if (containerRef.current && plotRef.current) {
-        plotRef.current.setSize({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight,
-        })
-      }
+      if (resizeRaf !== null) return
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = null
+        if (!containerRef.current || !plotRef.current) return
+        const w = Math.round(containerRef.current.clientWidth)
+        const h = Math.round(containerRef.current.clientHeight)
+        if (w <= 0 || h <= 0 || (w === lastWidth && h === lastHeight)) return
+        lastWidth = w
+        lastHeight = h
+        plotRef.current.setSize({ width: w, height: h })
+      })
     })
     resizeObserver.observe(containerRef.current)
 
     return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
       if (wheelTarget) {
         wheelTarget.removeEventListener('wheel', onWheel)
         wheelTarget.removeEventListener('mousemove', onMouseMove)
         wheelTarget.removeEventListener('mouseleave', onMouseLeave)
       }
       if (cursorRafId !== null) cancelAnimationFrame(cursorRafId)
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
       resizeObserver.disconnect()
       plot.destroy()
       plotRef.current = null
@@ -890,8 +937,9 @@ export function WaveformChart({
     variables.map((v) => v.id).join(','),
     channels.filter((c) => c.visible).map((c) => c.varId).join(','),
     channels.map((c) => c.color).join(','),
-    // 归一化状态变化时重建 uPlot（scales.y.auto 需在创建时设置）
-    yNormalized ? 'on' : (autoNormRef.current ? 'auto' : 'off'),
+    // 独立/共享 Y 轴或当前 Y 轴变量变化时重建 uPlot（scales.y.auto/标签需重建）
+    sharedYAxis ? 'shared' : 'independent',
+    yAxisVarId ?? '',
   ])
 
   return <div ref={containerRef} className={className} style={{ width: '100%', height: '100%' }} />

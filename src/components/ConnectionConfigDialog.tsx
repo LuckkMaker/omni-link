@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { RefreshCw, Cpu, FileCode2, Settings2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -13,16 +13,18 @@ import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 import { TargetDeviceDialog } from '@/components/TargetDeviceDialog'
 import { JLinkDeviceDialog } from '@/components/JLinkDeviceDialog'
-import { useOmniToolStore } from '@/pages/omni-tool/store'
-import { omniPersonalityBadge } from '@/pages/omni-tool/service'
-import { ENABLE_OMNI_TOOL } from '@/lib/features'
 import { useProbeStore, SPEED_OPTIONS, CONNECT_MODE_OPTIONS } from '@/stores/probe.store'
+import { useEspStore } from '@/stores/esp.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { useBackendStatus } from '@/hooks/useBackendStatus'
 import type { JLinkDeviceInfo } from '@shared/types'
 
@@ -78,6 +80,9 @@ function genericCoreName(devices: JLinkDeviceInfo[], core: string | undefined | 
 /** localStorage key：记录「运行到 main()」开关，跨会话保持一致（含已连接快速启动路径） */
 export const RUN_TO_MAIN_KEY = 'omni_link_run_to_main'
 
+/** localStorage key：记录上次使用的 ELF/AXF 路径，启动会话时预填，避免每次重新选择 */
+export const LAST_ELF_KEY = 'omni_link_last_elf'
+
 interface ConnectionConfigDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -99,6 +104,8 @@ interface ConnectionConfigDialogProps {
   startOnConfirm?: boolean
   /** mode='start' 且设备已连接时（Start 自动弹出）：默认聚焦「会话」tab，并在可执行文件处抖动引导选择 ELF */
   startConnected?: boolean
+  /** 当前应用是否拥有可用的 ESP 后端；不可用时不显示 ESP 设备分组。 */
+  espAvailable?: boolean
 }
 
 /**
@@ -114,6 +121,7 @@ export function ConnectionConfigDialog({
   initialError,
   startOnConfirm = true,
   startConnected = false,
+  espAvailable = false,
 }: ConnectionConfigDialogProps) {
   const {
     probes,
@@ -143,11 +151,29 @@ export function ConnectionConfigDialog({
     getSelectedTarget,
     getDeviceInfo,
   } = useProbeStore()
+  const navigate = useNavigate()
+  const {
+    channels: espChannels,
+    selectedUid: espSelectedUid,
+    info: espInfo,
+    loading: espLoading,
+    identifying: espIdentifying,
+    error: espError,
+    refresh: refreshEsp,
+    select: selectEsp,
+    connect: connectEsp,
+    disconnect: disconnectEsp,
+  } = useEspStore()
+  const { activeKind, setActiveKind } = useDeviceSelection()
 
   const { status } = useBackendStatus()
   const selectedProbe = getSelectedProbe()
   const target = getSelectedTarget()
   const isConnected = selectedProbe?.state === 'connected'
+  const espInteractive = mode === 'config' && espAvailable
+  const effectiveKind = espInteractive && activeKind === 'esp' ? 'esp' : 'arm'
+  const selectedEsp = espChannels.find((c) => c.uid === espSelectedUid) ?? null
+  const espConnected = Boolean(selectedEsp && espInfo)
 
   // J-Link 探针（product 或 vendor 命中 SEGGER）：需要填写 J-Link 设备名才能建立目标连接
   const isJlink =
@@ -180,19 +206,6 @@ export function ConnectionConfigDialog({
     localStorage.getItem(RUN_TO_MAIN_KEY) === '1'
   )
 
-  // 主 tab：Link（调试探针）/ OMNI Tool（工具自身 CDC 口）。
-  // 仅 config 模式显示双 tab：start 模式专注调试会话，不掺入 OMNI Tool。
-  const showOmniTab = ENABLE_OMNI_TOOL && !showElf
-  const [mainTab, setMainTab] = useState<'link' | 'omni'>('link')
-  const onOmniTab = showOmniTab && mainTab === 'omni'
-
-  // OMNI Tool 设备状态（与 /omni-tool 页共用同一 store，单一真相）
-  const omniDevices = useOmniToolStore((s) => s.devices)
-  const omniSession = useOmniToolStore((s) => s.session)
-  const omniSelectedPort = useOmniToolStore((s) => s.selectedPort)
-  const omniRefreshing = useOmniToolStore((s) => s.refreshing)
-  const omniBusy = useOmniToolStore((s) => s.busy)
-
   // ── 派生值（须在所有 useState 之后声明，避免引用未初始化） ──
   // 设备已连接点击 Start：需先选 ELF → 会话 tab 可执行文件处做引导（抖动/高亮）
   const needElf = showElf && startOnConfirm && startConnected && !elfPath
@@ -213,30 +226,29 @@ export function ConnectionConfigDialog({
     if (open) {
       // 默认 tab：Start 且设备已连接 → 聚焦「会话」引导选 ELF；Start 未连接 → 先确认连接；齿轮 → 会话
       setActiveTab(startOnConfirm ? (startConnected ? 'session' : 'connect') : 'session')
-      setMainTab('link')
       setErrorMsg(initialError ?? null)
       setProbeError(null)
       setElfError(null)
     }
-  }, [open, status, initialError, startOnConfirm, startConnected, showOmniTab, fetchProbes, fetchDevices, deviceList.length])
+  }, [open, status, initialError, startOnConfirm, startConnected, fetchProbes, fetchDevices, deviceList.length])
 
-  // OMNI Tool tab：进入时扫描一次，之后仅由刷新按钮手动触发。
-  // 不做定时轮询——每次扫描都会切换 refreshing 并替换 devices 数组，
-  // 会让设备下拉反复重渲染，出现闪烁。
+  // 启动会话时预填上次使用的 ELF/AXF（仍可点击"选择"更换）。
+  // 仅在打开对话框时执行一次：后续连接状态变化不会覆盖用户已选的文件。
   useEffect(() => {
-    if (!open || !onOmniTab || !status) return
-    useOmniToolStore.getState().refreshDevicesNow()
-  }, [open, onOmniTab, status])
+    if (!open || !startOnConfirm) return
+    const saved = localStorage.getItem(LAST_ELF_KEY)
+    if (saved) setElfPath(saved)
+  }, [open, startOnConfirm])
 
   // 打开且为 J-Link 探针时，确保全量设备库已加载（MainLayout 启动时已预取，此处兜底补拉）
   useEffect(() => {
-    if (open && isJlink) void fetchJlinkDevices()
-  }, [open, isJlink, fetchJlinkDevices])
+    if (open && effectiveKind === 'arm' && isJlink) void fetchJlinkDevices()
+  }, [open, effectiveKind, isJlink, fetchJlinkDevices])
 
   // 自动匹配 J-Link 设备名：仅在新选/切换目标设备时触发，避免覆盖用户改动；设备库就绪后首次会补算。
   const lastAutoTargetRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!isJlink || !pendingTarget) return
+    if (effectiveKind !== 'arm' || !isJlink || !pendingTarget) return
     if (jlinkDevices.length === 0 && loadingJlinkDevices) return
     if (lastAutoTargetRef.current === pendingTarget) return
     lastAutoTargetRef.current = pendingTarget
@@ -292,7 +304,13 @@ export function ConnectionConfigDialog({
     } else if (dev?.jlink_device === undefined) {
       setPendingJlinkDevice(null)
     }
-  }, [isJlink, pendingTarget, jlinkDevices, loadingJlinkDevices])
+  }, [effectiveKind, isJlink, pendingTarget, jlinkDevices, loadingJlinkDevices])
+
+  // ESP 通道只读扫描：弹窗打开且 esp 后端可用时持续刷新。
+  useEffect(() => {
+    if (!open || !espInteractive) return
+    void refreshEsp()
+  }, [open, espInteractive, refreshEsp])
 
   // 选择 ELF 文件（仅 start 模式；每次启动会话都须重新选择文件，但对话框会记住上次目录）
   const handlePickElf = async () => {
@@ -304,6 +322,8 @@ export function ConnectionConfigDialog({
     if (path) {
       setElfPath(path)
       setElfError(null)
+      // 记住最近使用的固件，下次启动会话时预填
+      localStorage.setItem(LAST_ELF_KEY, path)
     }
   }
 
@@ -322,6 +342,8 @@ export function ConnectionConfigDialog({
       const path = elfPath
       const runToMainValue = runToMain
       localStorage.setItem(RUN_TO_MAIN_KEY, runToMain ? '1' : '0')
+      // 记住本次启动使用的固件路径（下一次启动直接预填，仍可更换）
+      localStorage.setItem(LAST_ELF_KEY, path)
       onOpenChange(false)
       setErrorMsg(null)
       setProbeError(null)
@@ -366,8 +388,53 @@ export function ConnectionConfigDialog({
     void connectProbe(selectedProbe.uid)
   }
 
+  /** 统一设备选择：值以 `arm:` / `esp:` 区分来源，切换活动设备族。 */
+  const handleDeviceChange = (value: string) => {
+    setProbeError(null)
+    setErrorMsg(null)
+    if (value.startsWith('esp:')) {
+      setActiveKind('esp')
+      selectEsp(value.slice(4))
+      return
+    }
+    if (value.startsWith('arm:')) {
+      setActiveKind('arm')
+      selectProbe(value.slice(4))
+    }
+  }
+
+  /** ESP 连接=显式 esptool 识别；失败留在弹窗内展示后端原文。 */
+  const handleEspConnect = async () => {
+    if (!selectedEsp) {
+      setProbeError('请先选择 ESP 调试器')
+      return
+    }
+    setErrorMsg(null)
+    setProbeError(null)
+    const ok = await connectEsp()
+    if (ok) {
+      onOpenChange(false)
+      navigate('/flash', { replace: true })
+      setErrorMsg(null)
+      setProbeError(null)
+      setElfError(null)
+    } else {
+      // Keep the backend's original error visible until the next user action;
+      // the 5s channel scan clears its own store error on the next successful poll.
+      setProbeError(useEspStore.getState().error || 'ESP 调试器识别失败')
+    }
+  }
+
   /** [断开连接]：config 模式且已连接时，断开当前仿真器并关闭弹窗 */
   const handleDisconnect = () => {
+    if (effectiveKind === 'esp') {
+      disconnectEsp()
+      onOpenChange(false)
+      setErrorMsg(null)
+      setProbeError(null)
+      setElfError(null)
+      return
+    }
     if (!selectedProbe) return
     disconnectProbe(selectedProbe.uid)
     onOpenChange(false)
@@ -383,27 +450,6 @@ export function ConnectionConfigDialog({
           <DialogHeader>
             <DialogTitle>{showElf ? '调试会话配置' : '连接配置'}</DialogTitle>
           </DialogHeader>
-
-          {/* 主 tab：Link（调试探针）/ OMNI Tool，风格与设置页 tab 一致 */}
-          {showOmniTab && (
-            <div className="flex gap-1 border-b border-border">
-              {(['link', 'omni'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setMainTab(tab)}
-                  className={cn(
-                    'border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
-                    mainTab === tab
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-                  )}
-                >
-                  {tab === 'link' ? 'Link' : 'OMNI Tool'}
-                </button>
-              ))}
-            </div>
-          )}
 
           {/* 连接/会话 两个 tab（仅 start 模式），风格与设置页 tab 一致 */}
           {showElf && (
@@ -436,50 +482,145 @@ export function ConnectionConfigDialog({
           )}
 
           {/* 连接配置（mode='config' 或 start 模式的「连接」tab） */}
-          {!onOmniTab && (!showElf || activeTab === 'connect') && (
+          {(!showElf || activeTab === 'connect') && (
           <>
-          {/* 仿真器选择 + 刷新 */}
+          {/* 设备/仿真器选择 + 刷新 */}
           <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">
-                仿真器
+                {espAvailable ? '设备' : '仿真器'}
                 {probeError && <span className="ml-2 text-xs font-normal text-red-500">{probeError}</span>}
               </span>
-              <Button variant="ghost" size="sm" onClick={() => fetchProbes()} disabled={loadingProbes}>
-                <RefreshCw className={cn('size-4', loadingProbes && 'animate-spin')} />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => { void fetchProbes(); if (espAvailable) void refreshEsp() }}
+                disabled={loadingProbes || (espAvailable && espLoading)}
+              >
+                <RefreshCw className={cn('size-4', (loadingProbes || (espAvailable && espLoading)) && 'animate-spin')} />
               </Button>
             </div>
             <Select
-              value={selectedUid ?? ''}
-              onValueChange={(v) => { selectProbe(v); setProbeError(null) }}
-              disabled={probes.length === 0}
+              value={
+                effectiveKind === 'esp'
+                  ? espSelectedUid ? `esp:${espSelectedUid}` : ''
+                  : selectedUid ? `arm:${selectedUid}` : ''
+              }
+              onValueChange={handleDeviceChange}
+              disabled={probes.length === 0 && !(espInteractive && espChannels.length > 0)}
             >
               <SelectTrigger className="h-9">
-                <SelectValue placeholder={loadingProbes ? '扫描中...' : '未检测到仿真器'} />
+                <SelectValue
+                  placeholder={
+                    loadingProbes || (espInteractive && espLoading)
+                      ? '扫描中...'
+                      : espAvailable ? '未检测到设备' : '未检测到仿真器'
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {probes.map((probe) => (
-                  <SelectItem key={probe.uid} value={probe.uid}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      {/* 名称优先占满可用空间，超长时省略；SN 被压缩成固定短格式，二者互不挤压 */}
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {formatProbeName(probe.product, probe.vendor)}
-                      </span>
-                      {probe.serial && (
-                        <span
-                          className="shrink-0 font-mono text-xs text-muted-foreground"
-                          title={probe.serial}
-                        >
-                          {shortenSerial(probe.serial)}
+                {espAvailable ? (
+                  <>
+                    <SelectGroup>
+                      <SelectLabel className="text-[11px] text-muted-foreground">ARM 调试器</SelectLabel>
+                      {probes.map((probe) => (
+                        <SelectItem key={probe.uid} value={`arm:${probe.uid}`}>
+                          <span className="flex min-w-0 items-center gap-2">
+                            {/* 名称优先占满可用空间，超长时省略；SN 被压缩成固定短格式，二者互不挤压 */}
+                            <span className="min-w-0 flex-1 truncate font-medium">
+                              {formatProbeName(probe.product, probe.vendor)}
+                            </span>
+                            {probe.serial && (
+                              <span
+                                className="shrink-0 font-mono text-xs text-muted-foreground"
+                                title={probe.serial}
+                              >
+                                {shortenSerial(probe.serial)}
+                              </span>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                    <SelectSeparator />
+                    <SelectGroup>
+                      <SelectLabel className="text-[11px] text-muted-foreground">ESP 调试器</SelectLabel>
+                      {espChannels.map((channel) => (
+                        <SelectItem key={channel.uid} value={`esp:${channel.uid}`}>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="min-w-0 flex-1 truncate font-medium">
+                              {channel.display_name || 'ESP32-S3 USB Serial/JTAG'}
+                            </span>
+                            <span
+                              className="shrink-0 font-mono text-xs text-muted-foreground"
+                              title={channel.serial || channel.port}
+                            >
+                              {channel.port}{channel.serial ? ` · ${shortenSerial(channel.serial)}` : ''}
+                            </span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </>
+                ) : (
+                  probes.map((probe) => (
+                    <SelectItem key={probe.uid} value={`arm:${probe.uid}`}>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {formatProbeName(probe.product, probe.vendor)}
                         </span>
-                      )}
-                    </span>
-                  </SelectItem>
-                ))}
+                        {probe.serial && (
+                          <span
+                            className="shrink-0 font-mono text-xs text-muted-foreground"
+                            title={probe.serial}
+                          >
+                            {shortenSerial(probe.serial)}
+                          </span>
+                        )}
+                      </span>
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
+            {espAvailable && espChannels.length === 0 && !espLoading && (
+              <p className="text-xs text-muted-foreground">未发现 ESP 调试器；连接 ESP32-S3 后点击刷新。</p>
+            )}
           </div>
 
+          {effectiveKind === 'esp' ? (
+            <div className="min-w-0 space-y-2">
+              <span className="text-sm font-medium">目标设备</span>
+              {selectedEsp ? (
+                <>
+                  <div
+                    className="flex w-full items-center justify-between gap-3 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    title={espInfo?.chip_type || selectedEsp.chip}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium">
+                        {selectedEsp.chip?.toLowerCase() === 'esp32s3'
+                          ? 'ESP32-S3'
+                          : selectedEsp.chip || 'ESP32-S3'}
+                      </div>
+                      <div className="mt-0.5 break-all font-mono text-[11px] text-muted-foreground">
+                        MAC {(espInfo?.mac || selectedEsp.serial || '待识别').toUpperCase()}
+                      </div>
+                    </div>
+                    <Cpu className="size-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  {espError && <p className="text-xs text-red-500">{espError}</p>}
+                </>
+              ) : (
+                <p className="rounded-md border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+                  {espLoading
+                    ? '正在扫描 ESP 调试器…'
+                    : '未发现 ESP32-S3 USB Serial/JTAG 调试器；连接设备后点击刷新。'}
+                </p>
+              )}
+            </div>
+          ) : (
+          <>
           {/* 目标设备 */}
           <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between">
@@ -604,9 +745,11 @@ export function ConnectionConfigDialog({
           </div>
           </>
           )}
+          </>
+          )}
 
           {/* 会话配置（仅 zone 页「会话」tab 显示） */}
-          {!onOmniTab && showElf && activeTab === 'session' && (
+          {showElf && activeTab === 'session' && (
           <>
           {/* ELF 文件选择 */}
           <div className="min-w-0 space-y-2">
@@ -657,106 +800,27 @@ export function ConnectionConfigDialog({
           </>
           )}
 
-          {/* OMNI Tool 设备：扫描 / 选择 / 连接（config 模式的主 tab，与 Link tab 同构） */}
-          {onOmniTab && (
-          <>
-          <div className="min-w-0 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">OMNI Tool 设备</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => useOmniToolStore.getState().refreshDevicesNow()}
-                disabled={omniRefreshing || omniBusy}
-              >
-                <RefreshCw className={cn('size-4', omniRefreshing && 'animate-spin')} />
-              </Button>
-            </div>
-            <Select
-              value={omniSelectedPort ?? ''}
-              onValueChange={(v) => useOmniToolStore.getState().selectPort(v)}
-              disabled={omniDevices.length === 0 || omniSession.connected}
-            >
-              <SelectTrigger className="h-9">
-                <SelectValue placeholder={omniRefreshing ? '扫描中...' : '未发现 OMNI Tool 设备'} />
-              </SelectTrigger>
-              <SelectContent>
-                {omniDevices.map((d) => (
-                  <SelectItem key={d.port} value={d.port}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        OMNI Tool {d.serial_number || d.port}
-                      </span>
-                      <Badge
-                        variant={d.personality === 'app' ? 'secondary' : 'outline'}
-                        className="shrink-0"
-                      >
-                        {omniPersonalityBadge[d.personality]}
-                      </Badge>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {omniSession.connected
-                ? `已连接 ${omniSession.port}（${omniPersonalityBadge[omniSession.personality]}）`
-                : '选择设备后点击“连接设备”'}
-            </p>
-          </div>
-          </>
-          )}
-
           {/* 操作按钮 */}
-          {onOmniTab ? (
-            <div className="flex items-center justify-between pt-2">
-              <Button variant="outline" onClick={handleCancel}>
-                取消
-              </Button>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={handleConfirm} disabled={omniBusy}>
-                  确认
-                </Button>
-                {omniSession.connected ? (
+          <div className="flex items-center justify-between pt-2">
+            <Button variant="outline" onClick={handleCancel}>
+              取消
+            </Button>
+            <div className="flex gap-2">
+              {!showElf && (
+                <>
                   <Button
-                    variant="destructive"
-                    className="gap-2"
-                    disabled={omniBusy}
-                    onClick={() => void useOmniToolStore.getState().disconnect()}
+                    variant="outline"
+                    onClick={handleConfirm}
+                    disabled={connecting || (effectiveKind === 'esp' && espIdentifying)}
                   >
-                    断开连接
+                    确认
                   </Button>
-                ) : (
-                  <Button
-                    className="gap-2"
-                    disabled={omniBusy || !omniSelectedPort}
-                    onClick={() => {
-                      if (omniSelectedPort) {
-                        void useOmniToolStore.getState().connect(omniSelectedPort)
-                      }
-                    }}
-                  >
-                    {omniBusy ? '连接中…' : '连接设备'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between pt-2">
-              <Button variant="outline" onClick={handleCancel}>
-                取消
-              </Button>
-              <div className="flex gap-2">
-                {!showElf && (
-                  <>
-                    <Button variant="outline" onClick={handleConfirm} disabled={connecting}>
-                      确认
-                    </Button>
-                    {isConnected ? (
+                  {effectiveKind === 'esp' ? (
+                    espConnected ? (
                       <Button
                         variant="destructive"
                         className="gap-2"
-                        disabled={connecting || selectedProbe?.state === 'connecting'}
+                        disabled={espIdentifying}
                         onClick={handleDisconnect}
                       >
                         断开连接
@@ -764,26 +828,43 @@ export function ConnectionConfigDialog({
                     ) : (
                       <Button
                         className="gap-2"
-                        onClick={handleConnect}
-                        disabled={!selectedProbe || connecting || selectedProbe.state === 'connecting'}
+                        onClick={() => void handleEspConnect()}
+                        disabled={!selectedEsp || espIdentifying}
                       >
-                        确认并连接
+                        {espIdentifying ? '识别中…' : '确认并连接'}
                       </Button>
-                    )}
-                  </>
-                )}
-                {showElf && (
-                  <Button
-                    className="gap-2"
-                    onClick={handleConfirm}
-                    disabled={connecting || selectedProbe?.state === 'connecting'}
-                  >
-                    {startOnConfirm ? '连接并启动' : '完成'}
-                  </Button>
-                )}
-              </div>
+                    )
+                  ) : isConnected ? (
+                    <Button
+                      variant="destructive"
+                      className="gap-2"
+                      disabled={connecting || selectedProbe?.state === 'connecting'}
+                      onClick={handleDisconnect}
+                    >
+                      断开连接
+                    </Button>
+                  ) : (
+                    <Button
+                      className="gap-2"
+                      onClick={handleConnect}
+                      disabled={!selectedProbe || connecting || selectedProbe.state === 'connecting'}
+                    >
+                      确认并连接
+                    </Button>
+                  )}
+                </>
+              )}
+              {showElf && (
+                <Button
+                  className="gap-2"
+                  onClick={handleConfirm}
+                  disabled={connecting || selectedProbe?.state === 'connecting'}
+                >
+                  {startOnConfirm ? '连接并启动' : '完成'}
+                </Button>
+              )}
             </div>
-          )}
+          </div>
         </DialogContent>
       </Dialog>
 

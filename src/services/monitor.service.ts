@@ -7,6 +7,15 @@ export type MonitorVarType =
   | 'int32' | 'uint32'
   | 'float'
 
+export type MonitorTransport = 'swd' | 'rtt' | 'rtt_plus'
+
+export const monitorTransportLabel = (transport: string): string => {
+  if (transport === 'swd') return 'HSS'
+  if (transport === 'rtt') return 'RTT'
+  if (transport === 'rtt_plus') return 'RTT+'
+  return transport
+}
+
 /** 被监视的变量 */
 export interface MonitorVariable {
   id: string
@@ -57,11 +66,23 @@ export interface MonitorStatus {
   running: boolean
   paused: boolean
   connected: boolean
+  transport?: MonitorTransport
   rate_hz: number
   actual_rate_hz?: number
   variable_count: number
   elf_loaded: boolean
   buffer_size: number
+  rtt_plus?: {
+    configured: boolean
+    data_channel: string | null
+    config_channel: string | null
+    missing_frames: number
+    malformed_frames: number
+    discarded_bytes: number
+    backward_jumps: number
+    capture_lost_bytes: number
+    last_error: string | null
+  } | null
 }
 
 /** 单个采样点 */
@@ -74,7 +95,7 @@ export interface SamplePoint {
 export interface StartSamplingOptions {
   rate_hz?: number
   max_points?: number
-  transport?: 'swd' | 'rtt'
+  transport?: MonitorTransport
 }
 
 /** Monitor API 服务 */

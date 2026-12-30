@@ -39,7 +39,7 @@ export function ChipManagement() {
         setDeviceList(list)
         setSummary(s)
       } catch (e) {
-        notify({ type: 'error', title: t('chips.notify.loadDevicesFailed'), message: e instanceof Error ? e.message : String(e) })
+        notify({ source: 'settings', type: 'error', title: t('chips.notify.loadDevicesFailed'), message: e instanceof Error ? e.message : String(e) })
       } finally {
         setDevicesLoading(false)
       }
@@ -93,10 +93,10 @@ export function ChipManagement() {
   const handleRemovePack = async (packName: string) => {
     try {
       await removePack(packName)
-      notify({ type: 'success', title: t('chips.notify.packRemoved', { name: packName }) })
+      notify({ source: 'settings', type: 'success', title: t('chips.notify.packRemoved', { name: packName }) })
       await Promise.all([refreshPacks(), refreshDevices()])
     } catch (e) {
-      notify({ type: 'error', title: t('chips.notify.packRemoveFailed'), message: e instanceof Error ? e.message : String(e) })
+      notify({ source: 'settings', type: 'error', title: t('chips.notify.packRemoveFailed'), message: e instanceof Error ? e.message : String(e) })
     }
   }
 

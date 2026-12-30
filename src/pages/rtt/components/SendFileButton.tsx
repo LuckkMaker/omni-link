@@ -79,6 +79,7 @@ export function SendFileButton({ uid, running, getSendChannel }: SendFileButtonP
         }
         addBytesSent(totalWritten)
         useNotificationStore.getState().push({
+          source: 'rtt',
           type: 'success',
           title: '文件发送完成',
           message: `${file.name}：已发送 ${totalWritten} / ${data.length} 字节`,

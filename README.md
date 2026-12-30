@@ -116,8 +116,10 @@ OMNI Link 是一站式嵌入式开发工作台，提供 Zone 代码和性能调�
 
 | 型号 | 内核 | Flash | RAM |
 |------|------|-------|-----|
-| G32F401x8 | Cortex-M4F | 64 KB | 16 KB |
-| G32F463xC | Cortex-M4F | 256 KB | 128 KB |
+| G32F401C8 / G32F401T8 / G32F401K8 | Cortex-M4F | 64 KB | 16 KB |
+| G32F462KC / G32F462CC / G32F462RC | Cortex-M4F | 256 KB | 128 KB |
+| G32F463KC / G32F463CC / G32F463RC | Cortex-M4F | 256 KB | 128 KB |
+| G32F464KC / G32F464CC / G32F464RC / G32F464CF / G32F464RF | Cortex-M4F | 256 KB | 128 KB |
 
 > APM32F4xx 系列按 Flash 容量合并为通用型号：xB=128 KB、xC=256 KB、xE=512 KB、xG=1 MB，覆盖同容量不同封装的细分型号（如 APM32F407xE 覆盖 APM32F407RE/VE/ZE/IE）。
 
@@ -180,56 +182,56 @@ Number Converter 支持十进制、十六进制、二进制实时联动转换，
 ## 环境要求
 
 - **Node.js** 20+
-- **Python** 3.11+（需包含 venv 模块）
+- **Python 3.11 + PyInstaller**（仅从源码构建/调试后端时需要）
 - **DAPLink 仿真器**（CMSIS-DAP v1 或 v2）
 - **目标 MCU 开发板**（建议 STM32 系列用于测试）
 - Windows 10 或更高版本
-- **OMNI CLI（可选）**：终端/脚本/CI 使用 `omni` 时需要，安装包**不再内置**，请单独安装
+
+本仓库通过 `vendor/omni-backend` 子模块固定当前应用需要的后端源码，`build.ps1`
+只构建 `link` 与 `esp`，解包结果放进应用自己的 `resources/backends`。应用运行时
+直接启动随包后端，不安装、不查找 OMNI CLI，也不读取 CLI store。OMNI CLI 是用户
+单独安装的独立工具，用它自己的 `omni backend install <zip>` 管理后端。
+
+需要调试后端源码时，可通过 `OMNI_BACKEND_DIR` 指向后端目录，开发态会用 Python 直接
+运行 `server.py`；未设置时使用 `build.ps1` 构建到 `build/omni-artifacts/backends` 的随包后端。
 
 ## 快速开始
 
 ### 安装
 
 ```bash
-# 克隆后先初始化子模块（后端在 vendor/omni-backend）
-git submodule update --init --recursive
-
 # 安装前端依赖
 npm install
 
-# 创建 Python 虚拟环境并安装依赖
-# Windows
-python -m venv .venv
-.venv\Scripts\pip.exe install -r vendor/omni-backend/link/requirements.txt
-# macOS / Linux
-python3 -m venv .venv
-.venv/bin/pip install -r vendor/omni-backend/link/requirements.txt
+# 初始化固定版本的后端源码
+git submodule update --init --recursive
+
+# 构建随包后端（link + esp）
+powershell -ExecutionPolicy Bypass -File build.ps1 -SkipFrontend
 ```
 
-或使用 npm 脚本一键创建虚拟环境：
+构建后端需要安装当前虚拟环境的依赖（含 PyInstaller）。完整打包：
 
-```bash
-npm run python:install
+```powershell
+.\build.ps1                # 构建 link+esp -> electron-vite -> electron-builder NSIS
 ```
 
 ### 运行
 
 ```bash
-# 启动 Electron 开发模式（自动启动 Python 后端）
+# 启动 Electron 开发模式（启动应用自带的 link/esp 后端）
 npm run dev
 ```
 
-开发模式下 Python 后端端口取 `backend.config.json` 的 `backendPort`（当前 `9001`），
-可用环境变量 `OMNI_BACKEND_PORT` 覆盖；Electron 通过 IPC 获取端口后前端自动连接。
+开发模式优先使用 `OMNI_BACKEND_DIR` 指向的 `server.py`（若存在），否则使用
+`build/omni-artifacts/backends` 中构建好的随包后端。应用不需要本机安装 Python 运行时
+才能使用打包后的后端。
 
 ### 单独运行 Python 后端（调试用）
 
 ```bash
-# 使用 npm 脚本
-npm run python:dev
-
-# 或直接调用（不传 --port 时读 link/backend.config.json，当前 9001）
-.venv\Scripts\python.exe vendor/omni-backend/link/server.py --port 8765
+# 直接运行后端源码（需先初始化 vendor/omni-backend 并安装依赖）
+.venv\Scripts\python.exe -B vendor\omni-backend\link\server.py --port 8765
 ```
 
 ### 类型检查
@@ -240,7 +242,7 @@ npm run typecheck
 
 ### 端口占用与进程清理
 
-开发模式下 Python 后端监听 `backend.config.json` 里的 `backendPort`（当前 `9001`）。若上次后端进程未正常退出，重新启动会遇到绑定失败（`[Errno 10048]`）。使用以下命令查看并清理占用端口的进程：
+若上次 backend 进程未正常退出或端口冲突，使用以下命令查看并清理占用端口的进程：
 
 ```powershell
 # 1. 查看 9001 端口被哪个进程占用（记录 OwningProcess 列返回的 PID）
@@ -295,7 +297,9 @@ npm run package:clean
 
 OMNI Link 采用 [MIT 许可证](LICENSE)，Copyright (c) 2026 LuckkMaker。
 
-内置的 pyOCD 源码采用 [Apache 2.0 许可证](vendor/omni-backend/link/pyocd/LICENSE)，Copyright (c) 2006-2026 pyOCD Authors。
+backend 使用的内置 pyOCD 源码位于
+[omni-backend](https://github.com/LuckkMaker/omni-backend)，采用 Apache 2.0 许可证，
+Copyright (c) 2006-2026 pyOCD Authors。
 
 ## 赞赏
 

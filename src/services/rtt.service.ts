@@ -33,6 +33,55 @@ export interface RttStartOptions {
   down_channel?: number
 }
 
+/** attach 的稳定错误码（前端不解析错误文案） */
+export type RttAttachErrorCode =
+  | 'not_connected'
+  | 'multiple_candidates'
+  | 'no_control_block'
+  | 'busy'
+  | 'timeout'
+  | 'cancelled'
+  | 'internal'
+
+export interface RttAttachResult extends RttStartResult {
+  /** 是否已成功建立会话（multiple_candidates 时为 false） */
+  started?: boolean
+  error_code?: RttAttachErrorCode | null
+  /** multiple_candidates 时返回的候选列表 */
+  candidates?: RttCandidate[]
+  /** 实际使用的控制块地址（扫描命中或用户指定） */
+  address?: number
+}
+
+/** 探针生命周期快照（/api/probes/{uid}/state） */
+export interface RttProbeState {
+  uid: string
+  state: 'connecting' | 'connected' | 'error' | 'disconnected' | string
+  /** 固件代际号：每次连接/复位 +1 */
+  generation: number
+  connected: boolean
+  rtt: { running: boolean; cb_address: number | null } | null
+  monitor?: { running: boolean } | null
+  activity?: string | null
+  error?: string | null
+}
+
+/** 扫描到的 RTT 控制块候选（boot+app 双固件时 RAM 中会有多个） */
+export interface RttCandidate {
+  /** 控制块地址 */
+  address: number
+  up_channels: RttChannel[]
+  down_channels: RttChannel[]
+  /** 与当前 ELF 的 _SEGGER_RTT 符号地址一致（仅提示，不代表正在运行的固件） */
+  matches_elf: boolean
+}
+
+export interface RttScanResult {
+  success: boolean
+  candidates: RttCandidate[]
+  error?: string
+}
+
 /** RTT Viewer API 服务 */
 export const rttService = {
   /** 查询 RTT 状态 */
@@ -57,11 +106,55 @@ export const rttService = {
     return data
   },
 
+  /**
+   * 扫描目标 RAM 中的 RTT 控制块候选（不启动会话）。
+   * 需要 halt 目标读取内存，后端扫描结束会恢复原运行状态。
+   * 超时 35s：后端 RTT_SCAN_TIMEOUT=25s，前端必须大于后端，
+   * 否则后端仍在正常扫描时前端先报 "Network Error"。
+   */
+  async scan(uid: string): Promise<RttScanResult> {
+    const client = await api()
+    const { data } = await client.post(`/api/probes/${uid}/rtt/scan`, {}, {
+      timeout: 35000,
+    })
+    return data
+  },
+
+  /**
+   * 扫描控制块并启动会话（一次请求完成）。
+   *
+   * 自动模式（不传 address）：0 个候选走后端兜底、1 个直接启动、
+   * 多个返回 error_code=multiple_candidates + candidates 供用户选择。
+   * 超时需覆盖后端扫描（25s）+ 启动（30s）。
+   */
+  async attach(uid: string, opts: RttStartOptions): Promise<RttAttachResult> {
+    const client = await api()
+    const { data } = await client.post(`/api/probes/${uid}/rtt/attach`, opts, {
+      timeout: 60000,
+    })
+    return data
+  },
+
   /** 停止 RTT 会话 */
   async stop(uid: string): Promise<{ success: boolean }> {
     const client = await api()
     const { data } = await client.post(`/api/probes/${uid}/rtt/stop`)
     return data
+  },
+
+  /**
+   * 获取探针生命周期快照（连接态 + 固件代际 + RTT/Monitor 状态）。
+   * 用于页面挂载 / WS 重连 / 探针重连时与后端对账，避免漏事件导致 UI 状态漂移。
+   */
+  async getState(uid: string): Promise<RttProbeState | null> {
+    const client = await api()
+    try {
+      const { data } = await client.get(`/api/probes/${uid}/state`)
+      return data
+    } catch {
+      // 探针已断开/上下文已移除（404）或后端重启中：交由调用方忽略
+      return null
+    }
   },
 
   /** 获取通道信息 */

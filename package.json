@@ -1,6 +1,7 @@
 {
   "name": "omni-link",
-  "version": "0.5.14",
+  "version": "0.5.21",
+  "omniBackends": ["link", "esp"],
   "description": "一站式嵌入式工作平台",
   "license": "MIT",
   "author": "LuckkMaker",
@@ -13,8 +14,8 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test": "vitest run",
-    "python:dev": "cd vendor/omni-backend/link && ..\\..\\..\\.venv\\Scripts\\python.exe server.py",
-    "python:install": "python -m venv .venv && .venv\\Scripts\\pip.exe install -r vendor/omni-backend/link/requirements.txt",
+    "python:dev": ".venv\\Scripts\\python.exe -B vendor\\omni-backend\\link\\server.py --port 8765",
+    "artifacts:check": "powershell -ExecutionPolicy Bypass -File build.ps1 -SkipFrontend",
     "package": "powershell -ExecutionPolicy Bypass -File build.ps1",
     "package:clean": "powershell -ExecutionPolicy Bypass -File build.ps1 -Clean"
   },
@@ -32,11 +33,8 @@
     ],
     "extraResources": [
       {
-        "from": "python/dist/omni-link-backend",
-        "to": "python",
-        "filter": [
-          "**/*"
-        ]
+        "from": "build/omni-artifacts/backends",
+        "to": "backends"
       }
     ],
     "win": {
@@ -57,7 +55,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "OMNI Link"
+      "shortcutName": "OMNI Link",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {

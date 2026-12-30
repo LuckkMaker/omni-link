@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -60,10 +61,14 @@ function formatBytes(n: number): string {
 interface ScanSettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** 重新扫描 RAM 中的控制块（自动检测模式下可用） */
+  onRescan?: () => void
+  /** 当前是否允许重新扫描（未运行、未在启动中） */
+  canRescan?: boolean
 }
 
 /** RTT 控制块扫描设置（自动检测 / 指定地址 / 地址范围），修改后下次启动生效 */
-export function ScanSettingsDialog({ open, onOpenChange }: ScanSettingsDialogProps) {
+export function ScanSettingsDialog({ open, onOpenChange, onRescan, canRescan }: ScanSettingsDialogProps) {
   const scanMode = useRttStore((s) => s.scanMode)
   const scanAddress = useRttStore((s) => s.scanAddress)
   const scanSize = useRttStore((s) => s.scanSize)
@@ -165,6 +170,18 @@ export function ScanSettingsDialog({ open, onOpenChange }: ScanSettingsDialogPro
         </div>
 
         <DialogFooter>
+          {onRescan && scanMode === 'auto' && (
+            <Button
+              variant="outline"
+              onClick={onRescan}
+              disabled={!canRescan}
+              className="mr-auto gap-1"
+              title="重新扫描目标 RAM 中的 RTT 控制块（切换固件后使用）"
+            >
+              <RefreshCw className="size-3.5" />
+              重新扫描控制块
+            </Button>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>关闭</Button>
         </DialogFooter>
       </DialogContent>

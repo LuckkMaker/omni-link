@@ -4,26 +4,14 @@ import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import type { LogEvent } from '@shared/types'
+import { LOG_LEVEL_META, type LogLevel } from '@shared/log'
+import { formatLogLine, formatLogTime, normalizeLogSource } from '@/lib/logFormat'
 
-const levelColor: Record<LogEvent['level'], string> = {
+const levelColor: Record<LogLevel, string> = {
+  debug: 'text-muted-foreground',
   info: 'text-foreground',
-  warning: 'text-yellow-500',
-  error: 'text-red-500',
-}
-
-const levelTag: Record<LogEvent['level'], string> = {
-  info: 'INFO',
-  warning: 'WARN',
-  error: 'ERR ',
-}
-
-function formatTime(ts: string | number): string {
-  try {
-    const d = new Date(ts)
-    return d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0')
-  } catch {
-    return String(ts)
-  }
+  warning: 'text-amber-500',
+  error: 'text-red-600',
 }
 
 interface LogConsoleProps {
@@ -37,6 +25,8 @@ interface LogConsoleProps {
 /** 共享日志控制台组件，可被 Flash / RTT / Commander 等页面复用 */
 export function LogConsole({ logs, onClear, title = '日志', headerExtra }: LogConsoleProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  // 鼠标是否在日志区域内：Ctrl+A 只在"人在日志区操作"时拦截
+  const hoverRef = useRef(false)
 
   // 自动滚动到底部
   useEffect(() => {
@@ -45,18 +35,35 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     }
   }, [logs])
 
-  // Ctrl+A 全选日志区内所有文本
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
-      e.preventDefault()
+  // Ctrl+A 全选日志区内所有文本。
+  // 用 document 级监听：点击日志区后焦点可能落在 body/其他控件上，只挂在容器上的
+  // onKeyDown 不会触发，浏览器默认的"全选整页"就会把日志区外的内容一起选中。
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+      if (e.key.toLowerCase() !== 'a') return
       const el = scrollRef.current
       if (!el) return
+      // 正在输入框/下拉里操作时不拦截
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return
+      }
+      // 仅当鼠标悬停在日志区，或焦点在日志区内时，把全选范围限定为日志内容
+      if (!hoverRef.current && !el.contains(document.activeElement)) return
+      e.preventDefault()
       const range = document.createRange()
       range.selectNodeContents(el)
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
+      el.focus({ preventScroll: true })
     }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
   // Ctrl+C 复制选中文本
@@ -66,7 +73,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     e.preventDefault()
     const lastLog = logs[logs.length - 1]
     if (lastLog) {
-      e.clipboardData.setData('text/plain', `[${formatTime(lastLog.timestamp)}] [${levelTag[lastLog.level].trim()}] ${lastLog.message}`)
+      e.clipboardData.setData('text/plain', formatLogLine({ ...lastLog, source: normalizeLogSource(lastLog.source) }))
     }
   }, [logs])
 
@@ -79,9 +86,9 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     const savePath = await window.electron?.saveFileDialog?.(`log_${ts}.log`)
     if (!savePath) return
 
-    const content = logs.map((log) =>
-      `[${formatTime(log.timestamp)}] [${levelTag[log.level].trim()}] ${log.message}`
-    ).join('\n')
+    const content = logs
+      .map((log) => formatLogLine({ ...log, source: normalizeLogSource(log.source) }))
+      .join('\n')
 
     const base64 = btoa(unescape(encodeURIComponent(content)))
     const { api } = await import('@/services/api')
@@ -89,6 +96,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     await client.post('/api/files/save', { file_path: savePath, data: base64 })
 
     useNotificationStore.getState().push({
+      source: 'system',
       type: 'success',
       title: '日志已保存',
       message: savePath.split(/[\\/]/).pop() ?? savePath,
@@ -133,8 +141,14 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
         <div
           ref={scrollRef}
           tabIndex={0}
-          onKeyDown={handleKeyDown}
           onCopy={handleCopy}
+          onMouseEnter={() => {
+            hoverRef.current = true
+          }}
+          onMouseLeave={() => {
+            hoverRef.current = false
+          }}
+          onMouseDown={() => scrollRef.current?.focus()}
           className="h-full overflow-y-auto px-3 pb-2 font-mono text-xs leading-relaxed outline-none"
         >
           {logs.length === 0 ? (
@@ -144,12 +158,12 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
             </div>
           ) : (
             logs.map((log, i) => (
-              <div key={i} className="flex gap-2 py-0.5">
-                <span className="shrink-0 text-muted-foreground/60">{formatTime(log.timestamp)}</span>
-                <span className={cn('shrink-0 font-bold', levelColor[log.level])}>
-                  [{levelTag[log.level]}]
-                </span>
-                <span className={levelColor[log.level]}>{log.message}</span>
+              <div key={i} className="break-words py-0.5">
+                <span className="mr-2 text-muted-foreground/60">{formatLogTime(log.timestamp)}</span>
+                <span className={cn('font-bold', levelColor[LOG_LEVEL_META[log.level].tone])}>
+                  [{LOG_LEVEL_META[log.level].tag}]
+                </span>{' '}
+                <span className={levelColor[LOG_LEVEL_META[log.level].tone]}>{log.message}</span>
               </div>
             ))
           )}

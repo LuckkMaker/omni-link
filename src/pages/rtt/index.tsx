@@ -75,6 +75,7 @@ export default function RttPage() {
       }
     } catch (e) {
       pushNotification({
+        source: 'rtt',
         type: 'error', title: '设备控制失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
@@ -88,7 +89,8 @@ export default function RttPage() {
     if (!uid || resetPendingRef.current) return // 防抖：避免连点并发多次复位
     resetPendingRef.current = true
     const notifId = pushNotification({
-      type: 'progress', title: '正在复位目标...',
+      source: 'rtt',
+      type: 'progress', title: '正在复位目标',
       message: '复位芯片并运行固件',
     })
     try {

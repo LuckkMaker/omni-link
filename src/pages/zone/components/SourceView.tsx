@@ -572,6 +572,7 @@ export function SourceView({ uid }: SourceViewProps) {
       const tab = watchTabs.find((t) => t.id === tabId)
       const added = tab ? addWatchItemToTab(tabId, word) : false
       useNotificationStore.getState().push({
+        source: 'zone',
         type: added ? 'success' : 'warning',
         title: added ? `已添加到 ${tab?.name ?? 'Watch'}` : '已在 Watch 列表中',
         message: word,
@@ -1217,8 +1218,9 @@ export function SourceView({ uid }: SourceViewProps) {
           // 源文件不可读（如 ELF 来自其他机器，路径在本机不存在）：源码窗保持空白，
           // 通过全局通知提示，不显示红色错误覆盖层
           useNotificationStore.getState().push({
+            source: 'zone',
             type: 'warning',
-            title: '源文件不可用',
+            title: '无法打开源文件',
             message: res.error ?? '源码读取失败',
             autoClose: true,
             autoCloseDelay: 5000,
@@ -1228,6 +1230,7 @@ export function SourceView({ uid }: SourceViewProps) {
       .catch((e) => {
         if (cancelled) return
         useNotificationStore.getState().push({
+          source: 'zone',
           type: 'warning',
           title: '源码读取失败',
           message: e instanceof Error ? e.message : '源码读取失败',

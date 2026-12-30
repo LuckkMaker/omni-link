@@ -1,26 +1,18 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Bell, Usb, ChevronDown, Check, CheckCircle2, AlertTriangle, XCircle, Info, Loader2, Trash2, X, Copy, ArrowDownToLine, ArrowUpFromLine, Activity, BugPlay, BugOff } from 'lucide-react'
+import { Bell, Usb, ChevronDown, Check, CheckCircle2, AlertTriangle, XCircle, Info, Loader2, Trash2, X, Copy, ArrowDownToLine, ArrowUpFromLine, Activity, BugPlay, BugOff, Cpu } from 'lucide-react'
 import { useProbeStore, SPEED_OPTIONS, type DebugInterface } from '@/stores/probe.store'
+import { useEspStore } from '@/stores/esp.store'
+import { useDeviceSelection } from '@/stores/device.store'
 import { useNotificationStore, type Notification } from '@/stores/notification.store'
 import { useRttStore } from '@/stores/rtt.store'
 import { useMonitorStore } from '@/stores/monitor.store'
 import { useZoneStore } from '@/stores/zone.store'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
-
-const typeConfig = {
-  info: { icon: Info, color: 'text-blue-400' },
-  success: { icon: CheckCircle2, color: 'text-green-600 dark:text-green-400' },
-  warning: { icon: AlertTriangle, color: 'text-yellow-400' },
-  error: { icon: XCircle, color: 'text-red-400' },
-  progress: { icon: Loader2, color: 'text-blue-400' },
-} as const
-
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`
-}
+import { NOTIFICATION_TYPE_META } from '@/lib/notificationMeta'
+import { formatNotificationCopy, notificationBody } from '@/lib/notificationFormat'
+import { formatLogTime } from '@/lib/logFormat'
 
 /** 复制文本到剪贴板（优先 Clipboard API，失败回退 execCommand） */
 async function copyText(text: string): Promise<boolean> {
@@ -136,7 +128,7 @@ function NotificationHistory() {
   }
 
   const copyOne = async (n: Notification) => {
-    const text = `${n.title}${n.message ? `\n${n.message}` : ''}\n[${formatTime(n.timestamp)}]`
+    const text = formatNotificationCopy(n)
     if (await copyText(text)) flashCopied(n.id)
   }
 
@@ -171,15 +163,15 @@ function NotificationHistory() {
           </div>
         ) : (
           history.map((n) => {
-            const config = typeConfig[n.type]
+            const config = NOTIFICATION_TYPE_META[n.type]
             const Icon = config.icon
             return (
               <div key={n.id} className="group flex items-start gap-2 px-3 py-2 border-b border-border/50 last:border-b-0 hover:bg-muted/30 transition-colors">
-                <Icon className={cn('mt-0.5 size-3.5 shrink-0', config.color, n.type === 'progress' && 'animate-spin')} />
+                <Icon className={cn('mt-0.5 size-3.5 shrink-0', config.historyColor, n.type === 'progress' && 'animate-spin')} />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-medium">{n.title}</div>
-                  {n.message && <div className="text-xs text-muted-foreground mt-0.5 break-words">{n.message}</div>}
-                  <div className="text-[10px] text-muted-foreground/60 mt-0.5">{formatTime(n.timestamp)}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 break-words">{notificationBody(n)}</div>
+                  <div className="text-[10px] text-muted-foreground/60 mt-0.5">{formatLogTime(n.timestamp)}</div>
                 </div>
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button
@@ -219,6 +211,17 @@ export function StatusBar() {
   const setPendingSpeed = useProbeStore((s) => s.setPendingSpeed)
   const selectedUid = useProbeStore((s) => s.selectedUid)
   const probes = useProbeStore((s) => s.probes)
+  const activeKind = useDeviceSelection((s) => s.activeKind)
+  const espChannels = useEspStore((s) => s.channels)
+  const espSelectedUid = useEspStore((s) => s.selectedUid)
+  const espInfo = useEspStore((s) => s.info)
+  const espIdentifying = useEspStore((s) => s.identifying)
+  const espSelected = espChannels.find((c) => c.uid === espSelectedUid) ?? null
+  const espConnected = Boolean(espSelected && espInfo)
+  // Zone 会话绑定的探针优先：会话启动后状态栏必须跟随会话探针，
+  // 不能因探针列表瞬态变化（Windows WinUSB 独占导致枚举短暂缺失）显示成未连接
+  const zoneSessionUid = useZoneStore((s) => s.sessionUid)
+  const zoneSessionStatus = useZoneStore((s) => s.sessionStatus)
   const { history, historyVisible, toggleHistory } = useNotificationStore()
 
   // RTT 统计信息（运行时显示在中间）
@@ -239,9 +242,19 @@ export function StatusBar() {
   const monSampleCount = useMonitorStore((s) => s.samples.length)
   const monTransport = useMonitorStore((s) => s.transport)
 
-  const probe = probes.find((p) => p.uid === selectedUid) ?? null
-  const isConnected = probe?.state === 'connected'
-  const isConnecting = probe?.state === 'connecting'
+  const activeUid = zoneSessionUid ?? selectedUid
+  const probe = probes.find((p) => p.uid === activeUid) ?? null
+  // 会话已绑定但探针条目暂缺（独占/重连瞬间）：按会话状态保持"已连接"，避免误报 Disconnected
+  const sessionBound = zoneSessionUid !== null
+  // 会话进行中（connecting/active）即视为持有连接：避免探针列表快照/瞬态事件
+  // 把该探针状态覆盖成非 connected 时，状态栏误报 Disconnected
+  const sessionHoldsProbe = sessionBound && zoneSessionStatus !== 'idle'
+  const isConnected = probe
+    ? probe.state === 'connected' || sessionHoldsProbe
+    : sessionBound
+  const isConnecting =
+    !isConnected &&
+    (probe?.state === 'connecting' || (sessionBound && zoneSessionStatus === 'connecting'))
   const speedLabel = SPEED_OPTIONS.find((s) => s.value === pendingSpeed)?.label ?? `${pendingSpeed} Hz`
   const interfaceDisabled = isConnected || isConnecting
 
@@ -251,7 +264,7 @@ export function StatusBar() {
   const zoneState = useZoneStore((s) => s.state)
   const zonePc = useZoneStore((s) => s.pc)
   const zoneBusy = useZoneStore((s) => s.busy)
-  const zoneSession = useZoneStore((s) => s.sessionStatus)
+  const zoneSession = zoneSessionStatus
   // 基于会话生命周期描述状态，区分「会话未启动」与「目标已连接」：
   // connecting/busy → 连接中；active → 目标 halted/running；idle → 无会话
   const zoneConnecting = zoneSession === 'connecting' || zoneBusy
@@ -277,6 +290,39 @@ export function StatusBar() {
     <div className="flex h-6 items-center justify-between border-t border-statusbar-border bg-statusbar px-1 text-xs text-statusbar-foreground select-none shrink-0">
       {/* 左侧：目标设备连接状态（最前） + 接口/速度 + RTT 统计（紧凑内联） */}
       <div className="flex items-center gap-0.5">
+        {activeKind === 'esp' ? (
+          <>
+            <div className="flex items-center gap-1 px-2">
+              {espIdentifying ? (
+                <Loader2 className="size-3 animate-spin text-statusbar-foreground/80" />
+              ) : espConnected ? (
+                <Usb className="size-3 text-green-600 dark:text-green-400" />
+              ) : (
+                <Usb className="size-3 text-statusbar-foreground/40" />
+              )}
+              <span className={espConnected ? 'text-statusbar-foreground/80' : 'text-statusbar-foreground/50'}>
+                {espIdentifying ? 'Connecting...' : espConnected ? 'Connected' : 'Disconnected'}
+              </span>
+            </div>
+            <div className="w-px h-3 bg-statusbar-foreground/20" />
+            <div className="flex items-center gap-1 px-2" title="ESP USB Serial/JTAG">
+              <Cpu className="size-3 text-statusbar-foreground/70" />
+              <span className="text-statusbar-foreground/80">
+                {espSelected ? `ESP · ${espSelected.port}` : '未发现 ESP 设备'}
+              </span>
+            </div>
+            {espConnected && (
+              <>
+                <div className="w-px h-3 bg-statusbar-foreground/20" />
+                <div className="flex items-center gap-2 px-2 font-mono text-[10px] text-statusbar-foreground/70">
+                  <span>{espInfo?.chip_type?.replace(/\s*\(.*\)/, '') || 'ESP'}</span>
+                  {espInfo?.flash_size && <span>{espInfo.flash_size}</span>}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+        <>
         {/* 目标设备连接状态（置前） */}
         <div className="flex items-center gap-1 px-2">
           {isConnecting ? (
@@ -403,9 +449,15 @@ export function StatusBar() {
               </div>
             )}
             <div className="flex items-center gap-1 px-2" title={t('status.sampleMode', {
-              mode: monTransport === 'rtt' ? t('status.sampleModeRtt') : t('status.sampleModeHss'),
+              mode: monTransport === 'rtt'
+                ? t('status.sampleModeRtt')
+                : monTransport === 'rtt_plus'
+                  ? t('status.sampleModeRttPlus')
+                  : t('status.sampleModeHss'),
             })}>
-              <span className="text-statusbar-foreground/60 text-[10px]">{monTransport === 'rtt' ? 'RTT' : 'HSS'}</span>
+              <span className="text-statusbar-foreground/60 text-[10px]">
+                {monTransport === 'rtt' ? 'RTT' : monTransport === 'rtt_plus' ? 'RTT+' : 'HSS'}
+              </span>
             </div>
             <div className="flex items-center gap-1 px-2" title={t('status.sampleRate', { rate: monRateHz, actual: monActualRateHz.toFixed(1) })}>
               <span className="text-statusbar-foreground/60 text-[10px]">{monRateHz >= 1000 ? `${monRateHz / 1000}kHz` : `${monRateHz}Hz`}</span>
@@ -434,6 +486,8 @@ export function StatusBar() {
               <span className="text-statusbar-foreground/60 text-[10px] font-mono">{monSampleCount} pts</span>
             </div>
           </>
+        )}
+        </>
         )}
       </div>
 

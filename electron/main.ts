@@ -5,10 +5,13 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, nativeTheme } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
+import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
+import { ServiceBridge } from './service-bridge'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
+let espBridge: ServiceBridge | null = null
 
 // 启动窗口（Splash）状态：解码完成 + 主窗口就绪 + 应用页面首帧完成 后才关闭
 let splashWindow: BrowserWindow | null = null
@@ -31,6 +34,16 @@ function getPackageAuthor(): string {
   } catch {
     return ''
   }
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch] as string))
 }
 
 function createSplashWindow(): void {
@@ -140,10 +153,38 @@ function createWindow(): void {
     mainReady = true
     mainWindow?.show()
     maybeCloseSplash()
-    // 兜底：应用页面迟迟未上报首帧时，最多再等 6s 强制关闭，避免卡在启动窗口
+    // 开发态 Vite 冷启动可能明显超过 6s；启动页必须保留到 React 真正上报首帧，
+    // 否则会提前关掉启动页，露出尚未渲染的空白主窗口。
     setTimeout(() => {
-      if (!splashDone || !appReady) closeSplash()
+      if (!appReady) {
+        console.warn('[Main] renderer has not reported app:ready yet; keeping splash visible')
+      }
     }, 6000)
+  })
+
+  const showRendererLoadError = (title: string, detail: string): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    console.error(`[Main] ${title}: ${detail}`)
+    const html = `<!doctype html><meta charset="utf-8"><title>OMNI Link</title>` +
+      `<body style="font-family:Segoe UI,Microsoft YaHei,sans-serif;padding:32px;color:#222">` +
+      `<h2 style="margin:0 0 12px">OMNI Link 页面加载失败</h2>` +
+      `<p style="white-space:pre-wrap;color:#666">${escapeHtml(title)}\n${escapeHtml(detail)}</p>` +
+      `</body>`
+    mainReady = true
+    appReady = true
+    mainWindow.show()
+    void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      .finally(() => maybeCloseSplash())
+  }
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    // -3 (ERR_ABORTED) is a normal navigation cancellation (e.g. dev reloads).
+    if (!isMainFrame || errorCode === -3) return
+    showRendererLoadError('页面加载失败', `${errorDescription} (${errorCode})\n${validatedURL}`)
+  })
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return
+    showRendererLoadError('渲染进程异常退出', details.reason)
   })
 
   // 自绘标题栏：窗口最大化状态同步给渲染进程（切换最大化/还原图标）
@@ -172,6 +213,17 @@ async function startPythonBackend(): Promise<void> {
   }
 }
 
+/** Start this app's own ESP backend without blocking or affecting the ARM/link path. */
+async function startEspBackend(): Promise<void> {
+  espBridge = new ServiceBridge({ service: 'esp', protocol: 1, label: 'ESP' })
+  try {
+    const port = await espBridge.start()
+    console.log(`[ESP Backend] started on port ${port}`)
+  } catch (err) {
+    console.error('[ESP Backend] failed to start:', err)
+  }
+}
+
 /**
  * 解析随安装包分发的 tools/ 目录。
  * 生产：<安装目录>/tools（electron-builder extraFiles 复制到应用根）。
@@ -182,6 +234,52 @@ function resolveToolsDir(): string | null {
     ? [join(process.resourcesPath, '..', 'tools')]
     : [join(process.cwd(), 'tools'), join(__dirname, '..', '..', 'tools')]
   return candidates.find((path) => existsSync(path)) ?? null
+}
+
+/** 读取 OMNI CLI 安装包写入的安装目录（HKCU\Software\OMNI\CLI\InstallDir） */
+function readCliInstallDirFromRegistry(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'reg',
+      ['query', 'HKCU\\Software\\OMNI\\CLI', '/v', 'InstallDir'],
+      { windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) {
+          resolve(null)
+          return
+        }
+        const match = stdout.match(/InstallDir\s+REG_SZ\s+(.+)/)
+        resolve(match ? match[1].trim() : null)
+      }
+    )
+  })
+}
+
+/** 查找 OMNI CLI 安装目录：注册表 → 默认安装路径 */
+async function resolveCliInstallDir(): Promise<string | null> {
+  const candidates: string[] = []
+  const regDir = await readCliInstallDirFromRegistry()
+  if (regDir) candidates.push(regDir)
+  if (process.env.LOCALAPPDATA) {
+    candidates.push(join(process.env.LOCALAPPDATA, 'Programs', 'OMNI CLI'))
+  }
+  return candidates.find((dir) => existsSync(join(dir, 'bin', 'omni.exe'))) ?? null
+}
+
+/** 启动独立进程并等待 spawn 结果（detached 时 ENOENT 等错误是异步事件，需监听） */
+function spawnDetached(cmd: string, args: string[], cwd: string, windowsHide: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(cmd, args, { cwd, detached: true, stdio: 'ignore', windowsHide })
+      child.once('error', () => resolve(false))
+      child.once('spawn', () => {
+        child.unref()
+        resolve(true)
+      })
+    } catch {
+      resolve(false)
+    }
+  })
 }
 
 interface DialogOptions {
@@ -255,8 +353,16 @@ app.whenReady().then(async () => {
   // 生产模式下数据库会写入该用户可写目录（避免 Program Files 只读问题）
   // 开发模式下若未设置该变量，Python 仍会使用源码目录下 data/devices.db
   process.env.OMNI_DATA_DIR = app.getPath('userData')
+  // D42: keep the backend registry per owner instead of overwriting CLI state.
+  if (!process.env.OMNI_STATE_DIR) {
+    process.env.OMNI_STATE_DIR = join(app.getPath('userData'), 'backend-state', 'link')
+  }
+  if (!process.env.OMNI_ESP_STATE_DIR) {
+    process.env.OMNI_ESP_STATE_DIR = join(app.getPath('userData'), 'backend-state', 'esp')
+  }
 
   await startPythonBackend()
+  void startEspBackend()
 
   // IPC: 获取 Python 后端端口
   ipcMain.handle('python:get-port', () => {
@@ -272,6 +378,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('python:restart', async () => {
     if (!pythonBridge) pythonBridge = new PythonBridge()
     return pythonBridge.restart()
+  })
+  ipcMain.handle('esp:get-port', () => espBridge?.getPort() ?? null)
+  ipcMain.handle('esp:status', () => {
+    return espBridge?.getStatus() ?? { running: false, port: null, error: null }
   })
 
   // IPC: 写入剪贴板文本
@@ -299,6 +409,55 @@ app.whenReady().then(async () => {
   })
   ipcMain.on('window:close', (event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+
+  // IPC: 在独立终端窗口中启动 OMNI CLI Shell（与安装包创建的「OMNI CLI Shell」快捷方式一致）
+  ipcMain.handle('cli:launch', async () => {
+    if (process.platform !== 'win32') return { ok: false, error: 'unsupported-platform' }
+    const installDir = await resolveCliInstallDir()
+    if (!installDir) return { ok: false, error: 'cli-not-installed' }
+
+    const powershell = join(
+      process.env.SystemRoot ?? 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe'
+    )
+    const shellScript = join(installDir, 'omni-shell.ps1')
+    const hasShellScript = existsSync(shellScript)
+    // OMNI CLI 是独立安装的工具，默认使用它自己 `backend install` 的后端。
+    // 从应用启动时也不注入应用后端的端口，避免 CLI 与应用后端生命周期耦合。
+    const shellPath = shellScript.replace(/'/g, "''")
+    const baseArgs = hasShellScript
+      ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command',
+         `& '${shellPath}' -NoTerminal`]
+      : [
+          '-NoLogo',
+          '-NoExit',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          // 旧版 CLI 安装目录没有 omni-shell.ps1：直接打开已把 bin 加入 PATH 的 PowerShell
+          `$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
+        ]
+
+    // 优先用 Windows Terminal 打开一个新窗口（-w new 保证窗口在前台弹出）。
+    // 注意两点：
+    // 1) windowsHide 必须为 false：为 true 时 STARTUPINFO 带 SW_HIDE，WT 冷启动会把窗口隐藏甚至直接退出，表现为点了没反应
+    // 2) 不能直接 spawn powershell：detached 会带 DETACHED_PROCESS，不创建控制台窗口
+    const startedInWt = await spawnDetached(
+      'wt.exe',
+      ['-w', 'new', 'new-tab', '--title', 'OMNI CLI Shell', '-d', installDir, powershell, ...baseArgs],
+      installDir,
+      false
+    )
+    if (startedInWt) return { ok: true }
+
+    // 回退：用 cmd start 打开一个新的控制台窗口
+    const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
+    const started = await spawnDetached(cmdExe, ['/c', 'start', '', powershell, ...baseArgs], installDir, false)
+    return started ? { ok: true } : { ok: false, error: 'launch-failed' }
   })
 
   // IPC: 打开文件选择对话框
@@ -351,13 +510,18 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', () => {
+function stopBackends(): void {
   pythonBridge?.stop()
+  espBridge?.stop()
+}
+
+app.on('window-all-closed', () => {
+  stopBackends()
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
 
 app.on('before-quit', () => {
-  pythonBridge?.stop()
+  stopBackends()
 })

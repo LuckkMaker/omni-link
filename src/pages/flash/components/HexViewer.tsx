@@ -103,16 +103,18 @@ export function HexToolbar({
     const addr = parseInt(trimmed, 16)
     if (isNaN(addr) || addr < 0) {
       useNotificationStore.getState().push({
+        source: 'flash',
         type: 'warning',
-        title: '地址无效',
+        title: '无法跳转地址',
         message: '请输入有效的十六进制地址',
       })
       return
     }
     if (addr < baseAddress || addr > endAddress) {
       useNotificationStore.getState().push({
+        source: 'flash',
         type: 'warning',
-        title: '地址超出范围',
+        title: '无法跳转地址',
         message: `有效范围 ${formatHexAddr(baseAddress)} ~ ${formatHexAddr(endAddress)}`,
       })
       return
@@ -154,7 +156,7 @@ export function HexToolbar({
               setJumpAddr(filtered)
             }}
             onKeyDown={(e) => e.key === 'Enter' && handleJump()}
-            placeholder="08000000"
+            placeholder={baseAddress.toString(16).toUpperCase().padStart(8, '0')}
             spellCheck={false}
             autoComplete="off"
             className="h-6 w-20 bg-transparent px-1.5 font-mono text-xs outline-none"

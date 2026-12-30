@@ -84,6 +84,9 @@ interface Props {
   onCollapse?: () => void
   /** 鼠标游标位置的采样值及索引（JScope 风格：Value/MA 列显示游标位置的值） */
   cursorData?: { values: Map<string, number | null>; sampleIndex: number } | null
+  /** 当前左侧 Y 轴刻度对应的变量 */
+  yAxisVarId?: string | null
+  onYAxisChange?: (varId: string) => void
 }
 
 /**
@@ -93,7 +96,7 @@ interface Props {
  * 其中 Min/Max/Moving Average/Y Resolution 属通道显示配置（ChannelConfig）。
  * Y 偏移/Y 缩放/触发 放在每行的"展开二级区"中，避免列过多导致横向滚动。
  */
-export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
+export function WatchPanel({ uid, onCollapse, cursorData, yAxisVarId = null, onYAxisChange }: Props) {
   const variables = useMonitorStore((s) => s.variables)
   const channels = useMonitorStore((s) => s.channels)
   // samples 引用稳定（高频可变缓冲），依赖版本号触发重渲染以读取最新数据
@@ -106,53 +109,88 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
   const expandArrayGroup = useMonitorStore((s) => s.expandArrayGroup)
   const collapseArrayGroup = useMonitorStore((s) => s.collapseArrayGroup)
   const removeArrayGroup = useMonitorStore((s) => s.removeArrayGroup)
-  const yNormalized = useMonitorStore((s) => s.yNormalized)
+  const sharedYAxis = useMonitorStore((s) => s.sharedYAxis)
   const pushNotification = useNotificationStore((s) => s.push)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
+  const visibleVars = variables.filter((v) => channels.find((c) => c.varId === v.id)?.visible ?? true)
+  const effectiveYAxisId = yAxisVarId && visibleVars.some((v) => v.id === yAxisVarId)
+    ? yAxisVarId
+    : visibleVars[0]?.id
 
   // ── 通道实时统计（当前值/均值/峰峰值，基于全部已采数据，400ms 节流重算）──
   const [chanStats, setChanStats] = useState<Map<string, { cur: number | null; mean: number | null; pp: number | null }>>(new Map())
   const lastStatsAtRef = useRef(0)
+  const statsConfigKeyRef = useRef('')
+  const statsAccRef = useRef<{
+    varsKey: string
+    count: number
+    lastSample: SamplePoint | null
+    map: Map<string, { sum: number; cnt: number; min: number; max: number; cur: number | null }>
+  }>({ varsKey: '', count: 0, lastSample: null, map: new Map() })
   /** Stats 列显示模式（表头下拉选择）：均值 or 峰峰值 */
   const [statsMode, setStatsMode] = useState<'avg' | 'pp'>('avg')
   useEffect(() => {
     if (samplesVersion === 0) return
-    const now = performance.now()
-    if (now - lastStatsAtRef.current < 400) return
-    lastStatsAtRef.current = now
     const buf = samples
     if (buf.length === 0) {
+      statsAccRef.current = { varsKey: '', count: 0, lastSample: null, map: new Map() }
       setChanStats(new Map())
       return
     }
+    const acc = statsAccRef.current
+    const varsKey = variables.map((v) => v.id).join(',')
+    const configKey = `${varsKey}|${channels.filter((c) => c.visible).map((c) => c.varId).join(',')}`
+    const configChanged = configKey !== statsConfigKeyRef.current
+    statsConfigKeyRef.current = configKey
+    // 增量累计：只处理上次之后的新样本；ring buffer 从头部裁剪、清空或
+    // 加载历史后旧游标失效，此时从当前缓冲重建一次。
+    const canContinue = acc.varsKey === varsKey &&
+      acc.count > 0 && acc.count <= buf.length &&
+      buf[acc.count - 1] === acc.lastSample
+    if (!canContinue) {
+      acc.map.clear()
+      acc.count = 0
+    }
+    acc.varsKey = varsKey
+    for (let i = acc.count; i < buf.length; i++) {
+      const vals = buf[i].values
+      for (let k = 0; k < vals.length; k++) {
+        const item = vals[k]
+        const v = item.value
+        if (v === null || typeof v !== 'number') continue
+        let st = acc.map.get(item.id)
+        if (!st) {
+          st = { sum: 0, cnt: 0, min: Infinity, max: -Infinity, cur: null }
+          acc.map.set(item.id, st)
+        }
+        st.sum += v
+        st.cnt += 1
+        if (v < st.min) st.min = v
+        if (v > st.max) st.max = v
+        st.cur = v
+      }
+    }
+    acc.count = buf.length
+    acc.lastSample = buf[buf.length - 1] ?? null
+    // 统计表最多 2.5 Hz 刷新；配置变化（显示通道变化）时立即刷新。
+    const now = performance.now()
+    if (!configChanged && now - lastStatsAtRef.current < 400) return
+    lastStatsAtRef.current = now
     const stats = new Map<string, { cur: number | null; mean: number | null; pp: number | null }>()
     for (const ch of channels) {
       if (!ch.visible) continue
-      let sum = 0, cnt = 0
-      let min = Infinity, max = -Infinity
-      let cur: number | null = null
-      for (let i = 0; i < buf.length; i++) {
-        const vals = buf[i].values
-        let v: number | null = null
-        for (let k = 0; k < vals.length; k++) {
-          if (vals[k].id === ch.varId) { v = vals[k].value; break }
-        }
-        if (v === null || typeof v !== 'number') continue
-        sum += v; cnt++
-        if (v < min) min = v
-        if (v > max) max = v
-        cur = v
-      }
+      const st = acc.map.get(ch.varId)
+      if (!st) continue
       stats.set(ch.varId, {
-        cur,
-        mean: cnt > 0 ? sum / cnt : null,
-        pp: min !== Infinity && max !== -Infinity ? max - min : null,
+        cur: st.cur,
+        mean: st.cnt > 0 ? st.sum / st.cnt : null,
+        pp: st.min !== Infinity && st.max !== -Infinity ? st.max - st.min : null,
       })
     }
     setChanStats(stats)
-  }, [samplesVersion, samples, channels])
+  }, [samplesVersion, samples, channels, variables])
 
   // JScope 风格：Value 列只显示游标位置的采样值，不显示实时值
   // 鼠标离开波形图后保留最后游标位置的值（cursorData 不会被重置为 null）
@@ -187,7 +225,8 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
       const msg = e instanceof Error ? e.message : String(e)
       if (status !== 404 && !/404|not found/i.test(msg)) {
         pushNotification({
-          type: 'error', title: '移除失败',
+          source: 'monitor',
+          type: 'error', title: '移除变量失败',
           message: msg,
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -239,7 +278,8 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
     const val = parseInt(editValue, editValue.startsWith('0x') ? 16 : 10)
     if (isNaN(val)) {
       pushNotification({
-        type: 'warning', title: '无效的值', message: '请输入十进制或 0x 前缀的十六进制',
+        source: 'monitor',
+        type: 'warning', title: '无法写入变量', message: '请输入十进制或 0x 前缀的十六进制',
         autoClose: true, autoCloseDelay: 3000,
       })
       return
@@ -249,7 +289,8 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
       setEditingId(null)
     } catch (e) {
       pushNotification({
-        type: 'error', title: '写入失败',
+        source: 'monitor',
+        type: 'error', title: '写入变量失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -300,6 +341,7 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
                 </select>
               </th>
               <th className="border border-border px-1 py-1 text-center font-medium w-16">Y Res</th>
+              <th className="border border-border px-1 py-1 text-center font-medium w-14" title="独立 Y 轴的垂直偏移（单位：格）">Y Off</th>
               <th className="border border-border px-1 py-1 text-center font-medium w-36">Trigger</th>
               <th className="border border-border px-1 py-1 text-center font-medium w-10">More</th>
             </tr>
@@ -307,7 +349,7 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
           <tbody>
             {variables.length === 0 ? (
               <tr>
-                <td colSpan={13} className="border border-border px-2 py-4 text-center text-xs text-muted-foreground">
+                <td colSpan={14} className="border border-border px-2 py-4 text-center text-xs text-muted-foreground">
                   暂无监视变量
                 </td>
               </tr>
@@ -359,6 +401,21 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
                       <span className={cn('truncate', subElemGroup && 'text-muted-foreground')}>
                         {v.name}
                       </span>
+                      <button
+                        className={cn(
+                          'ml-1 shrink-0 rounded border px-1 text-[10px] leading-4 transition-colors',
+                          v.id === effectiveYAxisId
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onYAxisChange?.(v.id)
+                        }}
+                        title="设为左侧 Y 轴刻度对应的变量（所有通道仍按自己的量程绘制）"
+                      >
+                        Y
+                      </button>
                       {arrGroup && !arrGroup.expanded && (
                         <span className="shrink-0 ml-1 text-[10px] text-muted-foreground">+{arrGroup.elemCount - 1}</span>
                       )}
@@ -401,38 +458,38 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
                       />
                     ) : !hasCursor ? '—' : val === null ? 'N/A' : val}
                   </td>
-                  {/* Min（null=自适应；归一化模式下不参与显示，禁用编辑） */}
+                  {/* Min/Max：独立 Y 轴模式下两者都填写时为该通道固定量程 */}
                   <td className="border border-border px-0.5 py-1">
                     <input
                       type="number"
                       className={cn(
                         'h-5 w-full bg-transparent text-center font-mono text-[11px] outline-none rounded',
-                        yNormalized
+                        sharedYAxis
                           ? 'cursor-not-allowed opacity-40'
                           : 'focus:bg-background focus:ring-1 focus:ring-primary',
                       )}
                       value={ch?.min ?? ''}
                       onChange={(e) => setChannel(v.id, { min: e.target.value === '' ? null : Number(e.target.value) })}
-                      disabled={yNormalized}
+                      disabled={sharedYAxis}
                       placeholder="自动"
-                      title={yNormalized ? 'Y 轴归一化模式下按通道独立缩放，Min/Max 不生效（关闭归一化后可编辑）' : 'Y 轴最小值（空=跟随自适应）'}
+                      title={sharedYAxis ? '共享 Y 轴模式下不使用每通道 Min/Max' : '该通道固定 Y 量程的最小值；Min/Max 都填写后生效（空=自动）'}
                     />
                   </td>
-                  {/* Max（null=自适应；归一化模式下不参与显示，禁用编辑） */}
+                  {/* Max（null=自适应；与 Min 同时填写时固定该通道量程） */}
                   <td className="border border-border px-0.5 py-1">
                     <input
                       type="number"
                       className={cn(
                         'h-5 w-full bg-transparent text-center font-mono text-[11px] outline-none rounded',
-                        yNormalized
+                        sharedYAxis
                           ? 'cursor-not-allowed opacity-40'
                           : 'focus:bg-background focus:ring-1 focus:ring-primary',
                       )}
                       value={ch?.max ?? ''}
                       onChange={(e) => setChannel(v.id, { max: e.target.value === '' ? null : Number(e.target.value) })}
-                      disabled={yNormalized}
+                      disabled={sharedYAxis}
                       placeholder="自动"
-                      title={yNormalized ? 'Y 轴归一化模式下按通道独立缩放，Min/Max 不生效（关闭归一化后可编辑）' : 'Y 轴最大值（空=跟随自适应）'}
+                      title={sharedYAxis ? '共享 Y 轴模式下不使用每通道 Min/Max' : '该通道固定 Y 量程的最大值；Min/Max 都填写后生效（空=自动）'}
                     />
                   </td>
                   {/* Moving Average（显示游标位置处的 SMA 计算值；窗口配置在"更多"菜单） */}
@@ -456,16 +513,37 @@ export function WatchPanel({ uid, onCollapse, cursorData }: Props) {
                   {/* Y Resolution（1-2-5 序列选择，0=自动）*/}
                   <td className="border border-border px-0.5 py-1">
                     <select
-                      className="h-5 w-full bg-transparent text-center font-mono text-[11px] outline-none focus:bg-background focus:ring-1 focus:ring-primary rounded cursor-pointer"
+                      className={cn(
+                        'h-5 w-full bg-transparent text-center font-mono text-[11px] outline-none focus:bg-background focus:ring-1 focus:ring-primary rounded cursor-pointer',
+                        sharedYAxis && 'cursor-not-allowed opacity-40',
+                      )}
                       value={ch?.yResolution ?? 0}
                       onChange={(e) => setChannel(v.id, { yResolution: Number(e.target.value) })}
-                      title="Y 轴分辨率（每格代表的数值，0=自动）"
+                      disabled={sharedYAxis}
+                      title={sharedYAxis ? '共享 Y 轴模式下不使用每通道 Y Res' : '该通道独立 Y 轴每格代表的数值，0=按数据范围自动（上下留边距居中显示）'}
                     >
                       <option value={0}>自动</option>
                       {Y_RESOLUTION_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
                       ))}
                     </select>
+                  </td>
+                  {/* Y Offset（独立 Y 轴垂直偏移，单位：格） */}
+                  <td className="border border-border px-0.5 py-1">
+                    <input
+                      type="number"
+                      step="0.5"
+                      className={cn(
+                        'h-5 w-full bg-transparent text-center font-mono text-[11px] outline-none rounded',
+                        sharedYAxis
+                          ? 'cursor-not-allowed opacity-40'
+                          : 'focus:bg-background focus:ring-1 focus:ring-primary',
+                      )}
+                      value={ch?.yOffset ?? 0}
+                      onChange={(e) => setChannel(v.id, { yOffset: Number(e.target.value) || 0 })}
+                      disabled={sharedYAxis}
+                      title={sharedYAxis ? '共享 Y 轴模式下不使用每通道偏移' : '该通道的垂直偏移（格）；正数向上，0=居中'}
+                    />
                   </td>
                   {/* Trigger Control：选择触发方式，[电平]时显示阈值输入 */}
                   <td className="border border-border px-0.5 py-1">

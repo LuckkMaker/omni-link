@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } from 'react'
 import { Loader2, AlertCircle } from 'lucide-react'
-import { useZoneStore } from '../store'
+import { useZoneStore, extractApiErrorDetail } from '../store'
 import { useSessionReady } from '../hooks'
 import { useLogStore } from '@/stores/log.store'
 import * as zoneService from '@/services/zone.service'
@@ -18,11 +18,11 @@ const WINDOW_MAX = 32
 const PRELOAD_WINDOWS = 4
 
 // 反汇编诊断日志：写入全局日志区（来源 zone），便于分析 PC 指示丢失 / 源码对应汇编未加载问题。
-// 标记 internal，面向用户的 Console 混合流会过滤，仅保留在全局日志区供排障
-function zoneDbg(level: 'info' | 'warning' | 'error', message: string) {
+// 标记 internal：面向用户的 Console 混合流会过滤，仅保留在全局日志区供排障（默认 DBG 开关打开才显示）
+function zoneDbg(message: string) {
   useLogStore.getState().addLog({
     timestamp: new Date().toISOString(),
-    level,
+    level: 'debug',
     message,
     source: 'zone',
     internal: true,
@@ -164,6 +164,34 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
   // 反汇编从 ELF 读取代码段，仅依赖 ELF 符号，用 elfLoaded 提前加载，无需等待目标连接/会话启动。
   // PC 高亮/自动滚动在会话 active、PC 就绪后由 effect 自动锚定到实际指令。
   const { elfLoaded } = useSessionReady(uid, connected)
+  const elfPathInStore = useZoneStore((s) => s.elfPath)
+  // PC=0 是否可能是合法地址：由 ELF 里是否存在覆盖地址 0 的 section 决定。
+  // 部分芯片 flash 起始于 0x00000000，此时 PC=0 是真实执行地址，不能按"过渡期无效值"跳过。
+  const [codeAtZero, setCodeAtZero] = useState(false)
+  useEffect(() => {
+    if (!elfLoaded || !uid) {
+      setCodeAtZero(false)
+      return
+    }
+    let cancelled = false
+    zoneService
+      .zoneMemoryUsage(uid)
+      .then((usage) => {
+        if (cancelled) return
+        setCodeAtZero(
+          usage.sections.some((s) => s.size > 0 && s.address <= 0 && s.address + s.size > 0)
+        )
+      })
+      .catch(() => {
+        if (!cancelled) setCodeAtZero(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [elfLoaded, uid, elfPathInStore])
+  // PC=0 且 ELF 在 0 地址没有代码 → Reset/halt 过渡期读到的无效值，静默跳过；
+  // 若 ELF 确实从 0 地址开始（flash 基址 0x00000000），则照常反汇编/定位。
+  const pcUsable = pc !== null && pc !== undefined && (pc !== 0 || codeAtZero)
 
   const [rows, setRows] = useState<DisasmRow[]>([])
   const [baseAddress, setBaseAddress] = useState<number | null>(null)
@@ -201,7 +229,7 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       if (!uid || loadingRef.current) return
       const epoch = loadEpochRef.current
       loadingRef.current = true
-      zoneDbg('info', `[Disasm] 分页加载 addr=${hx(addr)} dir=${direction} epoch=${epoch}`)
+      zoneDbg(`反汇编：分页加载 addr=${hx(addr)} dir=${direction} epoch=${epoch}`)
       if (direction === 'replace') setLoading(true)
       else {
         setLoadingMore(true)
@@ -211,10 +239,12 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       // 前插时记录原滚动高度，加载完成后保持当前可视内容不跳动
       if (direction === 'prepend') anchorHeightRef.current = containerRef.current?.scrollHeight ?? 0
       try {
-        const res = await zoneService.zoneDisasm(uid, addr, WINDOW_LEN, WINDOW_MAX)
+        const res = await zoneService.zoneDisasm(
+          uid, addr, WINDOW_LEN, WINDOW_MAX, useZoneStore.getState().elfPath
+        )
         // 期间发生了新的 loadInitial（epoch 变化），本次增量结果已过期，丢弃
         if (epoch !== loadEpochRef.current) {
-          zoneDbg('info', `[Disasm] 分页加载过期丢弃 addr=${hx(addr)} dir=${direction} epoch=${epoch} != ${loadEpochRef.current}`)
+          zoneDbg(`反汇编：分页加载过期丢弃 addr=${hx(addr)} dir=${direction} epoch=${epoch} != ${loadEpochRef.current}`)
           return
         }
         if (!res.success) {
@@ -243,8 +273,12 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
         }
       } catch (e) {
         if (epoch === loadEpochRef.current) {
-          zoneDbg('error', `[Disasm] 分页加载出错 addr=${hx(addr)} dir=${direction} epoch=${epoch}: ${e instanceof Error ? e.message : String(e)}`)
-          setError(e instanceof Error ? e.message : '反汇编失败')
+          // 优先展示后端 detail（如 No ELF loaded / No code at ...），避免只看到
+          // "status code 400" 无法定位是 ELF 未加载、地址无代码还是 capstone 缺失
+          const detail = extractApiErrorDetail(e)
+          const msg = detail ?? (e instanceof Error ? e.message : String(e))
+          zoneDbg(`反汇编：分页加载出错 addr=${hx(addr)} dir=${direction} epoch=${epoch}: ${msg}`)
+          setError(msg)
         }
       } finally {
         if (epoch === loadEpochRef.current) {
@@ -279,7 +313,7 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       loadingRef.current = true
       setLoading(true)
       setError(null)
-      zoneDbg('info', `[Disasm] 初始加载 target=${hx(targetAddr)} epoch=${epoch}`)
+      zoneDbg(`反汇编：初始加载 target=${hx(targetAddr)} epoch=${epoch}`)
       try {
         // 1. 向前预加载若干窗口（从 targetAddr - PRELOAD_WINDOWS*WINDOW_LEN 起）
         const frontStart = Math.max(0, targetAddr - PRELOAD_WINDOWS * WINDOW_LEN)
@@ -287,7 +321,9 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
         let cur = frontStart
         let frontCount = 0
         while (cur >= 0 && cur < targetAddr) {
-          const res = await zoneService.zoneDisasm(uid, cur, WINDOW_LEN, WINDOW_MAX)
+          const res = await zoneService.zoneDisasm(
+            uid, cur, WINDOW_LEN, WINDOW_MAX, useZoneStore.getState().elfPath
+          )
           if (!res.success) break
           const batch = res.rows ?? []
           const count = batch.filter((r) => r.type === 'ins').length
@@ -309,19 +345,19 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
         while (acc.length === 0 || (loadedEnd(acc) !== null && loadedEnd(acc)! <= targetAddr)) {
           if (guard++ > 8) break
           const start = acc.length === 0 ? frontStart : loadedEnd(acc)!
-          const res = await zoneService.zoneDisasm(uid, start, WINDOW_LEN, WINDOW_MAX)
+          const res = await zoneService.zoneDisasm(
+            uid, start, WINDOW_LEN, WINDOW_MAX, useZoneStore.getState().elfPath
+          )
           if (!res.success) break
           acc = dedupeAppend(acc, res.rows ?? [])
         }
         // 加载期间发生了更新的加载，丢弃本次结果
         if (epoch !== loadEpochRef.current) {
-          zoneDbg('info', `[Disasm] 初始加载过期丢弃 target=${hx(targetAddr)} epoch=${epoch} != ${loadEpochRef.current}`)
+          zoneDbg(`反汇编：初始加载过期丢弃 target=${hx(targetAddr)} epoch=${epoch} != ${loadEpochRef.current}`)
           return
         }
         const covered = acc.some((r) => r.type === 'ins' && r.address === targetAddr)
-        zoneDbg(
-          'info',
-          `[Disasm] 初始加载完成 target=${hx(targetAddr)} epoch=${epoch} rows=${acc.length} ins=${acc.filter((r) => r.type === 'ins').length} pc覆盖=${covered} end=${hx(loadedEnd(acc))}`
+        zoneDbg(`反汇编：初始加载完成 target=${hx(targetAddr)} epoch=${epoch} rows=${acc.length} ins=${acc.filter((r) => r.type === 'ins').length} pc覆盖=${covered} end=${hx(loadedEnd(acc))}`
         )
         setBaseAddress(frontStart)
         setRows(acc)
@@ -329,8 +365,10 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
         setCanNext(!maybeEnd(acc))
       } catch (e) {
         if (epoch === loadEpochRef.current) {
-          zoneDbg('error', `[Disasm] 初始加载出错 target=${hx(targetAddr)} epoch=${epoch}: ${e instanceof Error ? e.message : String(e)}`)
-          setError(e instanceof Error ? e.message : '反汇编失败')
+          const detail = extractApiErrorDetail(e)
+          const msg = detail ?? (e instanceof Error ? e.message : String(e))
+          zoneDbg(`反汇编：初始加载出错 target=${hx(targetAddr)} epoch=${epoch}: ${msg}`)
+          setError(msg)
         }
       } finally {
         if (epoch === loadEpochRef.current) {
@@ -345,22 +383,22 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
   // 初始：ELF 未加载时清空；加载后从 PC 或默认地址反汇编（PC 就绪后自动重定位）
   useEffect(() => {
     if (!elfLoaded) {
-      zoneDbg('info', '[Disasm] ELF 未加载，清空视图')
+      zoneDbg('反汇编：ELF 未加载，清空视图')
       setRows([])
       setBaseAddress(null)
       setError(null)
       return
     }
-    const startAddr = pc ?? 0x08000000
-    if (pc !== null && pc !== undefined) {
+    const startAddr = pc !== null && pc !== undefined ? pc : 0x08000000
+    // validPc 由 ELF 是否覆盖地址 0 决定（见 pcUsable）：避免把 flash 基址 0 的芯片误判为无效
+    const validPc = pcUsable
+    if (validPc) {
       const inRange =
         baseAddress !== null && loadedRange.start !== null && loadedRange.end !== null
           ? pc >= loadedRange.start && pc < loadedRange.end
           : false
       if (!inRange) {
-        zoneDbg(
-          'info',
-          `[Disasm] PC=${hx(pc)} 超出已加载范围 [${hx(loadedRange.start)}-${hx(loadedRange.end)}] base=${hx(baseAddress)} → 重新加载`
+        zoneDbg(`反汇编：PC=${hx(pc)} 超出已加载范围 [${hx(loadedRange.start)}-${hx(loadedRange.end)}] base=${hx(baseAddress)} → 重新加载`
         )
         void loadInitial(pc)
         return
@@ -368,9 +406,7 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       // PC 在已加载范围内，但无对应指令行（如反汇编跳过/地址间隙）→ 指示丢失，强制重新加载
       const covered = rows.some((r) => r.type === 'ins' && r.address === pc)
       if (!covered) {
-        zoneDbg(
-          'warning',
-          `[Disasm] ⚠ PC=${hx(pc)} 在范围内但无指令行 range=[${hx(loadedRange.start)}-${hx(loadedRange.end)}] base=${hx(baseAddress)} rows=${rows.length} → 强制重新加载`
+        zoneDbg(`反汇编：⚠ PC=${hx(pc)} 在范围内但无指令行 range=[${hx(loadedRange.start)}-${hx(loadedRange.end)}] base=${hx(baseAddress)} rows=${rows.length} → 强制重新加载`
         )
         void loadInitial(pc)
         return
@@ -389,15 +425,17 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       setLoading(false)
       setLoadingMore(false)
       if (hadInflight) {
-        zoneDbg('info', `[Disasm] PC=${hx(pc)} 回到范围内，作废 in-flight 加载（epoch=${loadEpochRef.current}）`)
+        zoneDbg(`反汇编：PC=${hx(pc)} 回到范围内，作废 in-flight 加载（epoch=${loadEpochRef.current}）`)
       }
     }
     if (baseAddress === null) {
-      zoneDbg('info', `[Disasm] 起始地址为空 → 初始加载(${hx(startAddr)})`)
-      void loadInitial(startAddr)
+      // 从未加载过时，PC=0 也用默认 flash 起始地址，避免反汇编地址 0
+      const initialAddr = validPc ? startAddr : 0x08000000
+      zoneDbg(`反汇编：起始地址为空 → 初始加载(${hx(initialAddr)})`)
+      void loadInitial(initialAddr)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elfLoaded, pc, state])
+  }, [elfLoaded, pc, state, pcUsable])
 
   // 滚动到边缘时加载更多/更前
   const onScroll = useCallback(() => {
@@ -421,7 +459,8 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
   // 避免"Reset 后停在 Reset_Handler 却不滚动"（旧实现因渲染时序拿到 undefined）。
   // 若首次布局尚未就绪（如面板刚切换/隐藏态），下一帧重试一次。
   useLayoutEffect(() => {
-    if (pc === null || pc === undefined) return
+    // PC 不可用（含"0 地址没有代码"的过渡值）：静默跳过定位，不打"行不存在"告警
+    if (!pcUsable) return
     const doScroll = (retried = false) => {
       // 加载进行中：等待结果应用后再定位，避免误报"行不存在"（PC 刚跳变、旧 rows 尚未更新）
       if (loadingRef.current || loading) return
@@ -429,9 +468,7 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       const el = lineRefs.current.get(pc)
       if (!container || !el) {
         if (retried) {
-          zoneDbg(
-            'warning',
-            `[Disasm] ⚠ 滚动定位失败：PC=${hx(pc)} 行不存在 rows=${rows.length} range=[${hx(loadedRange.start)}-${hx(loadedRange.end)}]`
+          zoneDbg(`反汇编：⚠ 滚动定位失败：PC=${hx(pc)} 行不存在 rows=${rows.length} range=[${hx(loadedRange.start)}-${hx(loadedRange.end)}]`
           )
         } else {
           requestAnimationFrame(() => doScroll(true))
@@ -445,7 +482,7 @@ export function DisasmView({ uid, connected }: DisasmViewProps) {
       container.scrollTo({ top: Math.max(0, target), behavior: 'auto' })
     }
     doScroll()
-  }, [rows, pc, loadedRange, loading])
+  }, [rows, pc, pcUsable, loadedRange, loading])
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">

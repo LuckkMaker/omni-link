@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Plus, Eye, EyeOff, FileUp, Search, Loader2,
-  Radio, Zap, AlertTriangle, Trash2, Play, Square, Gauge,
+  Radio, RadioTower, Zap, AlertTriangle, Trash2, Play, Square, Gauge,
   ChevronRight, ChevronDown, SlidersHorizontal,
   Pause, RotateCcw, Download, Maximize2,
 } from 'lucide-react'
@@ -86,11 +86,10 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   const setFollow = useMonitorStore((s) => s.setFollow)
   const setTimebase = useMonitorStore((s) => s.setTimebase)
   const setFps = useMonitorStore((s) => s.setFps)
-  const yNormalized = useMonitorStore((s) => s.yNormalized)
-  const setYNormalized = useMonitorStore((s) => s.setYNormalized)
-  // 归一化强制状态：可见通道 >1（按钮禁用）；≤1 时可手动切换
+  const sharedYAxis = useMonitorStore((s) => s.sharedYAxis)
+  const setSharedYAxis = useMonitorStore((s) => s.setSharedYAxis)
+  // 默认每个变量使用独立自动 Y 轴；共享 Y 轴是显式选择
   const visibleChCount = channels.filter((c) => c.visible).length
-  const forceNorm = visibleChCount > 1
   const setElf = useMonitorStore((s) => s.setElf)
   const addVariable = useMonitorStore((s) => s.addVariable)
   const removeVariable = useMonitorStore((s) => s.removeVariable)
@@ -98,6 +97,10 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   const registerArrayGroup = useMonitorStore((s) => s.registerArrayGroup)
   const removeArrayGroup = useMonitorStore((s) => s.removeArrayGroup)
   const pushNotification = useNotificationStore((s) => s.push)
+  // RTT/RTT+ 固件在采样运行/启动期间不允许增删变量；前端提前锁住复选框，
+  // 避免先乐观删除本地 Watch、后端却返回 404 导致 UI 与后端变量表分叉。
+  const varEditLocked = (running || starting) &&
+    (transport === 'rtt' || transport === 'rtt_plus')
 
   // ELF 加载与符号浏览状态
   const [loading, setLoading] = useState(false)
@@ -116,6 +119,9 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
   // 手动地址输入
   const [showManualDialog, setShowManualDialog] = useState(false)
+  const [showPicker, setShowPicker] = useState(false)
+  const [pickerFilter, setPickerFilter] = useState('')
+  const [pickerHideMonitored, setPickerHideMonitored] = useState(true)
   const [manualName, setManualName] = useState('')
   const [manualAddr, setManualAddr] = useState('')
   const [manualType, setManualType] = useState<MonitorVarType>('uint32')
@@ -154,6 +160,23 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]))
   }, [symbols, filter])
 
+  /** 大列表选择器：按文件名排序，搜索/过滤与侧栏独立，避免影响侧栏滚动位置 */
+  const pickerSymbols = useMemo(() => {
+    const q = pickerFilter.trim().toLowerCase()
+    return symbols
+      .filter((s) => !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.source_file?.toLowerCase().includes(q) ||
+        `0x${s.address.toString(16).toUpperCase().padStart(8, '0')}`.includes(q.toUpperCase()))
+      .filter((s) => !pickerHideMonitored || !added.has(s.name))
+      .slice()
+      .sort((a, b) => {
+        const fa = a.source_file || ''
+        const fb = b.source_file || ''
+        return fa.localeCompare(fb) || a.name.localeCompare(b.name)
+      })
+  }, [symbols, pickerFilter, pickerHideMonitored, added])
+
   // ELF 已加载时拉取符号列表
   const fetchSymbols = useCallback(async () => {
     if (!uid || !elfLoaded) return
@@ -179,13 +202,10 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       storeNames.add(baseName)
     }
     setAdded((prev) => {
-      let changed = false
-      const next = new Set<string>()
-      for (const name of Array.from(prev)) {
-        if (storeNames.has(name)) next.add(name)
-        else changed = true
+      if (prev.size === storeNames.size && Array.from(prev).every((name) => storeNames.has(name))) {
+        return prev
       }
-      return changed ? next : prev
+      return new Set(storeNames)
     })
     // 同步清理 checked 中已添加的（已添加的不应再处于待添加状态）
     setChecked((prev) => {
@@ -202,6 +222,15 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   // ── 批量添加：将所有勾选（checked）的变量一次性加入 watch 监视 ──
   const handleBatchAdd = useCallback(async () => {
     if (!uid || checked.size === 0) return
+    if (varEditLocked) {
+      pushNotification({
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
+        message: '请先停止 Monitor 采样，再添加 RTT/RTT+ 变量',
+        autoClose: true, autoCloseDelay: 3000,
+      })
+      return
+    }
     setLoading(true)
     let okCount = 0
     const failures: { name: string; error: string }[] = []
@@ -245,6 +274,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     setLoading(false)
     if (okCount > 0) {
       pushNotification({
+        source: 'monitor',
         type: 'success', title: '已添加到 Watch',
         message: `${okCount} 个变量`,
         autoClose: true, autoCloseDelay: 2000,
@@ -252,12 +282,13 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     }
     if (failures.length > 0) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: `${failures.length} 个变量添加失败`,
         message: failures.map((f) => `${f.name}: ${f.error}`).join('\n'),
         autoClose: false,
       })
     }
-  }, [uid, checked, symbols, addVariable, registerArrayGroup, pushNotification])
+  }, [uid, checked, symbols, addVariable, registerArrayGroup, pushNotification, varEditLocked])
 
   // ── 加载 ELF 文件（只支持 elf/axf）──
   const handleLoadElf = useCallback(async () => {
@@ -275,6 +306,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
         setElf(filePath, res.symbol_count)
         elfChangeNotifiedRef.current = false
         pushNotification({
+          source: 'monitor',
           type: 'success',
           title: 'ELF 已加载',
           message: `${res.symbol_count} 个变量符号`,
@@ -284,13 +316,17 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           type: 'object', page: 1, page_size: 2000,
         })
         setSymbols(symRes.symbols)
-        setAdded(new Set())
+        // 新 ELF 的符号列表从干净视图开始，避免上一文件的搜索词或折叠分组
+        // 把当前工程的变量（例如 main.c 下的 mon_*）隐藏起来。
+        setFilter('')
+        setCollapsedGroups(new Set())
         setChecked(new Set())
         setAddedElems({})
         setExpandedArrays(new Set())
       }
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: 'ELF 加载失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 5000,
@@ -309,14 +345,18 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       setElf(elfPath, res.symbol_count)
       setElfChanged(false)
       elfChangeNotifiedRef.current = false
+      setFilter('')
+      setCollapsedGroups(new Set())
       fetchSymbols()
       pushNotification({
+        source: 'monitor',
         type: 'success', title: 'ELF 已重新加载',
         message: `${res.symbol_count} 个符号`,
         autoClose: true, autoCloseDelay: 2000,
       })
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: 'ELF 重载失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 5000,
@@ -337,6 +377,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           elfChangeNotifiedRef.current = true
           setElfChanged(true)
           pushNotification({
+            source: 'monitor',
             type: 'warning',
             title: 'ELF 文件已变化',
             message: `${elfPath.split(/[\\/]/).pop()} 已更新，建议重新加载以同步符号表`,
@@ -364,17 +405,36 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   // 已添加到 watch 的变量：点击复选框 = 移除（乐观更新，404 静默）
   const toggleSelect = async (sym: MonitorSymbol) => {
     if (!uid) return
+    if (varEditLocked) {
+      pushNotification({
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
+        message: '请先停止 Monitor 采样，再增删 RTT/RTT+ 变量',
+        autoClose: true, autoCloseDelay: 3000,
+      })
+      return
+    }
     const isAdded = added.has(sym.name)
     if (isAdded) {
       // 已添加 → 点击 = 移除
       const toRemove = variables.filter((v) => v.name === sym.name || v.name.startsWith(`${sym.name}[`))
       for (const v of toRemove) {
-        removeVariable(v.id)
         try {
           await monitorService.removeVariable(uid, v.id)
+          removeVariable(v.id)
         } catch (e) {
           const status = (e as { response?: { status?: number } })?.response?.status
-          if (status === 404) continue
+          if (status === 404) {
+            removeVariable(v.id)
+            continue
+          }
+          pushNotification({
+            source: 'monitor',
+            type: 'error', title: '移除变量失败',
+            message: e instanceof Error ? e.message : String(e),
+            autoClose: true, autoCloseDelay: 3000,
+          })
+          return
         }
       }
       setAdded((s) => { const n = new Set(s); n.delete(sym.name); return n })
@@ -391,6 +451,17 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
     }
   }
 
+  /** 大列表弹窗：只切换“待添加”勾选；已监视变量不能在弹窗中误删 */
+  const togglePickerSymbol = useCallback((sym: MonitorSymbol) => {
+    if (added.has(sym.name)) return
+    setChecked((s) => {
+      const n = new Set(s)
+      if (n.has(sym.name)) n.delete(sym.name)
+      else n.add(sym.name)
+      return n
+    })
+  }, [added])
+
   // ── 数组展开/收起 ──
   const toggleArrayExpand = (name: string) => {
     setExpandedArrays((s) => {
@@ -405,18 +476,37 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   // 注意：数组整体（toggleSelect）走批量添加流程；单个元素仍保持即时添加/移除
   const toggleElem = async (sym: MonitorSymbol, idx: number) => {
     if (!uid) return
+    if (varEditLocked) {
+      pushNotification({
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
+        message: '请先停止 Monitor 采样，再增删 RTT/RTT+ 变量',
+        autoClose: true, autoCloseDelay: 3000,
+      })
+      return
+    }
     const elemSet = addedElems[sym.name]
     const isAdded = elemSet?.has(idx) ?? false
     if (isAdded) {
       // 移除单个元素（乐观更新，404 静默）
       const varToRemove = variables.find((v) => v.name === `${sym.name}[${idx}]`)
       if (varToRemove) {
-        removeVariable(varToRemove.id)
         try {
           await monitorService.removeVariable(uid, varToRemove.id)
+          removeVariable(varToRemove.id)
         } catch (e) {
           const status = (e as { response?: { status?: number } })?.response?.status
-          if (status !== 404) { /* 其他错误忽略，保持静默 */ }
+          if (status === 404) {
+            removeVariable(varToRemove.id)
+          } else {
+            pushNotification({
+              source: 'monitor',
+              type: 'error', title: '移除变量失败',
+              message: e instanceof Error ? e.message : String(e),
+              autoClose: true, autoCloseDelay: 3000,
+            })
+            return
+          }
         }
       }
       setAddedElems((m) => {
@@ -433,37 +523,52 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
         const res = await monitorService.addVariable(uid, {
           name: sym.name, address: sym.address, type: sym.elem_type, elem_index: idx,
         })
-        if (res.success) addVariable(res.variable)
+        if (res.success) {
+          addVariable(res.variable)
+          setAddedElems((m) => {
+            const c = { ...m }
+            const s = new Set(c[sym.name] ?? [])
+            s.add(idx)
+            c[sym.name] = s
+            return c
+          })
+        }
       } catch { /* ignore */ }
-      setAddedElems((m) => {
-        const c = { ...m }
-        const s = new Set(c[sym.name] ?? [])
-        s.add(idx)
-        c[sym.name] = s
-        return c
-      })
     }
   }
 
   // ── 删除监视变量 ──
   const handleRemoveVar = useCallback(async (id: string) => {
     if (!uid) return
-    // 乐观更新：先从 store 移除，避免连续点击/并发移除撞 404
-    removeVariable(id)
+    if (varEditLocked) {
+      pushNotification({
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
+        message: '请先停止 Monitor 采样，再移除 RTT/RTT+ 变量',
+        autoClose: true, autoCloseDelay: 3000,
+      })
+      return
+    }
+    const target = variables.find((v) => v.id === id)
+    if (!target) return
     try {
       await monitorService.removeVariable(uid, id)
+      removeVariable(id)
     } catch (e) {
       const status = (e as { response?: { status?: number } })?.response?.status
       const msg = e instanceof Error ? e.message : String(e)
-      if (status !== 404 && !/404|not found/i.test(msg)) {
+      if (status === 404 || /404|not found/i.test(msg)) {
+        removeVariable(id)
+      } else {
         pushNotification({
-          type: 'error', title: '移除失败',
+          source: 'monitor',
+          type: 'error', title: '移除变量失败',
           message: msg,
           autoClose: true, autoCloseDelay: 3000,
         })
       }
     }
-  }, [uid, removeVariable, pushNotification])
+  }, [uid, variables, removeVariable, pushNotification, varEditLocked])
 
   // ── 手动地址格式校验 ──
   const validateManual = (): { ok: boolean; addr?: number; msg?: string } => {
@@ -486,6 +591,15 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
 
   const handleAddManual = useCallback(async () => {
     if (!uid) return
+    if (varEditLocked) {
+      pushNotification({
+        source: 'monitor',
+        type: 'warning', title: '无法修改变量表',
+        message: '请先停止 Monitor 采样，再添加 RTT/RTT+ 变量',
+        autoClose: true, autoCloseDelay: 3000,
+      })
+      return
+    }
     setManualErr(null)
     const v = validateManual()
     if (!v.ok) { setManualErr(v.msg!); return }
@@ -496,6 +610,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
       if (res.success) {
         addVariable(res.variable)
         pushNotification({
+          source: 'monitor',
           type: 'success', title: '已添加手动变量',
           message: `${manualName.trim()} @ 0x${(v.addr! >>> 0).toString(16).toUpperCase().padStart(8, '0')}`,
           autoClose: true, autoCloseDelay: 3000,
@@ -509,7 +624,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
         ?? (e instanceof Error ? e.message : String(e))
       setManualErr(msg)
     }
-  }, [uid, manualName, manualAddr, manualType, variables, addVariable, pushNotification])
+  }, [uid, varEditLocked, manualName, manualAddr, manualType, variables, addVariable, pushNotification])
 
   /** 确认 CSV 导出：按所选范围回调父组件导出 */
   const handleExportConfirm = useCallback(() => {
@@ -621,6 +736,18 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           {/* 传输模式：RTT 同步 / HSS 异步 */}
           <div className="flex items-center rounded-md border border-border p-0.5">
             <button
+              onClick={() => !running && setTransport('swd')}
+              disabled={running}
+              className={cn(
+                'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
+                transport === 'swd' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                running && 'opacity-50 cursor-not-allowed',
+              )}
+              title="HSS 异步：调试器通过 SWD 直接读内存，非侵入，速度受调试接口限制"
+            >
+              <Zap className="size-3" /> HSS
+            </button>
+            <button
               onClick={() => !running && setTransport('rtt')}
               disabled={running}
               className={cn(
@@ -633,16 +760,16 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <Radio className="size-3" /> RTT
             </button>
             <button
-              onClick={() => !running && setTransport('swd')}
+              onClick={() => !running && setTransport('rtt_plus')}
               disabled={running}
               className={cn(
                 'flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors',
-                transport === 'swd' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                transport === 'rtt_plus' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
                 running && 'opacity-50 cursor-not-allowed',
               )}
-              title="HSS 异步：调试器通过 SWD 直接读内存，非侵入，速度受调试接口限制"
+              title="RTT+：上位机下发变量表，固件按帧回传带时间戳的原始值"
             >
-              <Zap className="size-3" /> HSS
+              <RadioTower className="size-3" /> RTT+
             </button>
           </div>
           {/* 采样率 */}
@@ -706,30 +833,29 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
               <Download className="size-3" /> 导出 CSV
             </button>
           </div>
-          {/* Y 轴自动归一化：每通道独立量程，多量级变量共存时互不压缩
-              仅"可见通道 >1"为强制状态（按钮禁用）；≤1 个可见通道时可手动切换（归一化不会自动关闭） */}
+          {/* 默认每通道独立 Y 轴；共享 Y 轴用于比较绝对量级，默认关闭 */}
           <div className="flex items-center gap-1.5">
             <button
               className={cn(
                 'flex h-7 flex-1 items-center justify-center gap-1 rounded-md border text-xs font-medium transition-colors',
-                yNormalized
+                sharedYAxis
                   ? 'border-primary bg-primary/10 text-primary'
                   : 'border-border text-muted-foreground hover:bg-muted/30 hover:text-foreground',
-                forceNorm && 'cursor-not-allowed opacity-60',
               )}
-              onClick={() => setYNormalized(!yNormalized)}
-              disabled={forceNorm}
-              title={forceNorm
-                ? `Y 轴归一化已强制启用（当前 ${visibleChCount} 个可见变量通道，每个通道按各自数据范围独立缩放，防止多量级变量互相压扁）`
-                : 'Y 轴归一化：每个通道按各自数据范围独立缩放（如 s_cnt 0~4000 与 var -100~100 同时可见，互不压缩）；删除变量不会自动关闭'}
+              onClick={() => setSharedYAxis(!sharedYAxis)}
+              title={`共享 Y 轴：所有可见通道共用同一原始 Y 轴（当前 ${visibleChCount} 个可见通道）；开启后量级差异大时小信号可能被压扁。关闭时每个变量使用各自的自动/手动 Y 轴`}
             >
-              <SlidersHorizontal className="size-3" /> Y 轴归一化 {yNormalized ? 'ON' : 'OFF'}
+              <SlidersHorizontal className="size-3" /> 共享 Y 轴 {sharedYAxis ? 'ON' : 'OFF'}
             </button>
           </div>
-          {transport === 'rtt' && (
+          {transport !== 'swd' && (
             <div className="flex items-start gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 p-1.5 text-[10px] text-amber-600">
               <AlertTriangle className="size-3 shrink-0 mt-0.5" />
-              <span>RTT 模式需固件集成 SEGGER_RTT 并按协议写采样数据，变量 id 按添加顺序对应。</span>
+              <span>
+                {transport === 'rtt'
+                  ? 'RTT 模式支持旧 OMNI 帧或 J-Scope 通道（如 JScope_I4I4I4I4）；J-Scope 旧模式需按通道顺序添加相同数量的变量。'
+                  : 'RTT+ 支持 OMNI v1 或 J-Scope RTT-Plus（JScope_Data_t / JScope_Config）；上位机按当前变量表配置固件。'}
+              </span>
             </div>
           )}
         </div>
@@ -765,6 +891,14 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                   title="选择新的 ELF 文件"
                 >
                   <FileUp className="size-3.5" /> 更换
+                </button>
+                <button
+                  className="flex h-7 items-center justify-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+                  onClick={() => setShowPicker(true)}
+                  disabled={!uid}
+                  title="在大窗口中搜索、筛选并批量选择变量"
+                >
+                  <Maximize2 className="size-3.5" /> 选择
                 </button>
               </>
             ) : (
@@ -844,7 +978,10 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                                   className="size-3 cursor-pointer"
                                   checked={isSel || isChecked}
                                   onChange={() => toggleSelect(sym)}
-                                  title={isSel ? '已添加到 Watch（点击移除）' : isChecked ? '已勾选（点击取消）' : '点击勾选待添加'}
+                                  disabled={varEditLocked}
+                                  title={varEditLocked
+                                    ? 'RTT/RTT+ 采样运行中不能增删变量'
+                                    : isSel ? '已添加到 Watch（点击移除）' : isChecked ? '已勾选（点击取消）' : '点击勾选待添加'}
                                 />
                               </td>
                               <td className="px-1 py-0.5">
@@ -899,7 +1036,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
                                           className="size-3 cursor-pointer"
                                           checked={checked}
                                           onChange={() => toggleElem(sym, i)}
-                                          disabled={isSel}
+                                          disabled={isSel || varEditLocked}
                                           title={checked ? '已添加到 Watch（点击移除）' : '点击勾选待添加'}
                                         />
                                       </td>
@@ -1088,6 +1225,142 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             <Button onClick={handleExportConfirm}>
               <Download className="size-4" />
               导出
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 大列表选择器：侧栏空间不足时，用宽弹窗完成搜索、筛选和批量勾选 */}
+      <Dialog open={showPicker} onOpenChange={setShowPicker}>
+        <DialogContent className="flex h-[82vh] max-h-[760px] max-w-4xl flex-col overflow-hidden">
+          <DialogHeader>
+            <DialogTitle>选择监视变量</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative min-w-[180px] flex-1">
+              <Search className="absolute left-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
+              <input
+                className="h-7 w-full rounded-md border border-border bg-background pl-7 pr-2 text-xs"
+                placeholder="搜索变量名、地址或源文件"
+                value={pickerFilter}
+                onChange={(e) => setPickerFilter(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={pickerHideMonitored}
+                onChange={(e) => setPickerHideMonitored(e.target.checked)}
+              />
+              仅未监视
+            </label>
+            <button
+              className="h-7 rounded-md border border-border px-2 text-[11px] hover:bg-muted/30 disabled:opacity-50"
+              disabled={pickerSymbols.length === 0}
+              onClick={() => {
+                setChecked((prev) => {
+                  const next = new Set(prev)
+                  for (const s of pickerSymbols) {
+                    if (!added.has(s.name)) next.add(s.name)
+                  }
+                  return next
+                })
+              }}
+            >
+              全选当前结果
+            </button>
+            <button
+              className="h-7 rounded-md border border-border px-2 text-[11px] hover:bg-muted/30 disabled:opacity-50"
+              disabled={checked.size === 0}
+              onClick={() => setChecked(new Set())}
+            >
+              清空勾选
+            </button>
+          </div>
+          {varEditLocked && (
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600">
+              RTT/RTT+ 采样运行中不能增删变量；可以先勾选，停止采样后再添加。
+            </p>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border">
+            <table className="w-full min-w-[700px] text-xs">
+              <thead className="sticky top-0 z-10 bg-muted text-[11px] text-muted-foreground">
+                <tr>
+                  <th className="w-7 px-2 py-1.5 text-left"></th>
+                  <th className="px-2 py-1.5 text-left">变量名</th>
+                  <th className="px-2 py-1.5 text-left">地址</th>
+                  <th className="px-2 py-1.5 text-left">类型</th>
+                  <th className="w-12 px-2 py-1.5 text-right">大小</th>
+                  <th className="px-2 py-1.5 text-left">源文件</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pickerSymbols.map((sym) => {
+                  const isMonitored = added.has(sym.name)
+                  const isChecked = checked.has(sym.name)
+                  return (
+                    <tr
+                      key={`${sym.source_file || ''}:${sym.name}`}
+                      className={cn(
+                        'cursor-pointer border-t border-border/40 hover:bg-muted/20',
+                        isMonitored && 'cursor-default bg-muted/20 text-muted-foreground',
+                        isChecked && !isMonitored && 'bg-primary/5',
+                      )}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).tagName !== 'INPUT') togglePickerSymbol(sym)
+                      }}
+                    >
+                      <td className="px-2 py-1.5">
+                        <input
+                          type="checkbox"
+                          className="size-3.5 cursor-pointer"
+                          checked={isMonitored || isChecked}
+                          disabled={isMonitored}
+                          onChange={() => togglePickerSymbol(sym)}
+                        />
+                      </td>
+                      <td className="px-2 py-1.5 font-mono">
+                        <span>{sym.name}</span>
+                        {sym.is_array && <span className="text-muted-foreground">[{sym.elem_count}]</span>}
+                        {sym.is_guess && <span className="ml-1 text-amber-500" title="无调试信息，数组类型按 size 猜测">*</span>}
+                        {isMonitored && <span className="ml-2 rounded bg-primary/10 px-1 text-[10px] text-primary">已监视</span>}
+                      </td>
+                      <td className="px-2 py-1.5 font-mono text-[11px]">
+                        0x{sym.address.toString(16).toUpperCase().padStart(8, '0')}
+                      </td>
+                      <td className="px-2 py-1.5 font-mono text-[11px]">
+                        {sym.is_array ? `${sym.elem_type}[${sym.elem_count}]` : sym.type}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono text-[11px]">{sym.size}</td>
+                      <td className="max-w-[220px] truncate px-2 py-1.5 text-[11px] text-muted-foreground" title={sym.source_file}>
+                        {sym.source_file ? sym.source_file.split(/[\\/]/).pop() : 'unknown'}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {pickerSymbols.length === 0 && (
+              <div className="p-6 text-center text-xs text-muted-foreground">
+                {pickerHideMonitored ? '没有未监视的匹配变量，可关闭“仅未监视”查看全部' : '无匹配变量'}
+              </div>
+            )}
+          </div>
+          <DialogFooter className="items-center justify-between gap-2 sm:justify-between">
+            <span className="mr-auto text-[11px] text-muted-foreground">
+              已监视 {added.size} 个 · 待添加 {checked.size} 个 · 当前列出 {pickerSymbols.length}/{symbols.length}
+            </span>
+            <Button variant="outline" onClick={() => setShowPicker(false)}>取消</Button>
+            <Button
+              onClick={async () => {
+                await handleBatchAdd()
+                setShowPicker(false)
+              }}
+              disabled={checked.size === 0 || varEditLocked}
+            >
+              <Plus className="size-4" />
+              添加到 Watch
             </Button>
           </DialogFooter>
         </DialogContent>

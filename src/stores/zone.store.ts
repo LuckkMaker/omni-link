@@ -10,6 +10,7 @@ import type {
   BreakpointUpdate,
 } from '@/services/zone.service'
 import * as probeService from '@/services/probe.service'
+import { isConnectCancelled } from '@/services/probe.service'
 import { useProbeStore } from '@/stores/probe.store'
 import type { ConnectMode } from '@/services/probe.service'
 import { programFlash } from '@/services/flash.service'
@@ -153,6 +154,8 @@ interface ZoneStore {
   sessionStatus: 'idle' | 'connecting' | 'active'
   /** 会话版本号：每次 start/stop/断开时递增，用于拦截跨会话的僵尸异步回调（如被 stop 中断的 startSession 仍置 active） */
   sessionNonce: number
+  /** 当前调试会话绑定的探针 uid：与"顶部选中的探针"解耦，避免探针列表刷新/切换导致会话与检查器串到别的探针 */
+  sessionUid: string | null
 
   // ── 断点 ───────────────────────────────────
   breakpoints: SourceBreakpoint[]
@@ -228,6 +231,12 @@ interface ZoneStore {
   reset: (uid: string, mode?: ZoneResetMode) => Promise<void>
   /** 停止调试会话（断开探针连接） */
   stopSession: (uid: string) => Promise<void>
+  /**
+   * 仅本地结束会话 UI 状态（不访问后端）。
+   * 统一供 stopSession 成功、探针断开/拔出、启动中途失联等场景复用，
+   * 避免"从设备图标断开"与"Stop Session"两条路径清理范围不一致。
+   */
+  endSessionLocal: () => void
   refreshStatus: (uid: string) => Promise<void>
 
   /** 源码断点：切换某行断点并刷新列表 */
@@ -278,6 +287,7 @@ export const useZoneStore = create<ZoneStore>()(
       state: 'disconnected',
       sessionStatus: 'idle',
       sessionNonce: 0,
+      sessionUid: null,
       pc: null,
       currentFunction: null,
       busy: false,
@@ -506,10 +516,10 @@ export const useZoneStore = create<ZoneStore>()(
           // 一定触发（覆盖「连续 halt 时 state 已为 halted 差值不变」导致面板不刷新的场景）
           set({ state: st.state, pc: st.pc, busy: false, refreshTick: get().refreshTick + 1 })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Halt failed'
+          const msg = err instanceof Error ? err.message : '暂停采样失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Halt failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: 'Halt failed', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '暂停采样失败', message: msg })
         }
       },
 
@@ -527,10 +537,10 @@ export const useZoneStore = create<ZoneStore>()(
           const st = await zoneService.zoneStatus(uid)
           set({ state: st.state, pc: st.pc, busy: false, refreshTick: get().refreshTick + 1 })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Step failed'
+          const msg = err instanceof Error ? err.message : '单步失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Step failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: 'Step failed', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '单步失败', message: msg })
         }
       },
 
@@ -548,10 +558,10 @@ export const useZoneStore = create<ZoneStore>()(
           // 覆盖「每次停在同一断点同 PC」导致 on_stop 差值判断漏刷新的场景
           set({ state: st.state, pc: st.pc, busy: false, refreshTick: get().refreshTick + 1 })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Continue failed'
+          const msg = err instanceof Error ? err.message : '继续运行失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Run failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: 'Continue failed', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '继续运行失败', message: msg })
         }
       },
 
@@ -564,11 +574,11 @@ export const useZoneStore = create<ZoneStore>()(
           set({ state: st.state, pc: st.pc, busy: false, refreshTick: get().refreshTick + 1 })
         } catch (err) {
           const detail = extractApiErrorDetail(err)
-          const fallback = err instanceof Error ? err.message : 'Reset failed'
+          const fallback = err instanceof Error ? err.message : '复位失败'
           const msg = detail ?? fallback
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Reset failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: 'Reset failed', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '复位失败', message: msg })
         }
       },
 
@@ -599,6 +609,38 @@ export const useZoneStore = create<ZoneStore>()(
         }
       },
 
+      endSessionLocal: () => {
+        const hadSession = get().sessionStatus !== 'idle' || get().sessionUid !== null
+        const nonce = get().sessionNonce + 1
+        set({
+          state: 'disconnected',
+          sessionStatus: 'idle',
+          sessionUid: null,
+          sessionNonce: nonce,
+          pc: null,
+          currentFunction: null,
+          busy: false,
+          breakpoints: [],
+          // 断开即停止周期刷新（按钮仅在会话 active 时可切换，此处复位避免残留高亮）
+          refreshMode: 'on_stop',
+          // 只有真正结束了会话才清 ELF 派生数据；单纯断开探针（从未启动会话）时
+          // 保留用户已加载的符号，避免无意义地反复重载。
+          ...(hadSession
+            ? {
+                elfPath: null,
+                sourceFiles: [],
+                openFiles: [],
+                activeSourceFile: null,
+                closedByUser: [],
+                followSource: true,
+                disasmAvailable: false,
+              }
+            : {}),
+        })
+        // 解除会话探针锁定：之后设备选择器可正常跟随用户选择
+        useProbeStore.getState().pinProbe(null)
+      },
+
       stopSession: async (uid) => {
         // 递增会话版本号：使任何进行中的 startSession 回调失效，防止「点 stop 后，旧 start 仍在
         // 烧录/复位，随后又回头把 sessionStatus 置回 active」的僵尸启动覆盖 stop 状态。
@@ -606,39 +648,21 @@ export const useZoneStore = create<ZoneStore>()(
         set({ busy: true, error: null, sessionNonce: nonce })
         try {
           await probeService.disconnectProbe(uid)
-          // 停止会话：全量重置会话态。ELF 派生数据（elfPath/sourceFiles/openFiles/activeSourceFile）
-          // 与 PC 跟随状态（closedByUser/followSource/pc/currentFunction）必须一并清空——
-          // 否则下次 start 时 elfLoaded 不翻转、fetch 面板不重拉，且被用户关闭过的文件会一直
-          // 阻塞运行指示自动跟随，导致「面板加载不到内容 / 运行指示跳转不到对应文件」。
-          set({
-            state: 'disconnected',
-            sessionStatus: 'idle',
-            pc: null,
-            currentFunction: null,
-            busy: false,
-            breakpoints: [],
-            elfPath: null,
-            sourceFiles: [],
-            openFiles: [],
-            activeSourceFile: null,
-            closedByUser: [],
-            followSource: true,
-            // 停止会话时自动停止周期刷新（按钮仅在会话 active 时可切换，此处复位避免残留高亮）
-            refreshMode: 'on_stop',
-          })
+          // 停止会话：全量重置会话态（与"探针断开"共用同一套复位逻辑）
+          get().endSessionLocal()
           zoneLog('info', 'Zone Stop debug session')
           useNotificationStore.getState().push({
+            source: 'zone',
             type: 'success',
-            title: 'Stop debug session',
-            message: '调试会话已停止',
+            title: '调试会话已停止',
             autoClose: true,
             autoCloseDelay: 3000,
           })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Stop failed'
+          const msg = err instanceof Error ? err.message : '停止调试会话失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Stop debug session failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: '停止调试会话失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '停止调试会话失败', message: msg })
         }
       },
 
@@ -667,11 +691,11 @@ export const useZoneStore = create<ZoneStore>()(
           // 优先展示后端返回的明确原因（如"该行无代码"），并翻译为中文，避免只显示
           // axios 的 "Request failed with status code 400" 让用户无法理解。
           const detail = extractApiErrorDetail(err)
-          const fallback = err instanceof Error ? err.message : 'Breakpoint failed'
+          const fallback = err instanceof Error ? err.message : '断点操作失败'
           const msg = friendlyBreakpointError(detail ?? fallback)
           if (!isNoCodeError(detail)) set({ error: msg })
           zoneLog('error', `Zone breakpoint failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: '断点操作失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '断点操作失败', message: msg })
           return false
         }
       },
@@ -684,10 +708,10 @@ export const useZoneStore = create<ZoneStore>()(
           const st = await zoneService.zoneStatus(uid)
           set({ state: st.state, pc: st.pc, busy: false, refreshTick: get().refreshTick + 1 })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Run to cursor failed'
+          const msg = err instanceof Error ? err.message : '运行到光标失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Run to Cursor failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: 'Run to Cursor 失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '运行到光标失败', message: msg })
         }
       },
 
@@ -698,10 +722,10 @@ export const useZoneStore = create<ZoneStore>()(
           zoneLog('info', `Zone Remove ${res.cleared ?? 0} breakpoint(s)`)
           set({ breakpoints: [], busy: false })
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Clear breakpoints failed'
+          const msg = err instanceof Error ? err.message : '清除断点失败'
           set({ busy: false, error: msg })
           zoneLog('error', `Zone Clear breakpoints failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: '清除断点失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '清除断点失败', message: msg })
         }
       },
 
@@ -713,11 +737,11 @@ export const useZoneStore = create<ZoneStore>()(
           await get().refreshBreakpoints(uid)
         } catch (err) {
           const detail = extractApiErrorDetail(err)
-          const fallback = err instanceof Error ? err.message : 'Update breakpoint failed'
+          const fallback = err instanceof Error ? err.message : '断点更新失败'
           const msg = friendlyBreakpointError(detail ?? fallback)
           if (!isNoCodeError(detail)) set({ error: msg })
           zoneLog('error', `Zone update breakpoint failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: '断点更新失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '断点更新失败', message: msg })
         }
       },
 
@@ -728,11 +752,11 @@ export const useZoneStore = create<ZoneStore>()(
           await get().refreshBreakpoints(uid)
         } catch (err) {
           const detail = extractApiErrorDetail(err)
-          const fallback = err instanceof Error ? err.message : 'Remove breakpoint failed'
+          const fallback = err instanceof Error ? err.message : '移除断点失败'
           const msg = friendlyBreakpointError(detail ?? fallback)
           if (!isNoCodeError(detail)) set({ error: msg })
           zoneLog('error', `Zone remove breakpoint failed: ${msg}`)
-          useNotificationStore.getState().push({ type: 'error', title: '移除断点失败', message: msg })
+          useNotificationStore.getState().push({ source: 'zone', type: 'error', title: '移除断点失败', message: msg })
         }
       },
 
@@ -765,6 +789,7 @@ export const useZoneStore = create<ZoneStore>()(
           })
           if (!silent) {
             useNotificationStore.getState().push({
+              source: 'zone',
               type: 'success',
               title: 'ELF 已加载',
               message: result.path.split(/[\\/]/).pop() ?? result.path,
@@ -774,9 +799,10 @@ export const useZoneStore = create<ZoneStore>()(
           }
           return true
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'ELF load failed'
+          const msg = err instanceof Error ? err.message : 'ELF 加载失败'
           set({ busy: false, error: msg })
           useNotificationStore.getState().push({
+            source: 'zone',
             type: 'error',
             title: 'ELF 加载失败',
             message: msg,
@@ -791,13 +817,16 @@ export const useZoneStore = create<ZoneStore>()(
         // 若期间被 stopSession/断开 bump 过（版本号已变），则本次启动的烧录/复位/刷新回调
         // 一律作废，避免旧会话在 stop 之后回头把 sessionStatus 置回 active。
         const nonce = get().sessionNonce + 1
-        set({ busy: true, error: null, followSource: true, sessionStatus: 'connecting', sessionNonce: nonce })
+        set({ busy: true, error: null, followSource: true, sessionStatus: 'connecting', sessionNonce: nonce, sessionUid: uid })
+        // 锁定会话探针：调试期间顶部设备选择器/状态栏必须跟随会话探针，
+        // 不能被探针列表的瞬态变化切到其他探针（如同时插着的 J-Link）
+        useProbeStore.getState().pinProbe(uid)
         // 每个会话启动方式绑定所需连接模式
         const connectMode: ConnectMode = mode === 'download_reset' ? 'halt' : 'attach'
         const labels: Record<ZoneStartMode, string> = {
-          download_reset: 'Download & Reset',
-          attach_running: 'Attach to Running',
-          attach_halt: 'Attach & Halt',
+          download_reset: '调试会话已启动',
+          attach_running: '调试会话已启动',
+          attach_halt: '调试会话已启动',
         }
         const summary: Record<ZoneStartMode, string> = {
           download_reset: runToMain
@@ -808,9 +837,10 @@ export const useZoneStore = create<ZoneStore>()(
         }
         // 「启动中」全局通知：加载期间保持显示（autoClose:false），完成后 update 为 success/error 再自动隐藏
         const notifId = useNotificationStore.getState().push({
+          source: 'zone',
           type: 'progress',
-          title: '正在加载会话...',
-          message: '正在连接设备...',
+          title: '正在加载会话',
+          message: '正在连接设备…',
           autoClose: false,
         })
         try {
@@ -826,12 +856,16 @@ export const useZoneStore = create<ZoneStore>()(
             force: true,
             target,
           })
-          useNotificationStore.getState().update(notifId, { message: '正在加载 ELF 符号...' })
+          useNotificationStore.getState().update(notifId, { message: '正在加载 ELF 符号…' })
+          zoneLog('info', `Zone Load ELF uid=${uid} path=${path}`)
           // 2. 加载 ELF 符号（静默模式，避免与下方会话通知重复弹窗）
           const ok = await get().loadElf(uid, path, true)
           if (!ok) {
             // loadElf 失败：恢复 idle（其内部已写 busy:false/error），避免停留在 connecting
-            if (get().sessionNonce === nonce) set({ sessionStatus: 'idle' })
+            if (get().sessionNonce === nonce) {
+              set({ sessionStatus: 'idle' })
+              useProbeStore.getState().pinProbe(null)
+            }
             useNotificationStore.getState().dismiss(notifId)
             return false
           }
@@ -840,7 +874,7 @@ export const useZoneStore = create<ZoneStore>()(
             // 烧录（不自动运行）。复位后按「运行到 main()」开关决定停在 Reset_Handler 还是 main：
             // 开启 → break_symbol（复位暂停后跑到 main 断住）；关闭 → halt（复位并暂停，参考 Keil：
             // 会话启动不自动运行到 main，由用户手动 [Run]/[Step] 进入程序，避免在调试起点上强加断点副作用）
-            useNotificationStore.getState().update(notifId, { message: '正在下载固件并复位目标...' })
+            useNotificationStore.getState().update(notifId, { message: '正在下载固件并复位目标…' })
             const flashRes = await programFlash(uid, path, true, false)
             zoneLog('info', 'Zone Download & Reset Program')
             // 烧录是「软失败」：接口返回 success=false 但 HTTP 层面不抛错（如 SWD 通信失败）。
@@ -854,10 +888,10 @@ export const useZoneStore = create<ZoneStore>()(
             }
             await get().reset(uid, runToMain ? 'break_symbol' : 'halt')
           } else if (mode === 'attach_halt') {
-            useNotificationStore.getState().update(notifId, { message: '正在暂停目标...' })
+            useNotificationStore.getState().update(notifId, { message: '正在暂停目标…' })
             await get().halt(uid)
           } else {
-            useNotificationStore.getState().update(notifId, { message: '正在附加到运行中的程序...' })
+            useNotificationStore.getState().update(notifId, { message: '正在附加到运行中的程序…' })
           }
           // attach_running：保持目标运行，无需额外动作
           // 若在此过程中会话已被 stop（版本号已变），丢弃本次结果，避免僵尸启动覆盖 stop 状态
@@ -881,13 +915,25 @@ export const useZoneStore = create<ZoneStore>()(
           })
           return true
         } catch (err) {
+          // 用户取消强制接管探针：不是会话故障，直接回到空闲态
+          if (isConnectCancelled(err)) {
+            if (get().sessionNonce === nonce) {
+              set({ busy: false, error: null, sessionStatus: 'idle', sessionUid: null })
+              useProbeStore.getState().pinProbe(null)
+            }
+            useNotificationStore.getState().dismiss(notifId)
+            return false
+          }
           // 优先展示后端返回的明确原因（如探针未连接、目标未选择、烧录失败等），
           // 避免只显示 axios 的 "Request failed with status code 500" 让用户无法理解。
           const detail = extractApiErrorDetail(err)
-          const fallback = err instanceof Error ? err.message : 'Start session failed'
+          const fallback = err instanceof Error ? err.message : '会话启动失败'
           const msg = detail ?? fallback
           // 仅当仍由本次启动负责状态（未被 stop 覆盖）时才写回 idle/error
-          if (get().sessionNonce === nonce) set({ busy: false, error: msg, sessionStatus: 'idle' })
+          if (get().sessionNonce === nonce) {
+            set({ busy: false, error: msg, sessionStatus: 'idle', sessionUid: null })
+            useProbeStore.getState().pinProbe(null)
+          }
           useNotificationStore.getState().update(notifId, {
             type: 'error',
             title: '会话启动失败',
@@ -912,6 +958,7 @@ export const useZoneStore = create<ZoneStore>()(
         await zoneService.zoneSaveSession(name, collectSessionData(get))
         await get().fetchSessions()
         useNotificationStore.getState().push({
+          source: 'zone',
           type: 'success',
           title: '会话已保存',
           message: name,
@@ -924,6 +971,7 @@ export const useZoneStore = create<ZoneStore>()(
         const res = await zoneService.zoneGetSession(name)
         if (!res.success || !res.session) {
           useNotificationStore.getState().push({
+            source: 'zone',
             type: 'error',
             title: '会话加载失败',
             message: name,
@@ -945,6 +993,7 @@ export const useZoneStore = create<ZoneStore>()(
           activeWatchTab: (d.activeWatchTab as string) ?? 'watch-1',
         })
         useNotificationStore.getState().push({
+          source: 'zone',
           type: 'success',
           title: '会话已恢复',
           message: name,
@@ -957,6 +1006,7 @@ export const useZoneStore = create<ZoneStore>()(
         await zoneService.zoneDeleteSession(name)
         await get().fetchSessions()
         useNotificationStore.getState().push({
+          source: 'zone',
           type: 'success',
           title: '会话已删除',
           message: name,

@@ -51,8 +51,9 @@ export function useRecordToFile(activeTabId: string) {
         } else {
           // 不支持 File System Access API，不启用持续录制
           useNotificationStore.getState().push({
+            source: 'rtt',
             type: 'warning',
-            title: '不支持持续录制',
+            title: '无法持续录制',
             message: '当前浏览器不支持 File System Access API，无法持续录制到文件',
           })
           setRecordToFile(false, null)

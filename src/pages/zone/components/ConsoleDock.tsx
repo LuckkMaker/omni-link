@@ -6,20 +6,19 @@ import { useZoneStore } from '../store'
 import { zoneResolveSymbol, zoneSourceLine } from '@/services/zone.service'
 import { useLogStore } from '@/stores/log.store'
 import type { LogEvent } from '@shared/types'
+import { LOG_LEVEL_META, type LogLevel } from '@shared/log'
 
 // ── 事件行 ANSI 着色（与现有 COLOR 风格一致）──
 const ANSI = {
   timestamp: '\x1b[2m', // dim
-  info: '\x1b[90m', // 灰
-  warning: '\x1b[33m', // 黄
-  error: '\x1b[31m', // 红
   reset: '\x1b[0m',
 } as const
 
-const LEVEL_TAG: Record<LogEvent['level'], string> = {
-  info: 'INFO',
-  warning: 'WARN',
-  error: 'ERR ',
+const LEVEL_ANSI: Record<LogLevel, string> = {
+  debug: '\x1b[90m', // 灰
+  info: '\x1b[90m', // 灰
+  warning: '\x1b[33m', // 黄
+  error: '\x1b[31m', // 红
 }
 
 /** 时间戳 HH:MM:SS.mmm（与全局日志区一致） */
@@ -65,10 +64,11 @@ const HELP_LINES = [
 
 /** 把一条 zone 事件格式化为带颜色/时间戳/级别的终端行 */
 function formatEventLine(e: LogEvent): string {
-  const color = ANSI[e.level]
+  const meta = LOG_LEVEL_META[e.level]
+  const color = LEVEL_ANSI[meta.tone]
   return (
     `${ANSI.timestamp}${formatTime(e.timestamp)}${ANSI.reset} ` +
-    `${color}[${LEVEL_TAG[e.level]}]${ANSI.reset} ${color}${e.message}${ANSI.reset}`
+    `${color}[${meta.tag}]${ANSI.reset} ${color}${e.message}${ANSI.reset}`
   )
 }
 

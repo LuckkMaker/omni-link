@@ -63,7 +63,7 @@ export function PackDeviceSelectDialog({
         setSelected(new Set(result.devices.filter((d) => d.imported).map((d) => d.part_number)))
       }
     } catch (e) {
-      notify({ type: 'error', title: t('chips.notify.loadDevicesFailed'), message: e instanceof Error ? e.message : String(e) })
+      notify({ source: 'settings', type: 'error', title: t('chips.notify.loadDevicesFailed'), message: e instanceof Error ? e.message : String(e) })
     } finally {
       setLoading(false)
     }
@@ -104,7 +104,7 @@ export function PackDeviceSelectDialog({
 
   const handleSubmit = async () => {
     if (selected.size === 0) {
-      notify({ type: 'warning', title: t('packDialog.notify.selectAtLeastOne') })
+      notify({ source: 'settings', type: 'warning', title: t('packDialog.notify.selectAtLeastOne') })
       return
     }
     setSubmitting(true)
@@ -113,6 +113,7 @@ export function PackDeviceSelectDialog({
       if (mode === 'import') {
         const result = await importPack(target, selectedParts)
         notify({
+          source: 'settings',
           type: 'success',
           title: t('packDialog.notify.importSuccess'),
           message: t('packDialog.notify.importSuccessDetail', { name: result.pack.name, count: result.device_count }),
@@ -123,6 +124,7 @@ export function PackDeviceSelectDialog({
         if (result.added.length > 0) parts.push(t('packDialog.notify.added', { count: result.added.length }))
         if (result.removed.length > 0) parts.push(t('packDialog.notify.removed', { count: result.removed.length }))
         notify({
+          source: 'settings',
           type: 'success',
           title: t('packDialog.notify.updated'),
           message: parts.length > 0 ? parts.join(t('packDialog.notify.listSeparator')) : t('packDialog.notify.noChanges'),
@@ -132,6 +134,7 @@ export function PackDeviceSelectDialog({
       onSuccess()
     } catch (e) {
       notify({
+        source: 'settings',
         type: 'error',
         title: mode === 'import' ? t('packDialog.notify.importFailed') : t('packDialog.notify.updateFailed'),
         message: e instanceof Error ? e.message : String(e),

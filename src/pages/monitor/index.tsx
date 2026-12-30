@@ -3,7 +3,9 @@ import { Activity, X, Loader2, AlertTriangle } from 'lucide-react'
 import { useProbeStore } from '@/stores/probe.store'
 import { useMonitorStore } from '@/stores/monitor.store'
 import { useNotificationStore } from '@/stores/notification.store'
-import { monitorService, type SamplePoint } from '@/services/monitor.service'
+import {
+  monitorService, monitorTransportLabel, type SamplePoint,
+} from '@/services/monitor.service'
 import { wsClient } from '@/services/ws'
 import { ChannelPanel } from './components/ChannelPanel'
 import { WatchPanel } from './components/WatchPanel'
@@ -30,6 +32,7 @@ export default function MonitorPage() {
   const paused = useMonitorStore((s) => s.paused)
   const error = useMonitorStore((s) => s.error)
   const rateHz = useMonitorStore((s) => s.rateHz)
+  const transport = useMonitorStore((s) => s.transport)
   const variables = useMonitorStore((s) => s.variables)
   const samples = useMonitorStore((s) => s.samples)
   // samples 引用稳定（高频可变缓冲），依赖版本号触发重渲染以读取最新数据
@@ -38,7 +41,7 @@ export default function MonitorPage() {
   const historyLoading = useMonitorStore((s) => s.historyLoading)
   const follow = useMonitorStore((s) => s.follow)
   const setFollow = useMonitorStore((s) => s.setFollow)
-  const yNormalized = useMonitorStore((s) => s.yNormalized)
+  const sharedYAxis = useMonitorStore((s) => s.sharedYAxis)
   const timebase = useMonitorStore((s) => s.timebase)
   const setTimebase = useMonitorStore((s) => s.setTimebase)
   const fps = useMonitorStore((s) => s.fps)
@@ -62,13 +65,19 @@ export default function MonitorPage() {
   const [cursorMeasure, setCursorMeasure] = useState<CursorMeasurement | null>(null)
   /** 鼠标游标位置的采样值及索引（JScope 风格：鼠标悬停波形图时显示对应位置的值） */
   const [cursorData, setCursorData] = useState<{ values: Map<string, number | null>; sampleIndex: number } | null>(null)
+  /** 当前左侧 Y 轴刻度对应的变量；null 时自动取第一个可见通道 */
+  const [yAxisVarId, setYAxisVarId] = useState<string | null>(null)
   /** 全览信号：递增时波形图缩放显示全部已采数据（关闭 Follow + X 轴覆盖数据首尾） */
   const [fitSignal, setFitSignal] = useState(0)
   /** 全览截断提示（数据超过前端缓冲上限时显示） */
   const [fitNotice, setFitNotice] = useState<string | null>(null)
   const notifIdRef = useRef<string | null>(null)
 
-  // ── 初始化：拉取状态与变量列表 ──
+  const setElfLoaded = useMonitorStore((s) => s.setElfLoaded)
+
+  // ── 初始化/重连：拉取状态与变量列表 ──
+  // 依赖 isConnected：探针断开重连后必须重新对齐后端状态（后端断连时会停止采样、
+  // 释放 ELF 缓存），否则界面还显示"已加载 ELF/运行中"，但后端实际没有。
   useEffect(() => {
     if (!uid) return
     monitorService.status(uid).then((st) => {
@@ -76,11 +85,15 @@ export default function MonitorPage() {
       setPaused(st.paused)
       if (st.rate_hz > 0) setRateHz(st.rate_hz)
       if (st.actual_rate_hz !== undefined) setActualRateHz(st.actual_rate_hz)
+      setElfLoaded(Boolean(st.elf_loaded))
+      if (st.transport === 'swd' || st.transport === 'rtt' || st.transport === 'rtt_plus') {
+        useMonitorStore.getState().setTransport(st.transport)
+      }
     }).catch(() => { /* ignore */ })
     monitorService.getVariables(uid).then((res) => {
       useMonitorStore.getState().setVariables(res.variables)
     }).catch(() => { /* ignore */ })
-  }, [uid, setRunning, setPaused, setRateHz, setActualRateHz])
+  }, [uid, isConnected, setRunning, setPaused, setRateHz, setActualRateHz, setElfLoaded])
 
   // ── 运行中定期刷新实际采样率 ──
   useEffect(() => {
@@ -95,7 +108,11 @@ export default function MonitorPage() {
 
   // ── 目标内核状态轮询（连接时定期查询 Run/Halt 状态）──
   useEffect(() => {
-    if (!uid || !isConnected) return
+    if (!uid || !isConnected) {
+      // 断连后内核状态无从得知，置为未知，避免按钮沿用断连前的 Run/Halt
+      setCoreState('unknown')
+      return
+    }
     const poll = async () => {
       try {
         const r = await monitorService.deviceState(uid)
@@ -145,11 +162,14 @@ export default function MonitorPage() {
       setRunning(true)
       setPaused(false)
       setStarting(false)
+      if (payload.transport === 'swd' || payload.transport === 'rtt' || payload.transport === 'rtt_plus') {
+        useMonitorStore.getState().setTransport(payload.transport)
+      }
       if (notifIdRef.current) {
         updateNotification(notifIdRef.current, {
           type: 'success',
           title: 'Monitor 采样已启动',
-          message: `${payload.rate_hz} Hz / ${payload.transport}`,
+          message: `${payload.rate_hz} Hz / ${monitorTransportLabel(payload.transport)}`,
           autoClose: true,
           autoCloseDelay: 3000,
         })
@@ -170,8 +190,9 @@ export default function MonitorPage() {
       if (payload.uid !== uid) return
       setError(payload.error)
       pushNotification({
+        source: 'monitor',
         type: 'error',
-        title: 'Monitor 错误',
+        title: 'Monitor 采样失败',
         message: payload.error,
         autoClose: false,
       })
@@ -183,7 +204,21 @@ export default function MonitorPage() {
       setPaused(payload.paused)
     })
 
-    return () => { offSample(); offStarted(); offStopped(); offError(); offInfo() }
+    // 采样中内核被暂停：变量值不会变化（波形是一条直线），明确提示而不是让用户猜
+    const offWarning = wsClient.on('monitor.warning', (data: unknown) => {
+      const payload = data as { uid: string; message: string }
+      if (payload.uid !== uid) return
+      pushNotification({
+        source: 'monitor',
+        type: 'warning',
+        title: '目标内核已暂停',
+        message: payload.message,
+        autoClose: true,
+        autoCloseDelay: 6000,
+      })
+    })
+
+    return () => { offSample(); offStarted(); offStopped(); offError(); offInfo(); offWarning() }
   }, [uid, appendSamples, setRunning, setPaused, setStarting, setError, updateNotification, pushNotification])
 
   // ── 采样控制：启动/暂停/停止 ──
@@ -195,12 +230,14 @@ export default function MonitorPage() {
         await monitorService.pause(uid)
         setPaused(true)
         pushNotification({
-          type: 'info', title: '采样已暂停',
+          source: 'monitor',
+          type: 'info', title: 'Monitor 采样已暂停',
           message: '', autoClose: true, autoCloseDelay: 2000,
         })
       } catch (e) {
         pushNotification({
-          type: 'error', title: '暂停失败',
+          source: 'monitor',
+          type: 'error', title: '暂停采样失败',
           message: e instanceof Error ? e.message : String(e),
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -211,12 +248,14 @@ export default function MonitorPage() {
         await monitorService.resume(uid)
         setPaused(false)
         pushNotification({
-          type: 'info', title: '采样已恢复',
+          source: 'monitor',
+          type: 'info', title: 'Monitor 采样已恢复',
           message: '', autoClose: true, autoCloseDelay: 2000,
         })
       } catch (e) {
         pushNotification({
-          type: 'error', title: '恢复失败',
+          source: 'monitor',
+          type: 'error', title: '恢复采样失败',
           message: e instanceof Error ? e.message : String(e),
           autoClose: true, autoCloseDelay: 3000,
         })
@@ -225,8 +264,9 @@ export default function MonitorPage() {
       // 未运行 → 启动
       if (variables.length === 0) {
         pushNotification({
-          type: 'warning', title: '请先添加监视变量',
-          message: '在右侧边栏加载 ELF 文件并选择变量',
+          source: 'monitor',
+          type: 'warning', title: '无法启动 Monitor 采样',
+          message: '请先添加监视变量：在右侧边栏加载 ELF 文件并选择变量',
           autoClose: true, autoCloseDelay: 4000,
         })
         return
@@ -236,11 +276,12 @@ export default function MonitorPage() {
       setFollow(true)
       clearSamples()
       notifIdRef.current = pushNotification({
-        type: 'progress', title: 'Monitor 采样启动中',
-        message: `正在以 ${rateHz} Hz 启动采样...`,
+        source: 'monitor',
+        type: 'progress', title: '正在启动 Monitor 采样',
+        message: `正在以 ${rateHz} Hz 启动采样…`,
       })
       try {
-        const result = await monitorService.start(uid, { rate_hz: rateHz })
+        const result = await monitorService.start(uid, { rate_hz: rateHz, transport })
         if (!result.success) {
           setStarting(false)
           if (notifIdRef.current) {
@@ -264,7 +305,7 @@ export default function MonitorPage() {
         }
       }
     }
-  }, [uid, running, paused, variables.length, rateHz, setPaused, setStarting, setError, setFollow, clearSamples, pushNotification, updateNotification])
+  }, [uid, running, paused, variables.length, rateHz, transport, setPaused, setStarting, setError, setFollow, clearSamples, pushNotification, updateNotification])
 
   const handleStop = useCallback(async () => {
     if (!uid) return
@@ -274,6 +315,7 @@ export default function MonitorPage() {
       setPaused(false)
       setFollow(false)
       pushNotification({
+        source: 'monitor',
         type: 'info', title: 'Monitor 采样已停止',
         message: '', autoClose: true, autoCloseDelay: 2000,
       })
@@ -281,7 +323,8 @@ export default function MonitorPage() {
       const msg = e instanceof Error ? e.message : String(e)
       setError(msg)
       pushNotification({
-        type: 'error', title: '停止采样失败',
+        source: 'monitor',
+        type: 'error', title: '停止 Monitor 采样失败',
         message: msg, autoClose: false,
       })
     }
@@ -301,7 +344,8 @@ export default function MonitorPage() {
       }
     } catch (e) {
       pushNotification({
-        type: 'error', title: '设备控制失败',
+        source: 'monitor',
+        type: 'error', title: '目标内核控制失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -314,11 +358,13 @@ export default function MonitorPage() {
       const result = await monitorService.deviceReset(uid, true)
       setCoreState(result.state === 'halted' ? 'halted' : 'running')
       pushNotification({
-        type: 'info', title: '目标已复位',
+        source: 'monitor',
+        type: 'info', title: '目标已复位并运行',
         message: '', autoClose: true, autoCloseDelay: 2000,
       })
     } catch (e) {
       pushNotification({
+        source: 'monitor',
         type: 'error', title: '复位失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
@@ -359,6 +405,7 @@ export default function MonitorPage() {
         a.click()
         URL.revokeObjectURL(url)
         pushNotification({
+          source: 'monitor',
           type: 'success', title: 'CSV 导出成功',
           message: `${result.count} 个采样点`,
           autoClose: true, autoCloseDelay: 3000,
@@ -366,7 +413,8 @@ export default function MonitorPage() {
       }
     } catch (e) {
       pushNotification({
-        type: 'error', title: '导出失败',
+        source: 'monitor',
+        type: 'error', title: 'CSV 导出失败',
         message: e instanceof Error ? e.message : String(e),
         autoClose: true, autoCloseDelay: 3000,
       })
@@ -465,7 +513,8 @@ export default function MonitorPage() {
                     onFollowChange={setFollow}
                     onCursorValueChange={setCursorData}
                     fitSignal={fitSignal}
-                    yNormalized={yNormalized}
+                    sharedYAxis={sharedYAxis}
+                    yAxisVarId={yAxisVarId}
                   />
                 </div>
                 {/* 游标测量结果 */}
@@ -502,7 +551,15 @@ export default function MonitorPage() {
 
           {/* 底部 Watch 面板（折叠时高度为 0，向下收起露出全部波形图） */}
           <div style={{ height: watchHeight }} className="flex flex-col border-t border-border overflow-hidden">
-            {watchHeight > 0 && <WatchPanel uid={uid} onCollapse={() => setWatchHeight(0)} cursorData={cursorData} />}
+            {watchHeight > 0 && (
+              <WatchPanel
+                uid={uid}
+                onCollapse={() => setWatchHeight(0)}
+                cursorData={cursorData}
+                yAxisVarId={yAxisVarId}
+                onYAxisChange={setYAxisVarId}
+              />
+            )}
           </div>
           {/* Watch 面板收起后的展开按钮 */}
           {watchHeight === 0 && (
