@@ -6,7 +6,9 @@ import {
   Download,
   Eraser,
   FileText,
+  GitCompare,
   Loader2,
+  PaintBucket,
   Play,
   Plus,
   RotateCcw,
@@ -16,6 +18,15 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -24,13 +35,15 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { ResizeHandle } from '@/components/LogConsole'
 import { HexToolbar, HexViewer, type ByteWidth } from '../components/HexViewer'
+import { CompareView } from '../components/CompareView'
 import { useEspStore } from '@/stores/esp.store'
 import { parseEspFlashSize, useEspFlashStore } from '@/stores/espFlash.store'
 import { cn } from '@/lib/utils'
-import { formatHex } from '../utils/sectors'
+import { formatHex, parseHex } from '../utils/sectors'
 import { EspBinAddressDialog } from './EspBinAddressDialog'
 import { EspReadBackRangeDialog } from './EspReadBackRangeDialog'
 import { EspFlashInfoPanel } from './EspFlashInfoPanel'
+import { EspCompareDialog } from './EspCompareDialog'
 
 const SIDEBAR_MAX_RATIO = 0.25
 const SIDEBAR_DEFAULT_WIDTH = 288
@@ -62,7 +75,8 @@ export function EspFlashView() {
     doEraseChip,
     doReadBackChip,
     doResetRun,
-    doReset
+    doReset,
+    doFillMemory
   } = useEspFlashStore()
   const espInfo = useEspStore((s) => s.info)
   const isConnected = Boolean(espInfo)
@@ -73,6 +87,10 @@ export function EspFlashView() {
   const [byteWidth, setByteWidth] = useState<ByteWidth>(1)
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
   const [readBackOpen, setReadBackOpen] = useState(false)
+  const [fillOpen, setFillOpen] = useState(false)
+  const [fillAddress, setFillAddress] = useState('0x00000000')
+  const [fillSize, setFillSize] = useState('4096')
+  const [fillValue, setFillValue] = useState('0xFF')
 
   const handleSidebarResize = useCallback((delta: number) => {
     setSidebarWidth((w) => Math.max(0, Math.min(getSidebarMaxWidth(), w - delta)))
@@ -80,6 +98,25 @@ export function EspFlashView() {
   const handleToggleSidebar = useCallback(() => {
     setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
   }, [])
+
+  const openFillDialog = (): void => {
+    if (!activeTab || activeTab.kind === 'compare' || !activeTab.data) return
+    setFillAddress(formatHex(activeTab.baseAddress))
+    setFillSize(String(Math.min(Math.max(activeTab.size, 1), 4096)))
+    setFillValue('0xFF')
+    setFillOpen(true)
+  }
+
+  const submitFill = (): void => {
+    const addr = parseHex(fillAddress)
+    const sizeText = fillSize.trim()
+    const size = Number(sizeText)
+    const valueText = fillValue.trim()
+    const value = valueText.toLowerCase().startsWith('0x') ? parseInt(valueText, 16) : Number(valueText)
+    if (addr == null || !Number.isInteger(size) || size <= 0 || !Number.isFinite(value) || value < 0 || value > 255) return
+    setFillOpen(false)
+    void doFillMemory(addr, size, value)
+  }
 
   // Match the ARM Flash toolbar's compact behavior when the window narrows.
   const containerRef = useRef<HTMLDivElement>(null)
@@ -126,7 +163,7 @@ export function EspFlashView() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => void doProgram(false)}>Program</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void doProgram()}>Program</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void doProgram(true)}>
                 <CheckCircle className="mr-1.5 size-3.5" />
                 Program &amp; Verify
@@ -230,7 +267,7 @@ export function EspFlashView() {
                     : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 )}
               >
-                {tab.kind === 'device' ? <Cpu className="size-3 shrink-0" /> : <FileText className="size-3 shrink-0" />}
+                {tab.kind === 'device' ? <Cpu className="size-3 shrink-0" /> : tab.kind === 'compare' ? <GitCompare className="size-3 shrink-0" /> : <FileText className="size-3 shrink-0" />}
                 <span>{tab.title}</span>
                 {tab.loading && <span className="size-2 animate-pulse rounded-full bg-blue-500" />}
                 {!(index === 0 && tab.kind === 'device') && (
@@ -267,7 +304,21 @@ export function EspFlashView() {
             </DropdownMenu>
           </div>
 
-          {activeTab && activeTab.data ? (
+          {activeTab?.kind === 'compare' && activeTab.data && activeTab.rightData ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <CompareView
+                leftBase64={activeTab.data}
+                leftBaseAddress={activeTab.baseAddress}
+                leftTitle={activeTab.leftTitle ?? 'Left'}
+                rightBase64={activeTab.rightData}
+                rightBaseAddress={activeTab.rightBaseAddress ?? activeTab.baseAddress}
+                rightTitle={activeTab.rightTitle ?? 'Right'}
+                windowStart={activeTab.windowStart}
+                windowSize={activeTab.windowSize}
+                initialAddress={activeTab.firstDiff ?? activeTab.windowStart}
+              />
+            </div>
+          ) : activeTab && activeTab.data ? (
             <>
               <div className="relative flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
                 <HexToolbar
@@ -299,6 +350,16 @@ export function EspFlashView() {
                       <label className="flex cursor-pointer items-center gap-1">
                         <input
                           type="checkbox"
+                          checked={activeTab.verifyAfter}
+                          disabled={busy}
+                          onChange={(e) => setTabOption(activeTab.id, { verifyAfter: e.target.checked })}
+                          className="size-3 rounded border-border accent-primary"
+                        />
+                        <span>校验</span>
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1">
+                        <input
+                          type="checkbox"
                           checked={activeTab.resetAfter}
                           disabled={busy}
                           onChange={(e) => setTabOption(activeTab.id, { resetAfter: e.target.checked })}
@@ -319,6 +380,26 @@ export function EspFlashView() {
                 >
                   <Save className="size-3" />
                   Save As
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => useEspFlashStore.getState().setShowCompareDialog(true)}
+                  className="h-6 gap-1 px-1.5 text-xs"
+                >
+                  <GitCompare className="size-3" />
+                  Compare
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={openFillDialog}
+                  className="h-6 gap-1 px-1.5 text-xs"
+                  title={busy ? '操作进行中，请稍候' : '填充内存'}
+                >
+                  <PaintBucket className="size-3" />
+                  Fill Memory
                 </Button>
 
                 <div className="ml-auto text-[11px] text-muted-foreground">
@@ -378,6 +459,49 @@ export function EspFlashView() {
 
       <EspBinAddressDialog />
       <EspReadBackRangeDialog open={readBackOpen} onOpenChange={setReadBackOpen} />
+      <EspCompareDialog />
+
+      {/* 填充内存对话框 */}
+      <Dialog open={fillOpen} onOpenChange={setFillOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>填充内存</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">起始偏移</Label>
+              <Input
+                className="font-mono text-sm"
+                value={fillAddress}
+                onChange={(e) => setFillAddress(e.target.value)}
+                placeholder="0x00000000"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">大小 (字节)</Label>
+              <Input
+                className="font-mono text-sm"
+                value={fillSize}
+                onChange={(e) => setFillSize(e.target.value)}
+                placeholder="4096"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">填充值</Label>
+              <Input
+                className="font-mono text-sm"
+                value={fillValue}
+                onChange={(e) => setFillValue(e.target.value)}
+                placeholder="0xFF"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setFillOpen(false)}>取消</Button>
+            <Button disabled={busy} onClick={submitFill}>填充</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

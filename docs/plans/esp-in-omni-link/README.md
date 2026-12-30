@@ -1,6 +1,6 @@
 # OMNI Link 并入 ESP（M23-12 系列）— 迁移交接
 
-状态：M23-12a（`3422137`）、M23-12b 与 M23-12c 均已提交（`be51fcc`）。后续「日志与全局通知一致性整理」已按用户确认改为页面名筛选、`System/Flash · ESP` 来源列并移除独立 ESP 筛选，见 [log-notification-consistency](../log-notification-consistency/README.md)。
+状态：M23-12a（`3422137`）、M23-12b 与 M23-12c 均已提交（`be51fcc`）。后续「日志与全局通知一致性整理」已按用户确认改为页面名筛选、`System/Flash · ESP` 来源列并移除独立 ESP 筛选，见 [log-notification-consistency](../log-notification-consistency/README.md)。**M23-12d（Commander 页面 ESP 适配）已实施并完成 COM15/隔离 UI 验收（待用户检查；未提交；官方 esp 0.5.0 制品/lock 待发布）；Serial Viewer 计划先后置（用户倾向由 OMNI Bus 承担）。**
 迁移日期：2026-12-29 18:25（Asia/Shanghai）。
 来源：`D:\workspace\embedded\omni-embedded\debug_plan\plan\step\`（原路径保留重定向卡片）。
 
@@ -10,6 +10,7 @@
 - [step-m23-12a-device-scan-connection-config.md](step-m23-12a-device-scan-connection-config.md)：设备扫描与连接配置（ARM 调试器 / ESP 调试器分组、显式 `/info`、连接后门控）。
 - [step-m23-12b-esp-flash-page.md](step-m23-12b-esp-flash-page.md)：现有 Flash 页面接入 ESP（CDC/esptool only、`.bin` only、Device Memory 交互、Read Back、Reset Run/Reset）。
 - [step-m23-12c-esp-global-log.md](step-m23-12c-esp-global-log.md)：ESP 连接/识别/断开及全部现有 Flash 操作接入全局日志区，新增独立 `ESP` 筛选（已实施并验证，待用户检查）。
+- [step-m23-12d-esp-commander-page.md](step-m23-12d-esp-commander-page.md)：ESP Commander 页面适配（复用现有 `/commander`；后端 esp 新增 Commander 适配层，OpenOCD 原生命令 + GDB-backed `disasm/stack/locals/elf`；右侧操作/例程/流程/路径插入同步为 ESP 版本；**已实施并通过 COM15 实机 + 隔离 UI/ARM 回归，待用户检查；未提交；esp 0.5.0 已本地构建安装，lock/官方发布待收口**）。
 
 > 跨仓库/共享资料仍留在 `D:\workspace\embedded\omni-embedded\debug_plan\`：`records.md`（M23-12 全程实测记录）、`decisions.md`（D14/D39/D42 等）、`plan\M23-esp32.md`、`plan\release-artifacts.md`、`plan\step\step-m23-15-backend-owner-lifecycle.md`（三应用+CLI 共用 owner 生命周期）、`plan\step\step-m23-16-esp-debug-robustness.md`（其他并发会话的调试健壮性计划）。后端/CLI 计划仍归 `omni-embedded`（`omni-backend` / `omni-cli`）；本目录只维护 OMNI Link 前端/桌面应用接入计划。
 
@@ -56,7 +57,8 @@
 
 ## 仍待排期/边界
 
-- ESP Serial Viewer、Debug、Commander/Zone/RTT/Monitor 页面：未迁移；总卡 Phase 3B/3C 仍继续。
+- ESP Serial Viewer：计划先后置；用户倾向串口监视器直接由 OMNI Bus 承载、不在 OMNI Link 中新增串口页面（待确认具体归口，暂不写 Serial step）。
+- ESP Commander：`step-m23-12d` 已实施并验收（后端 esp 0.5.0 本地构建/安装、OpenOCD + GDB-backed 命令、右侧 ESP 操作/例程/流程）；Debug 主页面、Zone/RTT/Monitor 仍未迁移，总卡 Phase 3B/3C 仍继续。
 - `omni-link-esp` 独立应用退役：待上述迁移与验收后；当前其他会话仍在做后端/CLI 事项，勿混入。
 - UART-only ESP 支持：因无接 ESP 的 UART 模块，**用户决定延后**，见 `omni-embedded/debug_plan/plan/backlog.md` §7（后续 UART 候选探测/波特率/复位等）。不在当前 Flash 首版。
 - USB-JTAG Flasher：当前 Flash 首版不提供；USB-JTAG/OpenOCD 留给 Debug；未来若做需先验证官方能力（OpenOCD 只有 `program_esp` 含 verify，无独立 verify/erase/read 封装）。

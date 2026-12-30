@@ -1,4 +1,7 @@
 import { api } from './api'
+import { espRequest } from './esp'
+
+export type CommanderKind = 'arm' | 'esp'
 
 /** Commander 命令执行结果 */
 export interface CommandResult {
@@ -26,8 +29,20 @@ export interface CommandInfo {
   examples: CommandExample[]
 }
 
-/** 执行一条 Commander 命令 */
-export async function execCommand(uid: string, command: string): Promise<CommandResult> {
+/** 执行一条 Commander 命令（ARM 复用 pyOCD，ESP 复用 esp 后端 Commander 适配层） */
+export async function execCommand(
+  uid: string,
+  command: string,
+  kind: CommanderKind = 'arm'
+): Promise<CommandResult> {
+  if (kind === 'esp') {
+    return espRequest<CommandResult>(
+      'post',
+      `/api/esp/${encodeURIComponent(uid)}/commander/exec`,
+      { command },
+      { timeout: 0 }
+    )
+  }
   const client = await api()
   const { data } = await client.post(
     `/api/probes/${uid}/commander/exec`,
@@ -38,14 +53,28 @@ export async function execCommand(uid: string, command: string): Promise<Command
 }
 
 /** 获取探针可用的所有命令及帮助 */
-export async function listCommands(uid: string): Promise<CommandInfo[]> {
+export async function listCommands(
+  uid: string,
+  kind: CommanderKind = 'arm'
+): Promise<CommandInfo[]> {
+  if (kind === 'esp') {
+    const data = await espRequest<{ commands: CommandInfo[] }>(
+      'get',
+      `/api/esp/${encodeURIComponent(uid)}/commander/commands`
+    )
+    return data.commands
+  }
   const client = await api()
   const { data } = await client.get(`/api/probes/${uid}/commander/commands`)
   return data.commands as CommandInfo[]
 }
 
 /** 获取所有命令（不依赖探针连接） */
-export async function listAllCommands(): Promise<CommandInfo[]> {
+export async function listAllCommands(kind: CommanderKind = 'arm'): Promise<CommandInfo[]> {
+  if (kind === 'esp') {
+    const data = await espRequest<{ commands: CommandInfo[] }>('get', '/api/esp/commander/commands')
+    return data.commands
+  }
   const client = await api()
   const { data } = await client.get(`/api/commander/commands`)
   return data.commands as CommandInfo[]

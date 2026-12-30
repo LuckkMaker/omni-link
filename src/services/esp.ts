@@ -1,4 +1,4 @@
-import axios, { type AxiosInstance } from 'axios'
+import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import type { EspChannel, EspFlashResult, EspInfo } from '@shared/esp'
 
 /** Cached by port: a restarted backend gets a new port and therefore a new client. */
@@ -29,6 +29,23 @@ async function espClient(): Promise<AxiosInstance> {
 
 export function resetEspClient(): void {
   cached = null
+}
+
+/** Generic ESP backend request with consistent detail/error handling. */
+export async function espRequest<T>(
+  method: 'get' | 'post' | 'delete',
+  path: string,
+  data?: unknown,
+  config?: AxiosRequestConfig
+): Promise<T> {
+  try {
+    const client = await espClient()
+    const response = await client.request<T>({ method, url: path, data, ...config })
+    return response.data
+  } catch (err) {
+    resetEspClient()
+    throw new Error(errorText(err))
+  }
 }
 
 function errorText(err: unknown): string {
@@ -156,4 +173,9 @@ export async function resetEsp(uid: string, run: boolean): Promise<EspFlashResul
     resetEspClient()
     throw new Error(errorText(err))
   }
+}
+
+/** Best-effort cleanup of an ESP USB-JTAG debug session on explicit disconnect. */
+export async function stopEspDebugSession(uid: string): Promise<void> {
+  await espRequest('delete', `/api/esp/${encodeURIComponent(uid)}/debug/session`)
 }

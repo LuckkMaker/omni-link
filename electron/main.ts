@@ -36,6 +36,16 @@ function getPackageAuthor(): string {
   }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch] as string))
+}
+
 function createSplashWindow(): void {
   const version = app.getVersion()
   const author = getPackageAuthor()
@@ -143,10 +153,38 @@ function createWindow(): void {
     mainReady = true
     mainWindow?.show()
     maybeCloseSplash()
-    // 兜底：应用页面迟迟未上报首帧时，最多再等 6s 强制关闭，避免卡在启动窗口
+    // 开发态 Vite 冷启动可能明显超过 6s；启动页必须保留到 React 真正上报首帧，
+    // 否则会提前关掉启动页，露出尚未渲染的空白主窗口。
     setTimeout(() => {
-      if (!splashDone || !appReady) closeSplash()
+      if (!appReady) {
+        console.warn('[Main] renderer has not reported app:ready yet; keeping splash visible')
+      }
     }, 6000)
+  })
+
+  const showRendererLoadError = (title: string, detail: string): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    console.error(`[Main] ${title}: ${detail}`)
+    const html = `<!doctype html><meta charset="utf-8"><title>OMNI Link</title>` +
+      `<body style="font-family:Segoe UI,Microsoft YaHei,sans-serif;padding:32px;color:#222">` +
+      `<h2 style="margin:0 0 12px">OMNI Link 页面加载失败</h2>` +
+      `<p style="white-space:pre-wrap;color:#666">${escapeHtml(title)}\n${escapeHtml(detail)}</p>` +
+      `</body>`
+    mainReady = true
+    appReady = true
+    mainWindow.show()
+    void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      .finally(() => maybeCloseSplash())
+  }
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    // -3 (ERR_ABORTED) is a normal navigation cancellation (e.g. dev reloads).
+    if (!isMainFrame || errorCode === -3) return
+    showRendererLoadError('页面加载失败', `${errorDescription} (${errorCode})\n${validatedURL}`)
+  })
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return
+    showRendererLoadError('渲染进程异常退出', details.reason)
   })
 
   // 自绘标题栏：窗口最大化状态同步给渲染进程（切换最大化/还原图标）

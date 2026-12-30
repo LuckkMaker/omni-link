@@ -37,6 +37,12 @@ interface TerminalProps {
   onBeforeCommand?: (uid: string, cmd: string) => Promise<boolean>
   /** 启动欢迎信息（每行一条）。未提供时使用 Commander 默认说明 */
   banner?: string[]
+  /** 无可用目标时显示的提示；默认沿用 ARM 文案 */
+  emptyTargetMessage?: string
+  /** 非空时 Ctrl+C 不调用 ARM cancel，而是显示该提示 */
+  cancelUnsupportedMessage?: string
+  /** Commander 后端目标类别；默认 arm，ESP 传 esp */
+  targetKind?: 'arm' | 'esp'
 }
 
 // ── ANSI 颜色码 ──────────────────────────
@@ -84,10 +90,26 @@ function saveHistory(history: string[]) {
   }
 }
 
-export function Terminal({ uid, connected, commands, apiRef, onBeforeCommand, banner }: TerminalProps) {
+export function Terminal({
+  uid,
+  connected,
+  commands,
+  apiRef,
+  onBeforeCommand,
+  banner,
+  emptyTargetMessage,
+  cancelUnsupportedMessage,
+  targetKind = 'arm',
+}: TerminalProps) {
   // onBeforeCommand 用 ref 持有：避免调用方传内联函数导致 runCommand 闭包过期
   const onBeforeCommandRef = useRef(onBeforeCommand)
   onBeforeCommandRef.current = onBeforeCommand
+  const emptyTargetMessageRef = useRef(emptyTargetMessage)
+  emptyTargetMessageRef.current = emptyTargetMessage
+  const cancelUnsupportedMessageRef = useRef(cancelUnsupportedMessage)
+  cancelUnsupportedMessageRef.current = cancelUnsupportedMessage
+  const targetKindRef = useRef(targetKind)
+  targetKindRef.current = targetKind
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -290,7 +312,7 @@ export function Terminal({ uid, connected, commands, apiRef, onBeforeCommand, ba
       addToHistory(cmd)
 
       if (!uidRef.current) {
-        term.write(`${COLOR.red}Error: No probe selected${COLOR.reset}\r\n`)
+        term.write(`${COLOR.red}${emptyTargetMessageRef.current ?? 'Error: No probe selected'}${COLOR.reset}\r\n`)
         term.write(PROMPT)
         markInputStart()
         return
@@ -328,7 +350,7 @@ export function Terminal({ uid, connected, commands, apiRef, onBeforeCommand, ba
         drawRunning()
       }, 120)
 
-      const result = await execute(uidRef.current, cmd)
+      const result = await execute(uidRef.current, cmd, targetKindRef.current)
 
       window.clearInterval(spinnerTimer)
       // 清除运行指示行（回到上一行行首并清除）；若期间已注入日志则不再回退
@@ -614,6 +636,10 @@ export function Terminal({ uid, connected, commands, apiRef, onBeforeCommand, ba
         const uid = uidRef.current
         if (!uid) return
         t.write(`${COLOR.yellow}^C${COLOR.reset}\r\n`)
+        if (cancelUnsupportedMessageRef.current) {
+          t.write(`${COLOR.yellow}${cancelUnsupportedMessageRef.current}${COLOR.reset}\r\n`)
+          return
+        }
         // 异步发送取消请求（不阻塞 onData）
         import('@/services/commander.service').then((s) =>
           s.cancelCommand(uid).catch(() => {})

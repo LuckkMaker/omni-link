@@ -42,6 +42,8 @@ interface CommandSidebarProps {
   connected: boolean
   onClear: () => void
   onResetContext: () => void
+  /** 右侧操作/例程/流程按设备族切换；默认保持 ARM */
+  profile?: 'arm' | 'esp'
 }
 
 /** 快捷命令定义 */
@@ -72,6 +74,27 @@ const QUICK_COMMANDS: QuickCommand[] = [
   { label: 'load', cmd: 'load ', icon: Download, group: 'Memory' },
   { label: 'savemem', cmd: 'savemem ', icon: Upload, group: 'Memory' },
   { label: 'elf', cmd: 'elf ', icon: BookOpen, group: 'Memory' },
+]
+
+/** ESP quick actions: canonical OpenOCD + GDB-backed extensions. */
+const ESP_QUICK_COMMANDS: QuickCommand[] = [
+  { label: 'status', cmd: 'status', icon: Search, group: 'Run Control' },
+  { label: 'halt', cmd: 'halt', icon: Square, group: 'Run Control' },
+  { label: 'resume', cmd: 'resume', icon: Play, group: 'Run Control' },
+  { label: 'step', cmd: 'step', icon: SkipForward, group: 'Run Control' },
+  { label: 'reset halt', cmd: 'reset halt', icon: RotateCcw, group: 'Run Control' },
+  { label: 'reset run', cmd: 'reset run', icon: Play, group: 'Run Control' },
+  { label: 'stop', cmd: 'stop', icon: Power, group: 'Run Control' },
+  { label: 'reg', cmd: 'reg', icon: Cpu, group: 'Registers / Memory' },
+  { label: 'mdw', cmd: 'mdw ', icon: MemoryStick, group: 'Registers / Memory' },
+  { label: 'mww', cmd: 'mww ', icon: MemoryStick, group: 'Registers / Memory' },
+  { label: 'disasm', cmd: 'disasm ', icon: TerminalIcon, group: 'Registers / Memory' },
+  { label: 'bp', cmd: 'bp ', icon: CircleDot, group: 'Breakpoints / Stack / ELF' },
+  { label: 'rbp', cmd: 'rbp ', icon: Trash2, group: 'Breakpoints / Stack / ELF' },
+  { label: 'elf load', cmd: 'elf load ', icon: BookOpen, group: 'Breakpoints / Stack / ELF' },
+  { label: 'elf info', cmd: 'elf info', icon: FolderSearch, group: 'Breakpoints / Stack / ELF' },
+  { label: 'stack', cmd: 'stack', icon: Workflow, group: 'Breakpoints / Stack / ELF' },
+  { label: 'locals', cmd: 'locals', icon: FileSpreadsheet, group: 'Breakpoints / Stack / ELF' },
 ]
 
 // 命令参考区的默认/最小/最大高度（px）
@@ -205,7 +228,9 @@ export function CommandSidebar({
   connected,
   onClear,
   onResetContext,
+  profile = 'arm',
 }: CommandSidebarProps) {
+  const isEsp = profile === 'esp'
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const [showReference, setShowReference] = useState(false)
   const [showWorkflows, setShowWorkflows] = useState(false)
@@ -222,7 +247,8 @@ export function CommandSidebar({
   const startHeightRef = useRef(0)
 
   // 按分组组织快捷命令（保持定义顺序）
-  const quickGroups = QUICK_COMMANDS.reduce<Record<string, QuickCommand[]>>((acc, cmd) => {
+  const quickCommands = isEsp ? ESP_QUICK_COMMANDS : QUICK_COMMANDS
+  const quickGroups = quickCommands.reduce<Record<string, QuickCommand[]>>((acc, cmd) => {
     ;(acc[cmd.group] ??= []).push(cmd)
     return acc
   }, {})
@@ -298,11 +324,11 @@ export function CommandSidebar({
     }).catch(() => {})
   }, [convertedPath])
 
-  /** 插入转换后的路径到终端（带 load 前缀） */
+  /** 插入转换后的路径到终端（ARM: load；ESP: elf load "path"） */
   const handleInsertPath = useCallback(() => {
     if (!convertedPath) return
-    onRunCommand(`load ${convertedPath} `)
-  }, [convertedPath, onRunCommand])
+    onRunCommand(isEsp ? `elf load "${convertedPath}" ` : `load ${convertedPath} `)
+  }, [convertedPath, isEsp, onRunCommand])
 
   /** 处理命令点击：可用则插入（不执行），不可用则全局通知 */
   const handleCommandClick = useCallback(
@@ -373,17 +399,19 @@ export function CommandSidebar({
             <Eraser className="size-3.5 text-muted-foreground" />
             Clear
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!connected}
-            onClick={onResetContext}
-            className="h-7 flex-1 gap-1.5 text-xs"
-            title="重置命令上下文（目标切换后使用）"
-          >
-            <RotateCcw className="size-3.5 text-muted-foreground" />
-            Reset
-          </Button>
+          {!isEsp && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!connected}
+              onClick={onResetContext}
+              className="h-7 flex-1 gap-1.5 text-xs"
+              title="重置命令上下文（目标切换后使用）"
+            >
+              <RotateCcw className="size-3.5 text-muted-foreground" />
+              Reset
+            </Button>
+          )}
         </div>
       </div>
 
@@ -428,10 +456,10 @@ export function CommandSidebar({
                   onClick={handleInsertPath}
                   disabled={!connected}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors disabled:opacity-40"
-                  title={connected ? '插入 load 命令' : '需要连接设备'}
+                  title={connected ? (isEsp ? '插入 elf load 命令' : '插入 load 命令') : '需要连接设备'}
                 >
                   <Download className="size-2.5" />
-                  插入 load
+                  {isEsp ? '插入 elf load' : '插入 load'}
                 </button>
               </div>
             </div>
@@ -484,62 +512,123 @@ export function CommandSidebar({
         </button>
         {showWorkflows && (
           <div className="p-2 space-y-2">
-            {/* 调试含符号信息 */}
-            <div className="rounded-md border border-border/50 bg-muted/30 p-2">
-              <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
-                <Zap className="size-3 text-muted-foreground" />
-                调试（含符号信息）
-              </div>
-              <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
-                <WorkflowStep cmd="halt" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="erase" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="load " connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="reset -h" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="elf " connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="step" connected={connected} onRun={onRunCommand} />
-              </div>
-            </div>
-            {/* 断点调试 */}
-            <div className="rounded-md border border-border/50 bg-muted/30 p-2">
-              <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
-                <Zap className="size-3 text-muted-foreground" />
-                断点调试
-              </div>
-              <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
-                <WorkflowStep cmd="elf " connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="break " connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="reset -h" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="continue" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="step" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="where" connected={connected} onRun={onRunCommand} />
-              </div>
-            </div>
-            {/* 解锁并烧录 */}
-            <div className="rounded-md border border-border/50 bg-muted/30 p-2">
-              <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
-                <Zap className="size-3 text-muted-foreground" />
-                解锁并烧录
-              </div>
-              <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
-                <WorkflowStep cmd="halt" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="unlock" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="erase" connected={connected} onRun={onRunCommand} />
-                <WorkflowArrow />
-                <WorkflowStep cmd="load " connected={connected} onRun={onRunCommand} />
-              </div>
-            </div>
+            {isEsp ? (
+              <>
+                {/* 暂停看现场 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    暂停看现场
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="halt" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="status" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="reg" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="stack" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="locals" connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+                {/* 断点调试 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    断点调试
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="elf load " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="bp " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="reset halt" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="resume" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="step" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="disasm " connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+                {/* 复位控制 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    复位控制
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="reset halt" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="status" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="reset run" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="status" connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* 调试含符号信息 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    调试（含符号信息）
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="halt" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="erase" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="load " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="reset -h" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="elf " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="step" connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+                {/* 断点调试 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    断点调试
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="elf " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="break " connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="reset -h" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="continue" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="step" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="where" connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+                {/* 解锁并烧录 */}
+                <div className="rounded-md border border-border/50 bg-muted/30 p-2">
+                  <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+                    <Zap className="size-3 text-muted-foreground" />
+                    解锁并烧录
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 text-[11px] font-mono">
+                    <WorkflowStep cmd="halt" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="unlock" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="erase" connected={connected} onRun={onRunCommand} />
+                    <WorkflowArrow />
+                    <WorkflowStep cmd="load " connected={connected} onRun={onRunCommand} />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

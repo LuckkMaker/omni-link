@@ -156,7 +156,7 @@ export function HexToolbar({
               setJumpAddr(filtered)
             }}
             onKeyDown={(e) => e.key === 'Enter' && handleJump()}
-            placeholder="08000000"
+            placeholder={baseAddress.toString(16).toUpperCase().padStart(8, '0')}
             spellCheck={false}
             autoComplete="off"
             className="h-6 w-20 bg-transparent px-1.5 font-mono text-xs outline-none"

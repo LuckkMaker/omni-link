@@ -6,21 +6,37 @@ import { useDeviceSelection } from './device.store'
 import { useEspStore } from './esp.store'
 import { useNotificationStore } from './notification.store'
 import { espLog } from './espLog'
+import { base64ToBytes, buildCompareWindow, describeCompare } from '@/pages/flash/utils/compare'
+import {
+  ESP_PARTITION_TABLE_OFFSET,
+  ESP_PARTITION_TABLE_READ_SIZE,
+  parseEspPartitionTable,
+  type EspPartition
+} from '@/pages/flash/utils/espPartition'
 
 export interface EspFlashTab {
   id: string
   title: string
-  kind: 'file' | 'device'
+  kind: 'file' | 'device' | 'compare'
   filePath: string | null
   baseAddress: number
   data: string | null
   size: number
   loading: boolean
   eraseMode: 'sector' | 'chip'
+  verifyAfter: boolean
   resetAfter: boolean
   jumpAddr?: string
   highlightOffset?: number | null
   scrollTop?: number
+  // compare tab 专用
+  rightData?: string | null
+  rightBaseAddress?: number
+  rightTitle?: string
+  leftTitle?: string
+  windowStart?: number
+  windowSize?: number
+  firstDiff?: number | null
 }
 
 interface EspFlashStore {
@@ -29,25 +45,37 @@ interface EspFlashStore {
   busy: boolean
   result: EspFlashResult | null
   showAddressDialog: boolean
+  showCompareDialog: boolean
+  partitions: EspPartition[]
+  partitionsUid: string | null
+  partitionsLoading: boolean
+  partitionsError: string | null
+  /** 数据已成功读取，但 0x8000 处不存在 ESP-IDF 分区表（固件未使用分区表） */
+  partitionsAbsent: boolean
   pendingBinPath: string | null
   openFileTab: () => Promise<void>
   setShowAddressDialog: (show: boolean) => void
+  setShowCompareDialog: (show: boolean) => void
   setPendingBinPath: (path: string | null) => void
   confirmBinAddress: (address: number) => Promise<void>
   closeTab: (id: string) => void
   selectTab: (id: string) => void
   updateTab: (id: string, patch: Partial<EspFlashTab>) => void
-  setTabOption: (id: string, patch: Partial<Pick<EspFlashTab, 'eraseMode' | 'resetAfter'>>) => void
+  setTabOption: (id: string, patch: Partial<Pick<EspFlashTab, 'eraseMode' | 'verifyAfter' | 'resetAfter'>>) => void
   saveTabAs: (id: string) => Promise<void>
   getActiveTab: () => EspFlashTab | null
   addDeviceTab: () => void
-  doProgram: (verify: boolean) => Promise<void>
+  doProgram: (verify?: boolean) => Promise<void>
   doVerify: () => Promise<void>
   doEraseChip: () => Promise<void>
   doReadBackChip: () => Promise<void>
   doReadBackRange: (address: number, size: number) => Promise<void>
   doResetRun: () => Promise<void>
   doReset: () => Promise<void>
+  doFillMemory: (address: number, size: number, value: number) => Promise<void>
+  doCompare: (filePath: string, options?: { startAddress?: number; size?: number }) => Promise<void>
+  readPartitions: () => Promise<void>
+  clearPartitions: () => void
 }
 
 let tabCounter = 0
@@ -64,6 +92,7 @@ function newDeviceTab(title: string): EspFlashTab {
     size: 0,
     loading: false,
     eraseMode: 'sector',
+    verifyAfter: true,
     resetAfter: false
   }
 }
@@ -76,6 +105,10 @@ function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${bytes} B`
+}
+
+function formatHex(addr: number): string {
+  return `0x${addr.toString(16).toUpperCase().padStart(8, '0')}`
 }
 
 /** Parse esptool's "16MB" / "4MB" style flash size into bytes. */
@@ -221,6 +254,12 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
   busy: false,
   result: null,
   showAddressDialog: false,
+  showCompareDialog: false,
+  partitions: [],
+  partitionsUid: null,
+  partitionsLoading: false,
+  partitionsError: null,
+  partitionsAbsent: false,
   pendingBinPath: null,
 
   openFileTab: async () => {
@@ -246,6 +285,7 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
   },
 
   setShowAddressDialog: (show) => set({ showAddressDialog: show }),
+  setShowCompareDialog: (show) => set({ showCompareDialog: show }),
   setPendingBinPath: (path) => set({ pendingBinPath: path }),
 
   confirmBinAddress: async (address) => {
@@ -263,6 +303,7 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
       size: 0,
       loading: true,
       eraseMode: 'sector',
+      verifyAfter: true,
       resetAfter: false
     }
     set((state) => ({ tabs: [...state.tabs, tab], activeTabId: id }))
@@ -360,23 +401,24 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
   doProgram: async (verify) => {
     const tab = get().getActiveTab()
     if (!tab || tab.kind !== 'file' || !tab.filePath || !tab.data) return
+    const shouldVerify = verify ?? tab.verifyAfter
     const eraseMode = tab.eraseMode
     const resetAfter = tab.resetAfter
     const baseAddress = tab.baseAddress
     await runOperation(
-      verify ? '编程并校验' : '编程',
+      shouldVerify ? '编程并校验' : '编程',
       '正在通过 USB Serial/JTAG (COM) 调用 esptool...',
       (uid) => espService.programEsp(uid, {
         filePath: tab.filePath!,
         baseAddress,
-        verify,
+        verify: shouldVerify,
         reset: resetAfter,
         erase: eraseMode
       }),
       (result) => {
         const bytes = result.bytes_written ?? tab.size
         const duration = ((result.duration_ms ?? 0) / 1000).toFixed(2)
-        return `写入 ${formatBytes(bytes)} · 耗时 ${duration}s${verify ? ' · 已校验' : ''}`
+        return `写入 ${formatBytes(bytes)} · 耗时 ${duration}s${shouldVerify ? ' · 已校验' : ''}`
       }
     )
   },
@@ -395,12 +437,13 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
   },
 
   doEraseChip: async () => {
-    await runOperation(
+    const result = await runOperation(
       '整片擦除',
       '正在擦除整片 Flash...',
       (uid) => espService.eraseEspChip(uid),
       (result) => `已整片擦除 ${formatBytes(result.bytes_erased ?? 0)} · 耗时 ${((result.duration_ms ?? 0) / 1000).toFixed(2)}s`
     )
+    if (result?.success) set({ partitions: [], partitionsUid: null, partitionsError: null, partitionsAbsent: false })
   },
 
   doReadBackChip: async () => {
@@ -441,5 +484,179 @@ export const useEspFlashStore = create<EspFlashStore>((set, get) => ({
       (uid) => espService.resetEsp(uid, false),
       () => '目标已复位'
     )
+  },
+
+  doFillMemory: async (address, size, value) => {
+    // 纯前端操作：仅修改当前 tab 的内存数据，不写 Flash、不调用后端。
+    const tab = get().getActiveTab()
+    const notif = useNotificationStore.getState()
+    const addrStr = formatHex(address)
+    const endStr = formatHex(address + size - 1)
+    const valStr = `0x${value.toString(16).toUpperCase().padStart(2, '0')}`
+
+    if (!tab) {
+      notif.push({ source: 'flash', device: 'esp', type: 'warning', title: '填充内存未执行', message: '没有激活的数据 Tab', autoClose: true, autoCloseDelay: 5000 })
+      return
+    }
+    if (tab.kind === 'compare') {
+      notif.push({ source: 'flash', device: 'esp', type: 'warning', title: '填充内存未执行', message: '比较 Tab 不支持填充操作，请切换到文件或设备 Tab', autoClose: true, autoCloseDelay: 5000 })
+      return
+    }
+    if (!tab.data) {
+      notif.push({ source: 'flash', device: 'esp', type: 'warning', title: '填充内存未执行', message: '当前 Tab 没有数据，请先打开文件或读回 Flash', autoClose: true, autoCloseDelay: 5000 })
+      return
+    }
+
+    const fillStart = address
+    const fillEnd = address + size - 1
+    const dataStart = tab.baseAddress
+    const dataEnd = tab.baseAddress + tab.size - 1
+    if (fillStart < dataStart || fillEnd > dataEnd) {
+      notif.push({
+        source: 'flash',
+        device: 'esp',
+        type: 'warning',
+        title: '填充内存未执行',
+        message: `地址范围超出数据范围。数据范围: ${formatHex(dataStart)}..${formatHex(dataEnd)}，请求范围: ${addrStr}..${endStr}`,
+        autoClose: true,
+        autoCloseDelay: 5000
+      })
+      return
+    }
+
+    const notifId = notif.push({ source: 'flash', device: 'esp', type: 'progress', title: '正在填充内存', message: `填充 ${addrStr}..${endStr} (${valStr})`, progress: 0 })
+    try {
+      const bytes = base64ToBytes(tab.data)
+      bytes.fill(value, address - tab.baseAddress, address - tab.baseAddress + size)
+      let newBinary = ''
+      const chunkSize = 0x8000
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        newBinary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)) as unknown as number[])
+      }
+      const newBase64 = btoa(newBinary)
+      get().updateTab(tab.id, { data: newBase64, size: bytes.length })
+      notif.update(notifId, {
+        type: 'success',
+        title: '填充内存完成',
+        message: `已填充 ${addrStr}..${endStr} (${valStr})`,
+        autoClose: true,
+        autoCloseDelay: 3000
+      })
+    } catch (err) {
+      notif.update(notifId, {
+        type: 'error',
+        title: '填充内存失败',
+        message: errorMessage(err),
+        autoClose: true,
+        autoCloseDelay: 5000
+      })
+    }
+  },
+
+  doCompare: async (filePath, options) => {
+    const tab = get().getActiveTab()
+    if (!tab?.data || tab.kind === 'compare') return
+    set({ showCompareDialog: false })
+
+    const notif = useNotificationStore.getState()
+    const notifId = notif.push({ source: 'flash', device: 'esp', type: 'progress', title: '正在比较', message: '正在加载参考文件…' })
+
+    try {
+      const isBin = filePath.toLowerCase().endsWith('.bin')
+      // ESP 的地址是 Flash 偏移；.bin 按窗口偏移加载，其它固件格式若被选中则用文件自带地址
+      const windowStart = options?.startAddress ?? tab.baseAddress
+      let refBaseAddr: number
+      let refData: string
+      if (isBin) {
+        const data = await readFile(filePath, windowStart)
+        refData = data.data
+        refBaseAddr = data.base_address ?? windowStart
+      } else {
+        const data = await readFile(filePath)
+        refData = data.data
+        refBaseAddr = data.base_address
+      }
+
+      const compareWindow = buildCompareWindow(
+        { bytes: base64ToBytes(tab.data), base: tab.baseAddress },
+        { bytes: base64ToBytes(refData), base: refBaseAddr },
+        { start: windowStart, size: options?.size }
+      )
+
+      const id = nextId()
+      const leftTitle = tab.title
+      const rightTitle = fileName(filePath)
+      set((state) => ({
+        tabs: [...state.tabs, {
+          id,
+          title: `Compare: ${leftTitle} vs ${rightTitle}`,
+          kind: 'compare' as const,
+          filePath: null,
+          baseAddress: tab.baseAddress,
+          data: tab.data,
+          size: tab.size,
+          loading: false,
+          eraseMode: 'sector',
+          verifyAfter: true,
+          resetAfter: false,
+          rightData: refData,
+          rightBaseAddress: refBaseAddr,
+          leftTitle,
+          rightTitle,
+          windowStart: compareWindow.start,
+          windowSize: compareWindow.size,
+          firstDiff: compareWindow.firstDiff
+        }],
+        activeTabId: id
+      }))
+
+      const hasDiff = compareWindow.diffCount > 0 || compareWindow.onlyLeft > 0 || compareWindow.onlyRight > 0
+      const diffAddr = compareWindow.firstDiff != null ? ` · 首个差异 ${formatHex(compareWindow.firstDiff)}` : ''
+      notif.update(notifId, {
+        type: hasDiff ? 'warning' : 'success',
+        title: '比较完成',
+        message: `${describeCompare(compareWindow)}${diffAddr}`,
+        autoClose: true,
+        autoCloseDelay: 5000
+      })
+    } catch (err) {
+      notif.update(notifId, { type: 'error', title: '比较失败', message: errorMessage(err), autoClose: true, autoCloseDelay: 5000 })
+    }
+  },
+
+  readPartitions: async () => {
+    const flash = get()
+    if (flash.partitionsLoading || flash.busy) return
+    const esp = useEspStore.getState()
+    if (useDeviceSelection.getState().activeKind !== 'esp' || !esp.selectedUid || !esp.info) {
+      set({ partitions: [], partitionsUid: null, partitionsError: 'ESP 调试器尚未连接', partitionsAbsent: false })
+      return
+    }
+    const uid = esp.selectedUid
+    set({ busy: true, partitionsLoading: true, partitionsError: null, partitionsAbsent: false })
+    try {
+      const result = await espService.readEspFlash(uid, ESP_PARTITION_TABLE_OFFSET, ESP_PARTITION_TABLE_READ_SIZE)
+      if (!result.success || !result.base64_data) {
+        throw new Error(result.error || '读取 ESP 分区表失败')
+      }
+      const parsed = parseEspPartitionTable(base64ToBytes(result.base64_data))
+      if (parsed.error) {
+        set({ partitions: [], partitionsUid: uid, partitionsError: parsed.error, partitionsAbsent: true })
+        espLog('warning', 'flash', `未读取到 ESP 分区表：${parsed.error}`)
+        return
+      }
+      set({ partitions: parsed.partitions, partitionsUid: uid, partitionsError: null })
+      espLog('info', 'flash', `读取分区表完成：发现 ${parsed.partitions.length} 个分区`)
+    } catch (err) {
+      const message = errorMessage(err)
+      set({ partitions: [], partitionsUid: uid, partitionsError: message, partitionsAbsent: false })
+      espLog('error', 'flash', `读取分区表失败：${message}`)
+    } finally {
+      set({ busy: false, partitionsLoading: false })
+    }
+  },
+
+  clearPartitions: () => {
+    set({ partitions: [], partitionsUid: null, partitionsError: null, partitionsAbsent: false })
   }
 }))
