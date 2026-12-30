@@ -1,6 +1,10 @@
 import { spawn, execFile, type ChildProcess } from 'child_process'
 import { dirname } from 'path'
-import { resolveManagedBackend, type ManagedBackend } from './cli-backend'
+import {
+  bundledBackendExecutable,
+  findBundledBackend,
+  type BundledService
+} from './backend-runtime'
 
 export type ManagedService = 'esp' | 'bus'
 
@@ -64,7 +68,7 @@ export function isExpectedBackend(
 }
 
 /**
- * Own a CLI-managed service backend for this Electron process.
+ * Own a bundled service backend for this Electron process.
  * This is intentionally separate from PythonBridge so the existing link/ARM
  * lifecycle remains untouched while OMNI Link gains additional services.
  */
@@ -115,17 +119,17 @@ export class ServiceBridge {
 
   private async launch(): Promise<number> {
     const { service, protocol, label } = this.options
-    const managed: ManagedBackend | null = await resolveManagedBackend(service, protocol)
-    if (!managed) {
+    const executable = findBundledBackend(service as BundledService)
+    if (!executable) {
       throw new Error(
-        `未找到 OMNI CLI 管理的 ${service} backend bundle（protocol ${protocol}）。` +
-          `请运行应用安装器，或执行 \`omni backend install <bundle.zip>\`。`
+        `随应用分发的 ${service} 后端缺失：${bundledBackendExecutable(service as BundledService)}` +
+          `（protocol ${protocol}）。请重新安装应用。`
       )
     }
     return new Promise<number>((resolve, reject) => {
       const args = ['--port', '0']
-      const proc = spawn(managed.executable, args, {
-        cwd: dirname(managed.executable),
+      const proc = spawn(executable, args, {
+        cwd: dirname(executable),
         env: buildServiceBackendEnv(process.env, process.pid),
         windowsHide: true
       })

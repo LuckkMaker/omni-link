@@ -8,7 +8,6 @@ import { dirname, join } from 'path'
 import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
 import { ServiceBridge } from './service-bridge'
-import { applyUserBundleHomeToProcess } from './cli-backend'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
@@ -290,7 +289,6 @@ function rememberDir(key: string, filePath: string): void {
 }
 
 app.whenReady().then(async () => {
-  applyUserBundleHomeToProcess()
   // 先展示启动窗口，覆盖 Python 后端启动期间的空窗期
   createSplashWindow()
 
@@ -390,19 +388,12 @@ app.whenReady().then(async () => {
     )
     const shellScript = join(installDir, 'omni-shell.ps1')
     const hasShellScript = existsSync(shellScript)
-    // D42: a CLI launched by this app is a child of this owner and must reuse
-    // this app's own link backend instead of starting another backend.
-    // Set it in the command string too: Windows Terminal's existing server
-    // does not necessarily inherit wt.exe's environment block.
-    const backendPort = pythonBridge?.getPort() ?? null
-    const espPort = espBridge?.getPort() ?? null
-    const portPrefix =
-      (backendPort ? `$env:OMNI_BACKEND_PORT='${backendPort}'; ` : '') +
-      (espPort ? `$env:OMNI_ESP_BACKEND_PORT='${espPort}'; ` : '')
+    // OMNI CLI 是独立安装的工具，默认使用它自己 `backend install` 的后端。
+    // 从应用启动时也不注入应用后端的端口，避免 CLI 与应用后端生命周期耦合。
     const shellPath = shellScript.replace(/'/g, "''")
     const baseArgs = hasShellScript
       ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command',
-         `${portPrefix}& '${shellPath}' -NoTerminal`]
+         `& '${shellPath}' -NoTerminal`]
       : [
           '-NoLogo',
           '-NoExit',
@@ -410,7 +401,7 @@ app.whenReady().then(async () => {
           'Bypass',
           '-Command',
           // 旧版 CLI 安装目录没有 omni-shell.ps1：直接打开已把 bin 加入 PATH 的 PowerShell
-          `${portPrefix}$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
+          `$env:PATH = '${join(installDir, 'bin').replace(/'/g, "''")};' + $env:PATH`,
         ]
 
     // 优先用 Windows Terminal 打开一个新窗口（-w new 保证窗口在前台弹出）。

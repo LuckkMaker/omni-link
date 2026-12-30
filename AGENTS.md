@@ -2,14 +2,13 @@
 
 本文件是面向 AI 编码助手的项目工作指南。开始修改前先读这里，再按需查阅 `docs/` 下的详细文档。
 
-> **架构更新（2026-12-28）**：本仓已移除 `vendor/omni-backend` 与 `vendor/omni-cli`
-> 子模块，也不再自行编译 backend/CLI。预构建的 CLI 安装器与 backend bundle 由
-> `omni-cli` 仓库的 `scripts/build-artifacts.ps1` 产出；本仓只保留
-> `omni-artifacts.lock.json`、`scripts/omni-artifacts.ps1` 和 `build.ps1` 的制品消费
-> 链路，安装器用 `omni backend install` 把 bundle 交给 CLI 管理。下文涉及
-> `vendor/omni-backend`、`vendor/omni-cli`、PyInstaller 后端或 `python:install` 的
-> 历史说明均已失效；需要改后端/CLI 时请到独立的 `omni-backend` / `omni-cli` 仓库。
-> 运行时解析、迁移与验收见 `docs/plans/cli-backend-bundles/07-ownership-migration.md`。
+> **架构更新（2026-12-30）**：本仓重新带 `vendor/omni-backend` 子模块，`build.ps1`
+> 从它只构建本应用需要的 `link` 与 `esp`，输出到 `build/omni-artifacts/backends`，
+> 由 electron-builder `extraResources` 放进 `resources/backends`。应用运行时直接
+> 启动随包后端，不安装、不查找 OMNI CLI，也不读取 CLI store；`electron/cli-backend.ts`、
+> `omni-artifacts.lock.json` 和制品消费脚本已删除。OMNI CLI 是用户单独安装的独立工具，
+> 只使用它自己通过 `omni backend install <zip>` 安装的后端。下文涉及“CLI 管理 GUI 后端”
+> 的旧说明已失效；`vendor/omni-cli` 不引入本仓。
 
 ## 项目定位
 
@@ -43,10 +42,8 @@ src/hooks/             通用 hooks（RTT 会话为跨页面全局会话）
 src/shared/            前后端共享类型
 src/styles/globals.css 语义色 CSS 变量
 
-vendor/omni-backend/   后端独立仓库（git submodule；本应用使用 link/，共享包在 common/）
-vendor/omni-cli/       OMNI CLI 独立仓库（git submodule；core/ + domains/ + local/，测试在 tests/）
-
-python/dist/           后端/CLI 打包产物输出目录（构建生成，安装包从这里取；不是源码目录）
+vendor/omni-backend/   后端独立仓库（git submodule；本应用构建 link/ 与 esp/，共享包在 common/）
+build/omni-artifacts/  后端构建后暂存（构建生成，不入库；resources/backends 的来源）
 ```
 
 说明：`/zone` 与 `/commander` 由 `MainLayout` 以 keep-alive 方式常驻渲染，路由表里只是占位（`element={null}`），实际内容在 `MainLayout` 内。切换页面不会卸载，避免丢失终端/调试状态。
@@ -55,23 +52,17 @@ python/dist/           后端/CLI 打包产物输出目录（构建生成，安�
 
 ```text
 omni-backend（独立仓库，四服务 link / bus / esp / motor）
-   └─ link 服务（1.0.1 / protocol 2）── git submodule vendor/omni-backend ──▶ 本仓
-        └─ build.ps1 调 link/build.py → python/dist/omni-link-backend/
-             → extraResources 安装到 resources/python/（omni-link-backend.exe）
-
-omni-cli（独立仓库；主线当前 omni 0.69.1 / BACKEND_PROTOCOL=2，实际以本仓 vendor 指针为准）
-   └─ git submodule vendor/omni-cli ──▶ 本仓 build.ps1 构建独立安装包
-        → python/dist/omni-cli/OMNI-CLI-<版本>-x64-setup.exe
-             → 本仓 NSIS 安装器内嵌，按用户选择安装到独立目录并加入 PATH
+   └─ git submodule vendor/omni-backend ──▶ 本仓
+        └─ build.ps1 调 link/build.py、esp/build.py → build/omni-artifacts/backends/<service>/
+             → extraResources 安装到 resources/backends/<service>/omni-<service>-backend.exe
 ```
 
-- `build.ps1` 编排：后端 `link`（PyInstaller）→ CLI 独立 exe/安装包 → `electron-vite` 前端 →
+- `build.ps1` 编排：后端 `link` + `esp`（PyInstaller）→ `electron-vite` 前端 →
   `electron-builder` NSIS 安装包（`release/`）。`vendor/` 是独立仓库子模块，不是可随手改的副本。
-- 运行时 Electron 主进程（`electron/python-bridge.ts`）自己 spawn 后端并读取 stdout 首行
-  `{"port": N}`，再轮询 `/api/health` 校验 `status=ok` 且 `service=link`；Electron 不读取
-  `backend.json`，只有 CLI 通过用户级 `%LOCALAPPDATA%/omni-link/backend.json` 登记表发现已运行的
-  后端（环境变量 `OMNI_BACKEND_PORT` / `OMNI_BACKEND_DIR` 可用于开发覆盖）。CLI 独立安装、可复用
-  GUI 启动的 `link` 后端；不要在本仓再内置一份后端/CLI 业务。
+- 运行时 Electron 主进程直接启动随包后端：`PythonBridge`（link）与 `ServiceBridge`（esp）
+  读取 stdout 首行 `{"port": N}`，再轮询 `/api/health` 校验 `status=ok`、`service` 与 protocol。
+  应用不查找 CLI、不读取 `backend.json`、不读 `OMNI_BACKEND_HOME`；`OMNI_BACKEND_DIR` 只在
+  开发态用于指向后端源码。安装器不安装/更新 OMNI CLI，也不向 CLI store 登记后端。
 - 开发：`git submodule update --init --recursive` 后安装前端依赖与 Python 依赖；改后端/CLI
   在独立仓库用 Python `-B` 跑测试，再同步子模块指针；本仓只跑前端 typecheck/test/build
   以及相关的集成/打包检查。不要提交 `node_modules/`、`out/`、`release/`、`python/dist/`。

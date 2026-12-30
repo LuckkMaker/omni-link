@@ -1,6 +1,7 @@
 {
   "name": "omni-link",
   "version": "0.5.20",
+  "omniBackends": ["link", "esp"],
   "description": "一站式嵌入式工作平台",
   "license": "MIT",
   "author": "LuckkMaker",
@@ -13,7 +14,7 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test": "vitest run",
-    "python:dev": "omni backend start link",
+    "python:dev": ".venv\\Scripts\\python.exe -B vendor\\omni-backend\\link\\server.py --port 8765",
     "artifacts:check": "powershell -ExecutionPolicy Bypass -File build.ps1 -SkipFrontend",
     "package": "powershell -ExecutionPolicy Bypass -File build.ps1",
     "package:clean": "powershell -ExecutionPolicy Bypass -File build.ps1 -Clean"
@@ -29,6 +30,12 @@
       "out/**/*",
       "node_modules/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/omni-artifacts/backends",
+        "to": "backends"
+      }
     ],
     "win": {
       "target": [

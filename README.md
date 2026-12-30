@@ -182,17 +182,18 @@ Number Converter 支持十进制、十六进制、二进制实时联动转换，
 ## 环境要求
 
 - **Node.js** 20+
-- **OMNI CLI 0.70+** 及所需的 backend bundle（由安装包交付；开发时用 `omni backend install <bundle.zip>` 安装）
+- **Python 3.11 + PyInstaller**（仅从源码构建/调试后端时需要）
 - **DAPLink 仿真器**（CMSIS-DAP v1 或 v2）
 - **目标 MCU 开发板**（建议 STM32 系列用于测试）
 - Windows 10 或更高版本
 
-本仓库不再包含 `vendor/omni-backend` / `vendor/omni-cli` 子模块，也不再自行编译
-backend/CLI。backend 由 [omni-cli](../omni-cli) 仓库的
-`scripts/build-artifacts.ps1` 发布；本仓库通过 `omni-artifacts.lock.json` 固定版本，
-在 `build.ps1` 中校验并暂存预构建制品。开发/调试时直接使用本机安装的 OMNI CLI 管理的
-backend；需要源码调试后端时，请到 omni-backend 仓库工作，并通过 `OMNI_BACKEND_DIR`
-指向它。
+本仓库通过 `vendor/omni-backend` 子模块固定当前应用需要的后端源码，`build.ps1`
+只构建 `link` 与 `esp`，解包结果放进应用自己的 `resources/backends`。应用运行时
+直接启动随包后端，不安装、不查找 OMNI CLI，也不读取 CLI store。OMNI CLI 是用户
+单独安装的独立工具，用它自己的 `omni backend install <zip>` 管理后端。
+
+需要调试后端源码时，可通过 `OMNI_BACKEND_DIR` 指向后端目录，开发态会用 Python 直接
+运行 `server.py`；未设置时使用 `build.ps1` 构建到 `build/omni-artifacts/backends` 的随包后端。
 
 ## 快速开始
 
@@ -202,38 +203,35 @@ backend；需要源码调试后端时，请到 omni-backend 仓库工作，并�
 # 安装前端依赖
 npm install
 
-# 安装 OMNI CLI 管理的 link backend bundle（使用 omni-cli 构建产物或正式发布包）
-omni backend install ..\omni-cli\dist\release\bundles\omni-link-backend-1.0.1-win-x64.zip
+# 初始化固定版本的后端源码
+git submodule update --init --recursive
+
+# 构建随包后端（link + esp）
+powershell -ExecutionPolicy Bypass -File build.ps1 -SkipFrontend
 ```
 
-打包本应用需要先有制品目录（默认 `../omni-cli/dist/release`）：
+构建后端需要安装当前虚拟环境的依赖（含 PyInstaller）。完整打包：
 
 ```powershell
-cd ..\omni-cli
-.\scripts\build-artifacts.ps1
-cd ..\omni-link
-.\build.ps1                # 校验 lock 中的版本/协议/SHA-256，再构建 Electron/NSIS
+.\build.ps1                # 构建 link+esp -> electron-vite -> electron-builder NSIS
 ```
 
 ### 运行
 
 ```bash
-# 启动 Electron 开发模式（连接 CLI 管理的 link backend）
+# 启动 Electron 开发模式（启动应用自带的 link/esp 后端）
 npm run dev
 ```
 
-若没有运行中的后端，可先执行 `npm run python:dev`（等价于 `omni backend start link`）。
-开发模式也优先使用 CLI 管理的 bundle；仅在设置 `OMNI_BACKEND_DIR` 且存在
-`server.py` 时使用外部 backend 源码。应用不再自带 Python 运行时。
+开发模式优先使用 `OMNI_BACKEND_DIR` 指向的 `server.py`（若存在），否则使用
+`build/omni-artifacts/backends` 中构建好的随包后端。应用不需要本机安装 Python 运行时
+才能使用打包后的后端。
 
 ### 单独运行 Python 后端（调试用）
 
 ```bash
-# 使用 npm 脚本
-npm run python:dev
-
-# 或直接调用 CLI（管理 store 中的 link backend）
-omni backend start link
+# 直接运行后端源码（需先初始化 vendor/omni-backend 并安装依赖）
+.venv\Scripts\python.exe -B vendor\omni-backend\link\server.py --port 8765
 ```
 
 ### 类型检查

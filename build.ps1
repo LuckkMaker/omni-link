@@ -1,21 +1,23 @@
-﻿<#
+<#
 .SYNOPSIS
-    OMNI 桌面应用打包脚本（只消费 OMNI CLI 发布的预构建制品）。
+    OMNI 桌面应用打包脚本（从随仓库固定的 vendor/omni-backend 构建自带后端）。
 .DESCRIPTION
-    应用仓库不再包含 omni-backend / omni-cli 子模块，也不在本机编译它们。
-    制品来自 omni-cli 的 scripts\build-artifacts.ps1 输出目录：
-      - OMNI CLI 安装器
-      - 本应用 lock 文件指定的 backend bundle zip
-    build.ps1 校验 SHA-256、暂存到 build\omni-artifacts，然后构建 Electron 并打安装包。
-.PARAMETER ArtifactsDir
-    制品目录；默认 OMNI_ARTIFACTS_DIR，其次 ..\omni-cli\dist\release。
+    应用仓库用 vendor/omni-backend 子模块固定后端源码，只构建 package.json
+    omniBackends 列出的服务，输出到 build\omni-artifacts\backends，再由
+    electron-builder 的 extraResources 放进应用 resources\backends。
+    不读取 OMNI CLI 制品，不安装 OMNI CLI，也不向 CLI store 登记后端。
+.PARAMETER Python
+    构建后端用的解释器（需有 PyInstaller 与后端依赖）；默认仓库 .venv，其次 PATH 的 python。
+.PARAMETER SkipBackends
+    跳过后端构建，沿用 build\omni-artifacts\backends 中已有产物（仅供调试打包 UI 时使用）。
 .PARAMETER SkipFrontend
-    只解析/校验/暂存制品，不构建 Electron 与安装包。
+    只构建/暂存后端，不构建 Electron 与安装包。
 .PARAMETER PfxPath / PfxPassword / CertSha1 / CertSubject / TimestampServer / RequireSigned
     与之前一致的可选 Windows 代码签名参数。
 #>
 param(
-    [string]$ArtifactsDir = "",
+    [string]$Python = "",
+    [switch]$SkipBackends,
     [switch]$SkipFrontend,
     [switch]$Clean,
     [string]$PfxPath = "",
@@ -28,21 +30,34 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$BuildConfig = (Get-Content (Join-Path $ProjectRoot "package.json") -Raw -Encoding UTF8 | ConvertFrom-Json).build
+$PackageJson = Get-Content (Join-Path $ProjectRoot "package.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$BuildConfig = $PackageJson.build
 $ProductName = [string]$BuildConfig.productName
 if (-not $ProductName) { $ProductName = (Get-Content (Join-Path $ProjectRoot "package.json") -Raw -Encoding UTF8 | ConvertFrom-Json).name }
+$backendServices = @($PackageJson.omniBackends)
+if ($backendServices.Count -eq 0) { throw "package.json 缺少 omniBackends（本应用需要的后端服务列表）。" }
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "  $ProductName Build" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
-$artifactScript = Join-Path $ProjectRoot "scripts\omni-artifacts.ps1"
-if (-not (Test-Path -LiteralPath $artifactScript)) { throw "缺少 $artifactScript" }
-. $artifactScript
-$artifacts = Resolve-OmniArtifacts -ProjectRoot $ProjectRoot -ArtifactsDir $ArtifactsDir
+$backendScript = Join-Path $ProjectRoot "scripts\backend-build.ps1"
+if (-not (Test-Path -LiteralPath $backendScript)) { throw "缺少 $backendScript" }
+. $backendScript
+if ($SkipBackends) {
+    $backendsDir = Join-Path $ProjectRoot "build\omni-artifacts\backends"
+    $artifacts = [pscustomobject]@{ Services = @{} }
+    foreach ($service in $backendServices) {
+        $exe = Join-Path (Join-Path $backendsDir $service) "omni-$service-backend.exe"
+        if (-not (Test-Path -LiteralPath $exe)) { throw "-SkipBackends 需要已有的随包后端：$exe" }
+        $artifacts.Services[$service] = [pscustomobject]@{ service = $service; version = "existing"; protocol = 0; executable = $exe }
+    }
+} else {
+    $artifacts = Build-OmniBackends -ProjectRoot $ProjectRoot -Services $backendServices -Python $Python
+}
 if ($SkipFrontend) {
-    Write-Host "[build] -SkipFrontend：只完成制品校验/暂存。" -ForegroundColor Yellow
+    Write-Host "[build] -SkipFrontend：只完成后端构建/暂存。" -ForegroundColor Yellow
     exit 0
 }
 
@@ -95,9 +110,7 @@ try {
     Pop-Location
 }
 
-Write-Host ""
-Write-Host "  CLI version: $($artifacts.CliVersion)" -ForegroundColor DarkGray
 foreach ($service in ($artifacts.Services.Keys | Sort-Object)) {
     $item = $artifacts.Services[$service]
-    Write-Host "  bundle: $service@$($item.version) (protocol $($item.protocol))" -ForegroundColor DarkGray
+    Write-Host "  backend: $service@$($item.version) (protocol $($item.protocol)) -> $($item.executable)" -ForegroundColor DarkGray
 }
