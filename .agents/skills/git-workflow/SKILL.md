@@ -170,7 +170,7 @@ git fetch origin --prune
    gh pr create --base main --head <type>/<short-topic> --title "<type>(<scope>): <summary>" --body-file <pr-body.md>
    ```
 
-   没有 `gh` 登录时用 GitHub 网页，或按仓库已有的凭据/API 方式创建；不要在命令、日志或文件里
+   没有 `gh` 登录时用 GitHub 网页，或按 §6.1 用 GitHub REST API 兜底；不要在命令、日志或文件里
    打印 token。`--fill` 仅在提交标题都符合规范且单一主题时使用。
 4. 等待检查并处理评审：失败就回到 feature 分支修复、提交、推送，PR 自动更新；不直接改 `main`。
    评审要求修改时同样追加提交；需要回答或在网页 resolve conversation。
@@ -179,6 +179,45 @@ git fetch origin --prune
    确认“合并 PR #N”后，才按 §5 在满足条件时执行。CI 因账号计费等原因无法启动时如实报告，
    不当成通过。
 6. 用户确认合并或已自行合并后，再确认 PR 状态、删除 feature 分支并同步本地 `main`。
+
+### 6.1 无 `gh` 登录或网络受限时创建 PR
+
+`gh pr create` 只是便利封装，PR 必需的是：feature 分支已推送、GitHub API 收到有效请求。不要把
+`gh` 未登录或某个 PowerShell/curl 客户端失败当成 PR 流程本身困难。
+
+1. 先看 `gh auth status`；已登录按 §6 用 `gh pr create`。未登录可请用户执行 `gh auth login`；
+   不能交互登录时按下面方式用已有 Git 凭据调 API。
+2. 取凭据时只放内存或进程环境，不打印 token，也不写进 shell 历史、日志或仓库文件。优先用现有
+   `GH_TOKEN` / `GITHUB_TOKEN`；没有则从 Git Credential Manager 临时取 HTTPS 凭据：
+
+   ```powershell
+   $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'
+   $cred = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+   $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
+   ```
+
+   凭据只会以 `Authorization: Bearer <token>` 请求头（或子进程环境变量）使用；若 helper 要求
+   交互登录，停下请用户完成，不要绕过认证。
+3. 创建 PR：`POST https://api.github.com/repos/<owner>/<repo>/pulls`，JSON 最少包含 `title`
+   （按 §3）、`head`（feature 分支）、`base`（`main`）、`body`（按模板写清改了什么/验证/风险回滚）；
+   可带 `maintainer_can_modify: true`。请求头用 `Accept: application/vnd.github+json`、
+   `User-Agent`、`X-GitHub-Api-Version: 2022-11-28`。成功后只报告响应中的 `html_url`、`number`、
+   `state`（不要打印 token 或完整请求）。
+4. 客户端兜底：Windows/VPN 下 PowerShell `Invoke-RestMethod` 可能报传输/套接字错误，先分别用
+   `curl.exe -sS https://api.github.com/` 和 Node `fetch` 做 GET，再选可用的客户端发请求；某客户端
+   失败不等于 VPN/API 全不可用。若小 POST 正常但大 JSON 报 `curl: (55) Send failure` 或 Node
+   `EACCES`，说明正文过大：把 PR 描述压缩到更短版本创建成功（记下 number/url），再尝试
+   `PATCH /repos/<owner>/<repo>/pulls/<number>` 补正文或在 PR 评论中补详细验证。此现象是网络/客户端
+   限制，不是 GitHub 流程问题；本仓在 VPN 下观察到约 2KB 可达、约 3.5KB 失败，仅作排障提示。
+5. 有子模块改动时：**先推送子模块 commit** 到远端可达分支，再 push 主仓 feature 并创建 PR，否则
+   PR/CI 检出会找不到该 commit。本仓 `vendor/omni-backend` 可用 `dev` 分支，例如
+   `git -C vendor/omni-backend push origin dev`；用 `git ls-remote` 确认主仓分支与子模块 commit 都
+   已在远端。
+6. 创建后验证：`GET /repos/<owner>/<repo>/pulls/<number>` 核对 `state`、`base.ref`、`head.ref`、
+   `commits`、`changed_files`、`mergeable`/`mergeable_state`；`GET .../commits/<head_sha>/check-runs`
+   和 `.../status` 报告 CI 状态——没有 checks 就如实写“无 CI checks”，`pending` 不等于通过。
+   `git ls-remote origin refs/heads/<feature>` 与 `git status` 复核远端引用/工作区；切到不含该子模块
+   指针的分支时，`M vendor/...` 可能只是本地指针差异，不要误暂存。仍然只交付到 PR，不自动合并。
 
 ## 7. 冲突解决
 
