@@ -172,6 +172,7 @@ npm run package:clean       # 清理后重新打包
 | `vendor/omni-cli/docs/backend-protocol.md` | 指向后端协议文档的一行链接 |
 | `.agents/skills/incremental-refactor-coaching/SKILL.md` | 跨 Electron/React/Python/CLI/子模块大改的拆步、取证与评审方法 |
 | `.agents/skills/git-workflow/SKILL.md` | 分支、Conventional Commits、PR 到 main、合并与冲突处理 |
+| `.agents/skills/desktop-size-memory-budget/SKILL.md` | Electron 安装包、app.asar 与启动/运行内存的取证、治理和复测 |
 | `docs/tech/code-signing.md` | 代码签名流程 |
 | `README.md` | 功能概览与内置芯片支持列表 |
 
