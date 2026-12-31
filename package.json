@@ -31,6 +31,7 @@
       "node_modules/**/*",
       "package.json"
     ],
+    "beforePack": "scripts/nsis-direct-extract.cjs",
     "extraResources": [
       {
         "from": "build/omni-artifacts/backends",
@@ -56,8 +57,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "OMNI Link",
-      "include": "build/installer.nsh",
-      "script": "build/nsis/omni-installer.nsi"
+      "include": "build/installer.nsh"
     }
   },
   "devDependencies": {
