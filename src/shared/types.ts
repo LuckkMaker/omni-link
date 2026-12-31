@@ -224,6 +224,8 @@ export interface PythonStatus {
 
 /** ESP 后端状态（OMNI Link 自有子进程） */
 export interface EspBackendStatus {
+  /** 随应用分发的 ESP 后端是否存在；存在时首次取端口会自动启动 */
+  available: boolean
   running: boolean
   port: number | null
   error: string | null

@@ -1,10 +1,15 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts/core'
+import { BarChart, PieChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import { Upload, FileText, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { useToolsStore } from '@/stores/tools.store'
+
+echarts.use([BarChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
 // ── 类型定义 ──────────────────────────────────
 

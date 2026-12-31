@@ -8,6 +8,7 @@ import { dirname, join } from 'path'
 import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
 import { ServiceBridge } from './service-bridge'
+import { findBundledBackend } from './backend-runtime'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
@@ -213,14 +214,30 @@ async function startPythonBackend(): Promise<void> {
   }
 }
 
-/** Start this app's own ESP backend without blocking or affecting the ARM/link path. */
-async function startEspBackend(): Promise<void> {
-  espBridge = new ServiceBridge({ service: 'esp', protocol: 1, label: 'ESP' })
+/**
+ * ESP 后端不在启动时常驻：首次获取端口（打开设备配置、扫描通道、调用 ESP API）时再启动。
+ * 失败只影响 ESP 路径，不阻塞 ARM/link。
+ */
+async function ensureEspBackendPort(): Promise<number | null> {
+  if (espBridge?.getPort()) return espBridge.getPort()
+  if (!espBridge) espBridge = new ServiceBridge({ service: 'esp', protocol: 1, label: 'ESP' })
   try {
-    const port = await espBridge.start()
-    console.log(`[ESP Backend] started on port ${port}`)
+    return await espBridge.start()
   } catch (err) {
     console.error('[ESP Backend] failed to start:', err)
+    return null
+  }
+}
+
+function getEspBackendStatus(): {
+  available: boolean
+  running: boolean
+  port: number | null
+  error: string | null
+} {
+  return {
+    available: findBundledBackend('esp') !== null,
+    ...(espBridge?.getStatus() ?? { running: false, port: null, error: null })
   }
 }
 
@@ -362,7 +379,6 @@ app.whenReady().then(async () => {
   }
 
   await startPythonBackend()
-  void startEspBackend()
 
   // IPC: 获取 Python 后端端口
   ipcMain.handle('python:get-port', () => {
@@ -379,10 +395,9 @@ app.whenReady().then(async () => {
     if (!pythonBridge) pythonBridge = new PythonBridge()
     return pythonBridge.restart()
   })
-  ipcMain.handle('esp:get-port', () => espBridge?.getPort() ?? null)
-  ipcMain.handle('esp:status', () => {
-    return espBridge?.getStatus() ?? { running: false, port: null, error: null }
-  })
+  // 第一次取 ESP 端口时才启动后端；之后 ServiceBridge 复用同一进程
+  ipcMain.handle('esp:get-port', () => ensureEspBackendPort())
+  ipcMain.handle('esp:status', () => getEspBackendStatus())
 
   // IPC: 写入剪贴板文本
   //   生产环境渲染进程以 file:// 加载（非安全上下文），navigator.clipboard 不可用，

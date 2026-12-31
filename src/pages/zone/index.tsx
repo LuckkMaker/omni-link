@@ -1,10 +1,10 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react'
 import { FileCode2, FunctionSquare, MemoryStick, SquareTerminal, Eye, ListTree, ListChecks } from 'lucide-react'
 import { Toolbar } from './components/Toolbar'
 import { SourceFilesPanel } from './components/SourceFilesPanel'
 import { FunctionsPanel } from './components/FunctionsPanel'
 import { MemoryUsagePanel } from './components/MemoryUsagePanel'
-import { SourceView } from './components/SourceView'
+import { SourceView } from './components/SourceViewLazy'
 import { InspectorDock, MemoryPanel } from './components/InspectorDock'
 import { ConsoleDock } from './components/ConsoleDock'
 import { WatchPanel } from './components/WatchPanel'
@@ -18,7 +18,7 @@ import { wsClient } from '@/services/ws'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import { useDeviceSelection } from '@/stores/device.store'
-import EspZonePage from './esp'
+const EspZonePage = lazy(() => import('./esp'))
 
 // ── 尺寸常量 ──────────────────────────────
 const SOURCE_PANEL_DEFAULT = 300
@@ -392,5 +392,11 @@ function ArmZonePage() {
 
 export default function ZonePage() {
   const activeKind = useDeviceSelection((s) => s.activeKind)
-  return activeKind === 'esp' ? <EspZonePage /> : <ArmZonePage />
+  return activeKind === 'esp' ? (
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">加载中...</div>}>
+      <EspZonePage />
+    </Suspense>
+  ) : (
+    <ArmZonePage />
+  )
 }

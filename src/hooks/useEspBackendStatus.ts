@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { EspBackendStatus } from '@shared/types'
 
-const OFFLINE: EspBackendStatus = { running: false, port: null, error: null }
+const OFFLINE: EspBackendStatus = { available: false, running: false, port: null, error: null }
 
 /** Poll the ESP backend owned by this app; a missing bundle simply keeps ESP unavailable. */
 export function useEspBackendStatus(): EspBackendStatus {

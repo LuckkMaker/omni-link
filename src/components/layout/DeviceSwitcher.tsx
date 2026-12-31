@@ -47,12 +47,13 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
   } = useEspStore()
   const activeKind = useDeviceSelection((s) => s.activeKind)
   const espStatus = useEspBackendStatus()
-  const espAvailable = Boolean(espStatus.running && espStatus.port)
+  const espAvailable = espStatus.available
+  const espReady = Boolean(espStatus.running && espStatus.port)
   const { status } = useBackendStatus()
   const selectedProbe = getSelectedProbe()
   const target = getSelectedTarget()
   const selectedEsp = espChannels.find((c) => c.uid === espSelectedUid) ?? null
-  const espConnected = Boolean(selectedEsp && espInfo && espAvailable)
+  const espConnected = Boolean(selectedEsp && espInfo && espReady)
   // 会话进行中（connecting/active）时以会话为准：后端已确认持有会话，
   // 即使探针列表快照/瞬态事件把该探针状态覆盖成非 connected，也不应显示"未连接"。
   const zoneSessionUid = useZoneStore((s) => s.sessionUid)
@@ -86,11 +87,11 @@ export function DeviceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
 
   // ESP 通道只读扫描：服务可用时保持通道列表最新（不触发 esptool/目标访问）。
   useEffect(() => {
-    if (!espAvailable) return
+    if (!espReady) return
     void refreshEsp()
     const timer = window.setInterval(() => void refreshEsp(), 5000)
     return () => window.clearInterval(timer)
-  }, [espAvailable, refreshEsp])
+  }, [espReady, refreshEsp])
 
   // 连接/断开（按当前活动设备分派）
   const toggleConnection = () => {

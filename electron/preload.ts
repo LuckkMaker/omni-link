@@ -19,7 +19,7 @@ const api = {
   getEspPort: (): Promise<number | null> => ipcRenderer.invoke('esp:get-port'),
 
   /** 获取本应用拥有的 ESP 后端状态 */
-  getEspStatus: (): Promise<{ running: boolean; port: number | null; error: string | null }> =>
+  getEspStatus: (): Promise<{ available: boolean; running: boolean; port: number | null; error: string | null }> =>
     ipcRenderer.invoke('esp:status'),
 
   /** 打开文件选择对话框，返回选中文件路径或 null

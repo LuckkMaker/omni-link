@@ -91,6 +91,10 @@ Write-Host ("[build] 代码签名: {0}" -f $signingMode)
 
 Push-Location $ProjectRoot
 try {
+    # 防止历史构建产物被 electron-builder 一并打包；同时与 renderer 的 emptyOutDir 双保险
+    $outDir = Join-Path $ProjectRoot "out"
+    if (Test-Path -LiteralPath $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
+
     Write-Host "--- electron-vite build ---" -ForegroundColor Yellow
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw "前端构建失败" }
