@@ -1,16 +1,18 @@
-import { Component, useEffect, type ReactNode } from 'react'
+import { Component, lazy, useEffect, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
-import FlashPage from './pages/flash'
-import RttPage from './pages/rtt'
-import MonitorPage from './pages/monitor'
-import SettingsPage from './pages/settings'
-import ToolsLayout from './pages/tools'
-import FaultAnalyzer from './pages/tools/fault-analyzer'
-import MapAnalyzer from './pages/tools/map-analyzer'
-import NumberConverter from './pages/tools/number-converter'
-import FileChecksum from './pages/tools/file-checksum'
 import { GlobalConfirmDialog } from './components/GlobalConfirmDialog'
+
+// 非首屏页面按路由拆分，避免把 ECharts、xterm 等整页依赖全部放进启动主包
+const FlashPage = lazy(() => import('./pages/flash'))
+const RttPage = lazy(() => import('./pages/rtt'))
+const MonitorPage = lazy(() => import('./pages/monitor'))
+const SettingsPage = lazy(() => import('./pages/settings'))
+const ToolsLayout = lazy(() => import('./pages/tools'))
+const FaultAnalyzer = lazy(() => import('./pages/tools/fault-analyzer'))
+const MapAnalyzer = lazy(() => import('./pages/tools/map-analyzer'))
+const NumberConverter = lazy(() => import('./pages/tools/number-converter'))
+const FileChecksum = lazy(() => import('./pages/tools/file-checksum'))
 
 /** 临时错误边界：捕获渲染错误并显示，避免白屏无法诊断（定位后移除） */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {

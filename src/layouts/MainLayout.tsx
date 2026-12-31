@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug } from 'lucide-react'
 import appIcon from '../../assets/images/icon.png'
@@ -37,8 +37,9 @@ import { TitleBar } from '@/components/layout/TitleBar'
 import { NotificationContainer } from '@/components/NotificationContainer'
 import { ResizeHandle } from '@/components/LogConsole'
 import { GlobalLogArea } from '@/components/GlobalLogConsole'
-import CommanderPage from '@/pages/commander'
-import ZonePage from '@/pages/zone'
+// 两个常驻页面只在首次进入时加载，加载后仍按原逻辑隐藏在 DOM 中保留状态
+const CommanderPage = lazy(() => import('@/pages/commander'))
+const ZonePage = lazy(() => import('@/pages/zone'))
 
 /** 全局日志区最小高度（0 = 完全隐藏）与默认展开高度 */
 const LOG_MIN_HEIGHT = 0
@@ -50,6 +51,14 @@ const toolsSubItems = [
   { to: '/tools/number', label: 'Number Converter', icon: Binary },
   { to: '/tools/checksum', label: 'File Checksum', icon: FileCheck2 },
 ]
+
+function PageLoading() {
+  return (
+    <div className="flex h-full min-h-0 w-full items-center justify-center text-xs text-muted-foreground">
+      加载中...
+    </div>
+  )
+}
 
 export default function MainLayout() {
   const t = useT()
@@ -291,17 +300,25 @@ export default function MainLayout() {
           {/* 页面内容区（滚动） */}
           <div className="relative flex-1 min-h-0 overflow-auto">
             {/* 非 Commander / Zone 页面：正常路由渲染 */}
-            {!isOnCommander && !isOnZone && <Outlet />}
+            {!isOnCommander && !isOnZone && (
+              <Suspense fallback={<PageLoading />}>
+                <Outlet />
+              </Suspense>
+            )}
             {/* Commander 页面：keep-alive 常驻，切走仅隐藏 */}
             {commanderMounted && (
               <div className={cn('absolute inset-0', isOnCommander ? 'block' : 'hidden')}>
-                <CommanderPage />
+                <Suspense fallback={<PageLoading />}>
+                  <CommanderPage />
+                </Suspense>
               </div>
             )}
             {/* Zone 页面：keep-alive 常驻，切走仅隐藏（保留内容与 UI 状态） */}
             {zoneMounted && (
               <div className={cn('absolute inset-0', isOnZone ? 'block' : 'hidden')}>
-                <ZonePage />
+                <Suspense fallback={<PageLoading />}>
+                  <ZonePage />
+                </Suspense>
               </div>
             )}
           </div>

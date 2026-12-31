@@ -47,7 +47,8 @@ export default defineConfig({
       exclude: ['monaco-editor']
     },
     build: {
-      emptyOutDir: false,
+      // 打包会把整个 out/ 放进 app.asar；必须清掉旧哈希产物，避免历次构建累积进安装包
+      emptyOutDir: true,
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/index.html'),
