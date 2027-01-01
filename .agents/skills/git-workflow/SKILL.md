@@ -1,6 +1,6 @@
 ---
 name: "git-workflow"
-description: "Git 分支、提交、PR、合并与冲突处理：main 只接受 PR，从更新后的 main 创建 feature 分支，用 type(scope): subject 规范提交，推送 feature 并 PR 到 main。PR 必须由用户确认后才可合并，代理不自动合并。用于要求建分支、提交、推送、开 PR、合并、解决冲突、写 commit message，或问 main 能不能直接 push 时；不用于 GitHub Actions 日志排障（用 omni-ci）或编写 skill（用 skill-authoring）。"
+description: "Git 分支、提交、PR、合并与冲突处理：main 只接受 PR，从更新后的 main 创建 feature 分支，用 type(scope): subject 规范提交，推送 feature 并 PR 到 main。PR 必须由用户确认后才可合并，代理不自动合并。用于要求建分支、提交、推送、开 PR、合并、解决冲突、写 commit message，或问 main 能不能直接 push 时；不用于编写 skill（用 skill-authoring）。"
 ---
 
 # Git 工作流：feature 分支与 PR 到 main
@@ -22,8 +22,13 @@ PR 目标为 `main`、检查与评审状态已报告并等待用户确认合并�
   确认合并。即使检查全绿、评审通过，或此前只说过“提交并开 PR”“启用/同步 skill”，也不得调用
   merge API、`gh pr merge` 或点击合并按钮；只有用户在当前对话明确确认要合并某个 PR 后，才可按其
   指示执行。工作区有别人的未提交改动时，不要切换、清理或 reset 覆盖它们；先停下确认或保存现场。
-- 多个对话/代理并行修改同一仓库时，各自使用独立 worktree（§9）和独立 feature 分支；不要共用同一个
-  working tree 来回切分支。
+- **`main` 工作区只用于同步和查看，不在其中开发或提交**。每个会产生提交的任务都在独立 feature
+  分支 + 独立 worktree（§9）中完成，即使单对话的小改动也一样；不要共用同一个 working tree
+  来回切分支。一个分支和一个 PR 只做一个交付目标；同任务的多个提交可以共享一个 PR，多个无关
+  任务不要混进同一分支/PR。
+- 本地 `main` 落后 `origin/main` 时，主工作区 `git status` 显示的“未提交”可能只是已合并改动的
+  旧副本。先 `git fetch origin --prune` 并核对 `git log main..origin/main` 与文件内容，不要把
+  旧副本或旧稿再次提交。用户要求“把未提交的一起提交”时，只纳入真正未合入的改动；拿不准停下确认。
 - 生成物、构建目录、临时文件和密钥不进提交（例如 `build/`、`out/`、`tmp/`、`__pycache__/`）。
 
 ## 2. 分支命名
@@ -44,6 +49,9 @@ PR 目标为 `main`、检查与评审状态已报告并等待用户确认合并�
 - 默认 `main` 是目标分支；不建 `feature`/`dev` 之类的二次集成分支（除非项目明确另有约定）。
 - 本仓旧的 `dev` 集成分支已废弃：不再向 `dev` 推送、以 `dev` 为 base 开 PR，或再把 `dev` 合回 `main`；所有新工作都从 `main` 建 feature 分支。
 - 合入后删除 feature 分支；同一 PR 需要补提交时复用原分支，不要重复开同名分支。
+- 版本发布在 `main` 上打 tag（如 `vX.Y.Z`）；不建长期 `release/vx.y.z` 作为日常开发/集成分支。
+  确需版本冻结维护时，才从 `main` 切发布分支，只接收 bugfix 回合；先把流程记入
+  `docs/plans/` 下的决策/计划文档再执行。
 
 ## 3. 提交消息格式（Conventional Commits）
 
@@ -90,8 +98,11 @@ Refs: #123
 
 ## 4. 提交步骤
 
-1. **检查现场**：`git status --short --branch`、`git diff --stat`。确认当前分支、未提交改动属于谁；
-   有非本次任务的改动时不要顺手提交，也不要覆盖。
+1. **检查现场**：先在自己的 worktree 中确认 `git status --short --branch`、`git diff --stat`；
+   主工作区 `main` 必须干净且与 `origin/main` 同步，若落后先 `git fetch origin --prune` 与
+   `git pull --ff-only origin main`。确认当前分支、未提交改动属于谁；有非本次任务的改动时不要
+   顺手提交，也不要覆盖。`git status` 里的旧副本先与 `origin/main` 按内容比对（§1），只处理
+   真正未合入的改动。
 2. **更新 main**：
 
    ```console
@@ -101,13 +112,13 @@ Refs: #123
    ```
 
    `pull` 失败（本地 `main` 有提交或已分叉）时停下检查，不要 `reset --hard` 或强推。
-3. **创建分支**（从最新 `main`）：
+3. **创建分支并进入独立 worktree**（从最新 `origin/main`）：
 
    ```console
-   git switch -c <type>/<short-topic> main
+   git worktree add -b <type>/<short-topic> ../<repo>-<topic> origin/main
    ```
 
-   如仍停在 main，也可用 `git switch -c <type>/<short-topic> origin/main` 直接基于刚拉取的远端 main。
+   之后只在该 worktree 中修改、暂存、提交；不要回主工作区改文件。已有分支时按 §9 建 worktree。
 4. **修改并验证**：完成代码/文档，按项目要求运行相关测试、lint、构建。只完成一部分时可以先提交，
    但要保证提交边界清晰、不会留下已知破坏。
 5. **检查差异**：`git status --short`、`git diff --stat`、`git diff`；确认没有生成物、密钥、
@@ -152,15 +163,20 @@ Rebase and merge。不要为了合并而直接在本地把 `main` 推进再 push
 ```console
 git switch main
 git pull --ff-only origin main
+git worktree remove ../<repo>-<topic>
+git worktree prune
 git branch -d <type>/<short-topic>
 git fetch origin --prune
 ```
 
-在 GitHub 上删除远端 feature 分支（或在合并时勾选删除）；确认 `git status` 干净。
+Squash/Rebase 合入后分支可能不是 `main` 的祖先，确认已合入后用 `git branch -D`。
+在 GitHub 上删除远端 feature 分支（或在合并时勾选删除）；确认 `git status --short --branch` 干净。
 
 ## 6. PR
 
-1. 创建前确认 `base` 是 `main`、`head` 是 feature 分支，分支已推送；本地为干净工作区。
+1. 创建/更新 PR 前在 feature 分支 `git fetch origin --prune && git merge origin/main`（或按
+   §7 rebase），确认无冲突、相关测试通过；确认 `base` 是 `main`、`head` 是 feature 分支，分支
+   已推送；本地为干净工作区，PR 只有一个交付目标。
 2. 标题遵循 §3，例如 `docs(plan): archive completed step cards`。描述复制
    [templates/pull-request.md](templates/pull-request.md)，填清：改了什么、为什么、如何验证、
    风险/回滚、关联 issue；破坏性变更写明迁移方式。
@@ -170,7 +186,10 @@ git fetch origin --prune
    gh pr create --base main --head <type>/<short-topic> --title "<type>(<scope>): <summary>" --body-file <pr-body.md>
    ```
 
-   没有 `gh` 登录时用 GitHub 网页，或按 §6.1 用 GitHub REST API 兜底；不要在命令、日志或文件里
+   `gh pr create` 走 GraphQL；若 GraphQL 发送失败但 REST 可用，按
+   [references/github-pr-ops.md](references/github-pr-ops.md) 用 `gh api` 的 REST 接口创建或分批更新 body。
+
+   没有 `gh` 登录时用 GitHub 网页，或按仓库已有的凭据/API 方式创建；不要在命令、日志或文件里
    打印 token。`--fill` 仅在提交标题都符合规范且单一主题时使用。
 4. 等待检查并处理评审：失败就回到 feature 分支修复、提交、推送，PR 自动更新；不直接改 `main`。
    评审要求修改时同样追加提交；需要回答或在网页 resolve conversation。
@@ -179,45 +198,6 @@ git fetch origin --prune
    确认“合并 PR #N”后，才按 §5 在满足条件时执行。CI 因账号计费等原因无法启动时如实报告，
    不当成通过。
 6. 用户确认合并或已自行合并后，再确认 PR 状态、删除 feature 分支并同步本地 `main`。
-
-### 6.1 无 `gh` 登录或网络受限时创建 PR
-
-`gh pr create` 只是便利封装，PR 必需的是：feature 分支已推送、GitHub API 收到有效请求。不要把
-`gh` 未登录或某个 PowerShell/curl 客户端失败当成 PR 流程本身困难。
-
-1. 先看 `gh auth status`；已登录按 §6 用 `gh pr create`。未登录可请用户执行 `gh auth login`；
-   不能交互登录时按下面方式用已有 Git 凭据调 API。
-2. 取凭据时只放内存或进程环境，不打印 token，也不写进 shell 历史、日志或仓库文件。优先用现有
-   `GH_TOKEN` / `GITHUB_TOKEN`；没有则从 Git Credential Manager 临时取 HTTPS 凭据：
-
-   ```powershell
-   $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'
-   $cred = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
-   $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
-   ```
-
-   凭据只会以 `Authorization: Bearer <token>` 请求头（或子进程环境变量）使用；若 helper 要求
-   交互登录，停下请用户完成，不要绕过认证。
-3. 创建 PR：`POST https://api.github.com/repos/<owner>/<repo>/pulls`，JSON 最少包含 `title`
-   （按 §3）、`head`（feature 分支）、`base`（`main`）、`body`（按模板写清改了什么/验证/风险回滚）；
-   可带 `maintainer_can_modify: true`。请求头用 `Accept: application/vnd.github+json`、
-   `User-Agent`、`X-GitHub-Api-Version: 2022-11-28`。成功后只报告响应中的 `html_url`、`number`、
-   `state`（不要打印 token 或完整请求）。
-4. 客户端兜底：Windows/VPN 下 PowerShell `Invoke-RestMethod` 可能报传输/套接字错误，先分别用
-   `curl.exe -sS https://api.github.com/` 和 Node `fetch` 做 GET，再选可用的客户端发请求；某客户端
-   失败不等于 VPN/API 全不可用。若小 POST 正常但大 JSON 报 `curl: (55) Send failure` 或 Node
-   `EACCES`，说明正文过大：把 PR 描述压缩到更短版本创建成功（记下 number/url），再尝试
-   `PATCH /repos/<owner>/<repo>/pulls/<number>` 补正文或在 PR 评论中补详细验证。此现象是网络/客户端
-   限制，不是 GitHub 流程问题；本仓在 VPN 下观察到约 2KB 可达、约 3.5KB 失败，仅作排障提示。
-5. 有子模块改动时：**先推送子模块 commit** 到远端可达分支，再 push 主仓 feature 并创建 PR，否则
-   PR/CI 检出会找不到该 commit。本仓 `vendor/omni-backend` 可用 `dev` 分支，例如
-   `git -C vendor/omni-backend push origin dev`；用 `git ls-remote` 确认主仓分支与子模块 commit 都
-   已在远端。
-6. 创建后验证：`GET /repos/<owner>/<repo>/pulls/<number>` 核对 `state`、`base.ref`、`head.ref`、
-   `commits`、`changed_files`、`mergeable`/`mergeable_state`；`GET .../commits/<head_sha>/check-runs`
-   和 `.../status` 报告 CI 状态——没有 checks 就如实写“无 CI checks”，`pending` 不等于通过。
-   `git ls-remote origin refs/heads/<feature>` 与 `git status` 复核远端引用/工作区；切到不含该子模块
-   指针的分支时，`M vendor/...` 可能只是本地指针差异，不要误暂存。仍然只交付到 PR，不自动合并。
 
 ## 7. 冲突解决
 
@@ -257,11 +237,15 @@ git merge origin/main
 - [ ] 已推送 feature 并创建目标为 `main` 的 PR，描述齐全；
 - [ ] 多对话并行时各自使用独立 worktree（§9），未与他人共用 working tree；
 - [ ] PR 已创建/更新并交用户确认合并（代理未自动合并）；用户确认合并后再同步 main、清理分支。
+- [ ] `main` 工作区已同步 `origin/main`、`git status` 干净；所有开发都在独立 worktree 完成；
+- [ ] 一个 PR 只有一个交付目标，且合并前已同步最新 `main` 解决冲突；
+- [ ] PR 合并后已删除 feature worktree/分支（squash 合入可用 `git branch -D`）并同步本地 main。
 
-## 9. 多对话并行：一个对话一个 worktree
+## 9. 任务隔离：一个任务一个 worktree
 
-多个对话/代理在同仓同时开发时，**不要共用同一个 working tree 来回切分支**；每个对话使用独立
-worktree 和独立 feature 分支。分支负责提交历史与 PR，worktree 负责隔离工作区、暂存区和未提交改动。
+**每个任务都使用独立 worktree 和独立 feature 分支**（包括单对话串行的小改动）；主工作区 `main`
+只做同步和查看，不在其中开发或提交。多个对话/代理在同仓同时开发时更**不要共用同一个 working
+tree 来回切分支**。分支负责提交历史与 PR，worktree 负责隔离工作区、暂存区和未提交改动。
 
 1. 在主工作区先更新 `main`，再从它创建 worktree 和分支：
 
@@ -290,11 +274,12 @@ worktree 和独立 feature 分支。分支负责提交历史与 PR，worktree �
   只操作自己的 feature 分支，不 force push `main`。
 - gitignored 文件（`.env`、IDE 配置、探针/串口本机配置）和构建缓存不共享，需要按 worktree 准备。
 - worktree 只隔离工作区，不能消除两个人改同一文件的合并冲突；提交前仍按 §4 检查并在 PR 前同步。
-- 单对话串行小改动不需要额外 worktree；临时审查/测试用 worktree 用完即删。
+- 临时审查/测试用 worktree 用完即删；任何会产生提交的改动都在 feature worktree 中完成。
 
 ## 10. 资源
 
 - [templates/pull-request.md](templates/pull-request.md)：创建 PR 时复制的描述骨架（目标、变更、
   验证、风险/回滚、检查表）。
-- `.agents/skills/omni-ci/SKILL.md`：本仓测试命令与 GitHub Actions 失败日志排障；推送/PR 的
-  Git 流程以本 skill 为准。
+- [references/github-pr-ops.md](references/github-pr-ops.md)：多仓 PR 实操：脏工作区隔离、
+  `gh pr create`/GraphQL 失败时的 REST 创建与 body 更新、CI 基线对照和日志读取。
+- `AGENTS.md`：本仓测试命令、构建方式与项目约定；推送/PR 的 Git 流程以本 skill 为准。
