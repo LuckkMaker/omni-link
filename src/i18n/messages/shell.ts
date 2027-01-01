@@ -28,6 +28,9 @@ export const shellZh = {
   'titlebar.close': '关闭',
   'titlebar.collapseSidebar': '收起侧边栏 (Ctrl+B)',
   'titlebar.expandSidebar': '展开侧边栏 (Ctrl+B)',
+  'titlebar.togglePanel': '面板（日志区） (Ctrl+J)',
+  'titlebar.expandAiSidebar': '展开 AI 侧栏 (Ctrl+Alt+B)',
+  'titlebar.collapseAiSidebar': '收起 AI 侧栏 (Ctrl+Alt+B)',
   'titlebar.restartNotifyTitle': '正在重启后端',
   'titlebar.restartNotifyMessage': '正在停止旧进程并等待服务就绪…',
   'titlebar.restarted': '后端已重启',
@@ -79,6 +82,9 @@ export const shellZh = {
   'deviceSwitcher.noDeviceSelected': '未选择设备',
   'deviceSwitcher.clickToSelectProbe': '点击选择仿真器',
   'deviceSwitcher.processing': '处理中...',
+
+  'ai.title': 'AI 助手',
+  'ai.placeholder': 'AI 助手将在后续步骤接入',
 } as const
 
 export type MessageKey = keyof typeof shellZh
@@ -107,6 +113,9 @@ export const shellEn: Record<MessageKey, string> = {
   'titlebar.close': 'Close',
   'titlebar.collapseSidebar': 'Collapse sidebar (Ctrl+B)',
   'titlebar.expandSidebar': 'Expand sidebar (Ctrl+B)',
+  'titlebar.togglePanel': 'Panel (log area) (Ctrl+J)',
+  'titlebar.expandAiSidebar': 'Expand AI sidebar (Ctrl+Alt+B)',
+  'titlebar.collapseAiSidebar': 'Collapse AI sidebar (Ctrl+Alt+B)',
   'titlebar.restartNotifyTitle': 'Restarting backend',
   'titlebar.restartNotifyMessage': 'Stopping the old process and waiting for the service…',
   'titlebar.restarted': 'Backend restarted',
@@ -158,4 +167,7 @@ export const shellEn: Record<MessageKey, string> = {
   'deviceSwitcher.noDeviceSelected': 'No device selected',
   'deviceSwitcher.clickToSelectProbe': 'Click to select a probe',
   'deviceSwitcher.processing': 'Working...',
+
+  'ai.title': 'AI Assistant',
+  'ai.placeholder': 'AI assistant will be connected in a later step',
 }

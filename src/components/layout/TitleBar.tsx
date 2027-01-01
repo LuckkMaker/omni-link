@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, Minus, PanelLeftClose, PanelLeftOpen, Square, X } from 'lucide-react'
+import { Copy, Minus, PanelBottom, PanelLeft, PanelRight, Square, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -20,15 +20,23 @@ const controlClass =
 
 /**
  * 自绘标题栏（窗口为 frame: false）。
- * 左侧：侧边栏折叠 + 应用菜单；右侧：最小化 / 最大化 / 关闭。
+ * 左侧：应用菜单；右侧：主侧栏 / 面板（日志区） / AI 侧栏 + 窗口控制。
  * 整条标题栏为拖拽区，交互控件需标记 app-no-drag。
  */
 export function TitleBar({
   sidebarOpen,
   onToggleSidebar,
+  panelOpen,
+  onTogglePanel,
+  aiSidebarOpen,
+  onToggleAiSidebar,
 }: {
   sidebarOpen: boolean
   onToggleSidebar: () => void
+  panelOpen: boolean
+  onTogglePanel: () => void
+  aiSidebarOpen: boolean
+  onToggleAiSidebar: () => void
 }) {
   const [maximized, setMaximized] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -131,14 +139,6 @@ export function TitleBar({
 
   return (
     <header className="app-drag flex h-9 shrink-0 select-none items-center border-b border-border bg-background pl-2">
-      <button
-        onClick={onToggleSidebar}
-        title={t(sidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
-        className="app-no-drag flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        {sidebarOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
-      </button>
-
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -177,6 +177,54 @@ export function TitleBar({
       </DropdownMenu>
 
       <div className="ml-auto flex h-full">
+        <div className="flex items-center gap-0.5 pr-1">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title={t(sidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
+            aria-label={t(sidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
+            aria-pressed={sidebarOpen}
+            className={cn(
+              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
+              sidebarOpen
+                ? 'bg-accent text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            <PanelLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePanel}
+            title={t('titlebar.togglePanel')}
+            aria-label={t('titlebar.togglePanel')}
+            aria-pressed={panelOpen}
+            className={cn(
+              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
+              panelOpen
+                ? 'bg-accent text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            <PanelBottom className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleAiSidebar}
+            title={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
+            aria-label={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
+            aria-pressed={aiSidebarOpen}
+            className={cn(
+              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
+              aiSidebarOpen
+                ? 'bg-accent text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            <PanelRight className="size-4" />
+          </button>
+        </div>
+        <div className="my-2 w-px shrink-0 bg-border" aria-hidden="true" />
         <button
           onClick={() => window.electron?.windowMinimize()}
           title={t('titlebar.minimize')}

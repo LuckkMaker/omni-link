@@ -9,11 +9,12 @@ export type LogSource =
   | 'monitor'
   | 'tools'
   | 'settings'
+  | 'ai'
 
 export type DeviceKind = 'arm' | 'esp'
 
 /** 全局日志的来源筛选项（页面名）；工具/设置目前只作为通知来源。 */
-export type LogFilterSource = Exclude<LogSource, 'tools' | 'settings'>
+export type LogFilterSource = Exclude<LogSource, 'tools' | 'settings' | 'ai'>
 export type LogFilter = 'all' | LogFilterSource
 
 export interface LogLevelMeta {
@@ -42,6 +43,7 @@ export const LOG_SOURCE_META: Record<LogSource, LogSourceMeta> = {
   monitor: { label: 'Monitor', logFilter: true },
   tools: { label: 'Tools', logFilter: false },
   settings: { label: 'Settings', logFilter: false },
+  ai: { label: 'AI', logFilter: false },
 }
 
 /** 来源筛选下拉顺序：全部/System 固定在前，其余沿用字母序。 */

@@ -9,10 +9,13 @@ import { execFile, spawn } from 'child_process'
 import { PythonBridge } from './python-bridge'
 import { ServiceBridge } from './service-bridge'
 import { findBundledBackend } from './backend-runtime'
+import { setupAiIpc } from './ai/ipc'
+import type { AiRuntime } from './ai/runtime'
 
 let mainWindow: BrowserWindow | null = null
 let pythonBridge: PythonBridge | null = null
 let espBridge: ServiceBridge | null = null
+let aiRuntime: AiRuntime | null = null
 
 // 启动窗口（Splash）状态：解码完成 + 主窗口就绪 + 应用页面首帧完成 后才关闭
 let splashWindow: BrowserWindow | null = null
@@ -191,6 +194,11 @@ function createWindow(): void {
   // 自绘标题栏：窗口最大化状态同步给渲染进程（切换最大化/还原图标）
   mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized-changed', true))
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized-changed', false))
+  mainWindow.on('closed', () => {
+    // 窗口关闭时拒绝待确认的破坏性工具，避免无人确认时继续执行
+    aiRuntime?.handleWindowUnavailable()
+    mainWindow = null
+  })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -518,6 +526,15 @@ app.whenReady().then(async () => {
     return result.filePath
   })
 
+  // AI 侧栏 IPC + 本机 MCP Server：在创建窗口前注册 handler，事件发送通过 getter 取当前主窗口
+  aiRuntime = await setupAiIpc({
+    getWindow: () => mainWindow,
+    hostAccess: {
+      getLinkStatus: () => pythonBridge?.getStatus() ?? { running: false, port: null },
+      getEspStatus: () => getEspBackendStatus(),
+    },
+  })
+
   createWindow()
 
   app.on('activate', () => {
@@ -528,6 +545,7 @@ app.whenReady().then(async () => {
 function stopBackends(): void {
   pythonBridge?.stop()
   espBridge?.stop()
+  aiRuntime?.dispose()
 }
 
 app.on('window-all-closed', () => {

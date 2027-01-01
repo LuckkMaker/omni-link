@@ -1,4 +1,5 @@
 import type { DeviceKind, LogLevel, LogSource } from './log'
+import type { AiAPI } from './ai'
 
 /** 仿真器信息 */
 export interface ProbeInfo {
@@ -266,6 +267,8 @@ export interface ElectronAPI {
   launchCli: () => Promise<{ ok: boolean; error?: string }>
   /** 订阅窗口最大化状态变化，返回取消订阅函数 */
   onWindowMaximizedChange: (callback: (maximized: boolean) => void) => () => void
+  /** AI 侧栏主进程 API（密钥只在 main 保存，renderer 只拿到状态/掩码） */
+  ai: AiAPI
 }
 
 declare global {

@@ -265,6 +265,16 @@
 - 禁止使用 `<Label>` 组件做 Section 标题（Label 用于表单字段标签，不用于分区标题）
 - 禁止不同页面使用不同的 Section 标题字号/字重/颜色
 
+### 6.5 AI 侧栏与工具确认（独立右栏）
+
+- **位置与默认值**：AI 侧栏是 `MainLayout` 最外层右列（`<main>` 之后的兄弟列），**默认隐藏**，通过标题栏 `PanelRight` 按钮或 `Ctrl+Alt+B` 切换；关闭时保持挂载、不占宽度。它不迁移、不替换页面自带右侧栏（Zone InspectorDock、Flash/Commander/RTT/Monitor 配置栏保持原状）。
+- **头部**：`border-b border-border`，标题 `text-xs font-medium text-muted-foreground`，操作按钮为 `size-7` 图标按钮；历史会话列表位于头部下方，项 `rounded-md px-2 py-1 text-xs`，选中 `bg-accent text-foreground`。
+- **消息区**：`min-h-0 flex-1 overflow-y-auto`；用户消息靠右 `bg-primary/10 rounded-md px-3 py-2 text-sm`；助手消息靠左使用 `size-3.5` 图标 + 轻量 Markdown（仅文本/行内代码/围栏代码块，禁止 `dangerouslySetInnerHTML`）；空状态居中 `opacity-40` 图标 + `text-xs` 引导。
+- **输入区**：底部 `border-t border-border p-2`，外框 `rounded-md border border-input bg-background`，聚焦 `focus-within:border-primary`；发送/停止按钮 `h-7 px-2 text-xs`；模型选择为紧凑控件（`text-[11px]`）。Enter 发送、Shift+Enter 换行，输入法组合态不发送。
+- **工具调用卡片**：`rounded-md border border-border bg-muted/20 px-2 py-1.5`，工具名 `text-xs font-medium`，状态 `text-[11px]`；失败/拒绝用 `text-destructive` + 图标；结果 `pre` 为等宽 `text-[11px]` 可滚动。
+- **破坏性工具确认**：应用级 `Dialog`（挂在 `MainLayout` 根，不在 AI 侧栏内），展示工具名、参数摘要、目标与风险；拒绝/关闭/超时/无确认 UI 一律不执行；确认按钮用 `variant="destructive"`，不得用普通提示或 toast 代替。
+- **边界**：颜色/圆角/图标/通知沿用本文件第 1–5 节与 `useNotificationStore`；交互参考 VS Code 右侧聊天，但不使用 VS Code 色板、组件或 WebView。
+
 ---
 
 ## 7. 组件规范
