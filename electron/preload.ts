@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import type { AiAPI, AiEvent } from '../src/shared/ai'
 
 const api = {
   /** 主界面 React 首帧绘制完成后通知主进程，允许关闭启动窗口 */
@@ -62,6 +63,26 @@ const api = {
     ipcRenderer.on('window:maximized-changed', listener)
     return () => ipcRenderer.off('window:maximized-changed', listener)
   },
+
+  /** AI 侧栏：密钥只在 main 保存与使用，renderer 只拿配置状态/掩码和流式事件 */
+  ai: {
+    getSettings: () => ipcRenderer.invoke('ai:get-settings'),
+    saveSettings: (settings) => ipcRenderer.invoke('ai:save-settings', settings),
+    setApiKey: (apiKey) => ipcRenderer.invoke('ai:set-api-key', apiKey),
+    clearApiKey: () => ipcRenderer.invoke('ai:clear-api-key'),
+    listModels: () => ipcRenderer.invoke('ai:list-models'),
+    getSessions: () => ipcRenderer.invoke('ai:get-sessions'),
+    deleteSession: (sessionId) => ipcRenderer.invoke('ai:delete-session', sessionId),
+    sendMessage: (request) => ipcRenderer.invoke('ai:send-message', request),
+    retry: (request) => ipcRenderer.invoke('ai:retry', request),
+    cancelRun: (runId) => ipcRenderer.invoke('ai:cancel-run', runId),
+    respondConfirmation: (response) => ipcRenderer.invoke('ai:respond-confirmation', response),
+    onEvent: (callback) => {
+      const listener = (_event: IpcRendererEvent, event: AiEvent): void => callback(event)
+      ipcRenderer.on('ai:event', listener)
+      return () => ipcRenderer.off('ai:event', listener)
+    },
+  } satisfies AiAPI,
 }
 
 export type ElectronAPI = typeof api

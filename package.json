@@ -1,7 +1,10 @@
 {
   "name": "omni-link",
   "version": "0.5.21",
-  "omniBackends": ["link", "esp"],
+  "omniBackends": [
+    "link",
+    "esp"
+  ],
   "description": "一站式嵌入式工作平台",
   "license": "MIT",
   "author": "LuckkMaker",
@@ -111,5 +114,11 @@
     "vitest": "^2.1.9",
     "ws": "^8.21.0",
     "zustand": "^5.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
   }
 }
