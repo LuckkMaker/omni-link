@@ -13,7 +13,7 @@
 
 | Token | 浅色 HEX | 用途 |
 |-------|----------|------|
-| `--background` | `#ffffff` | 页面与工作区背景（白底） |
+| `--background` | `#fafafa` | 页面背景（纸面灰） |
 | `--foreground` | `#0a0a0a` | 主文字色 |
 | `--card` | `#ffffff` | 卡片表面 |
 | `--popover` | `#ffffff` | 弹窗/下拉表面 |
@@ -23,11 +23,11 @@
 | `--accent` | `#f1f1f4` | hover / 选中底 |
 | `--muted-foreground` | `#6b6b6b` | 辅助文字 |
 | `--destructive` | `#ef4444` | 危险/错误色 |
-| `--border` / `--input` | `#e4e4e7` | 边框 / 分隔线色 |
+| `--border` / `--input` | `#e8e8ec` | 边框色 |
 | `--sidebar` | `#ffffff` | 左侧栏（白底） |
 | `--statusbar` | `#ffffff` | 底部状态栏（中性面） |
 | `--statusbar-foreground` | `#6b6b6b` | 状态栏文字 |
-| `--statusbar-border` | `#e4e4e7` | 状态栏上边框 |
+| `--statusbar-border` | `#e8e8ec` | 状态栏上边框 |
 
 **规则**：语义色必须使用 token 类名（`bg-primary`、`text-muted-foreground`、`border-border` 等），禁止硬编码。
 
@@ -59,7 +59,7 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 暗色主题禁止大面积纯黑 `#000` 背景；浅色主题页面与各工作区统一为白色 `#ffffff`，**区域层次通过 1px 分隔线表达，不再依赖大面积底色差**（标题栏底、全局导航右侧、页面视图栏右侧、底部面板顶、AI 侧栏左侧、状态栏顶均使用 `border-border`）。
+- 禁止纯黑 `#000` 与纯白 `#fff` 作为大面积文字/背景。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
 - 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
 
@@ -88,7 +88,6 @@
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
 - 分区线：`border-b border-border`（顶栏底）、`border-t border-border`（底栏顶）、`border-r border-border`（侧边栏右）
-- **工作台区域分隔**：标题栏 `border-b`、全局导航 `border-r`、页面视图栏 `border-r`、底部面板 `border-t`、AI 侧栏 `border-l`、状态栏 `border-t` 必须保留；浅色主题各区域统一白底，用这些分隔线区分区域，不使用灰底块代替分隔线。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
