@@ -217,7 +217,7 @@ StatusBar
 
 - 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠；Logo/DeviceSwitcher 头部与导航列表之间不使用分隔线。
 - 根容器使用 `bg-gutter p-1`，工作区行 `mt-1` 且内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 根内边距/行间距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏使用 `bg-chrome`（比画布略浅）+ `rounded-md`（底部 `mt-1`）且无分隔线。
-- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：**按钮自身无独立底色**（`bg-transparent`，与顶部栏 `bg-chrome` 一致），不使用白色或灰色方块底；仅通过图标填充/空心与图标深浅（激活 `text-foreground`、未激活 `text-muted-foreground`）表达状态，hover 时才有 `bg-gutter/50` 浅灰反馈。
+- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：**按钮自身始终无独立底色**（`bg-transparent`，包含 hover 状态，与顶部栏 `bg-chrome` 一致），不使用白色或灰色方块底；图标描边与激活时的填充统一使用 `text-muted-foreground`（与顶部栏菜单文字、窗口图标同色），hover 时才转为 `text-foreground`；激活状态仅由填充/空心表达。
 - 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
 - 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
 - Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。

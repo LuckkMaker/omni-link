@@ -185,12 +185,7 @@ export function TitleBar({
         title={t(navSidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
         aria-label={t(navSidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
         aria-pressed={navSidebarOpen}
-        className={cn(
-          'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent transition-colors hover:bg-gutter/50',
-          navSidebarOpen
-            ? 'text-foreground'
-            : 'text-muted-foreground hover:text-foreground'
-        )}
+        className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
       >
         <PanelStateIcon side="left" expanded={navSidebarOpen} />
       </button>
@@ -249,12 +244,10 @@ export function TitleBar({
             }
             aria-pressed={pageSidebarOpen}
             className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent transition-colors hover:bg-gutter/50',
-              !pageSidebarAvailable
-                ? 'cursor-not-allowed text-muted-foreground opacity-40'
-                : pageSidebarOpen
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
+              'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors',
+              pageSidebarAvailable
+                ? 'hover:text-foreground'
+                : 'cursor-not-allowed opacity-40'
             )}
           >
             <PanelStateIcon side="left" expanded={pageSidebarOpen && pageSidebarAvailable} />
@@ -265,12 +258,7 @@ export function TitleBar({
             title={t('titlebar.togglePanel')}
             aria-label={t('titlebar.togglePanel')}
             aria-pressed={panelOpen}
-            className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent transition-colors hover:bg-gutter/50',
-              panelOpen
-                ? 'text-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
+            className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
           >
             <PanelStateIcon side="bottom" expanded={panelOpen} />
           </button>
@@ -280,12 +268,7 @@ export function TitleBar({
             title={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
             aria-label={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
             aria-pressed={aiSidebarOpen}
-            className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent transition-colors hover:bg-gutter/50',
-              aiSidebarOpen
-                ? 'text-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
+            className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
           >
             <PanelStateIcon side="right" expanded={aiSidebarOpen} />
           </button>
