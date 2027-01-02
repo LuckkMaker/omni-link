@@ -1,7 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { Terminal, Trash2, Download } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { useNotificationStore } from '@/stores/notification.store'
+import { Terminal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LogEvent } from '@shared/types'
 import { LOG_LEVEL_META, type LogLevel } from '@shared/log'
@@ -14,16 +12,8 @@ const levelColor: Record<LogLevel, string> = {
   error: 'text-red-600',
 }
 
-interface LogConsoleProps {
-  logs: LogEvent[]
-  onClear: () => void
-  title?: string
-  /** 标题栏插槽：渲染在标题右侧（可用于来源筛选等），最右为保存/清除 */
-  headerExtra?: React.ReactNode
-}
-
-/** 共享日志控制台组件，可被 Flash / RTT / Commander 等页面复用 */
-export function LogConsole({ logs, onClear, title = '日志', headerExtra }: LogConsoleProps) {
+/** 共享日志内容视图；标题、筛选、保存/清空由底部 tab 栏的 OutputToolbar 承载 */
+export function LogConsole({ logs }: { logs: LogEvent[] }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   // 鼠标是否在日志区域内：Ctrl+A 只在"人在日志区操作"时拦截
   const hoverRef = useRef(false)
@@ -77,66 +67,8 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
     }
   }, [logs])
 
-  const handleSave = async () => {
-    if (logs.length === 0) return
-    // 文件名用本地时间（toISOString 是 UTC，会比系统时间少 8 小时）
-    const now = new Date()
-    const p = (n: number) => String(n).padStart(2, '0')
-    const ts = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
-    const savePath = await window.electron?.saveFileDialog?.(`log_${ts}.log`)
-    if (!savePath) return
-
-    const content = logs
-      .map((log) => formatLogLine({ ...log, source: normalizeLogSource(log.source) }))
-      .join('\n')
-
-    const base64 = btoa(unescape(encodeURIComponent(content)))
-    const { api } = await import('@/services/api')
-    const client = await api()
-    await client.post('/api/files/save', { file_path: savePath, data: base64 })
-
-    useNotificationStore.getState().push({
-      source: 'system',
-      type: 'success',
-      title: '日志已保存',
-      message: savePath.split(/[\\/]/).pop() ?? savePath,
-      autoClose: true,
-      autoCloseDelay: 3000,
-    })
-  }
-
   return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 border-b border-border">
-        <Terminal className="size-3.5 text-muted-foreground" />
-        <span className="text-xs font-medium">{title}</span>
-        {logs.length > 0 && (
-          <span className="text-[10px] text-muted-foreground">({logs.length})</span>
-        )}
-        {headerExtra}
-        <div className="ml-auto flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleSave}
-            disabled={logs.length === 0}
-            className="h-6 w-6 p-0"
-            title="保存日志"
-          >
-            <Download className="size-3" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClear}
-            disabled={logs.length === 0}
-            className="h-6 w-6 p-0"
-            title="清除日志"
-          >
-            <Trash2 className="size-3" />
-          </Button>
-        </div>
-      </div>
+    <div className="flex h-full flex-col">
       <div className="flex-1 overflow-hidden">
         <div
           ref={scrollRef}
@@ -149,7 +81,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
             hoverRef.current = false
           }}
           onMouseDown={() => scrollRef.current?.focus()}
-          className="h-full overflow-y-auto px-3 pb-2 font-mono text-xs leading-relaxed outline-none"
+          className="h-full overflow-y-auto px-3 pt-2 pb-2 font-mono text-xs leading-relaxed outline-none"
         >
           {logs.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">

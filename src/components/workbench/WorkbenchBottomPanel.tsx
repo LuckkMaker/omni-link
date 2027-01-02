@@ -4,11 +4,14 @@ import { ResizeHandle } from '@/components/LogConsole'
 import { cn } from '@/lib/utils'
 import { getBottomPanelState, useLayoutStore } from '@/stores/layout.store'
 import { OutputPanel } from './OutputPanel'
+import { OutputToolbar } from './OutputToolbar'
 
 export interface WorkbenchBottomTab {
   id: string
   label: string
   icon?: LucideIcon
+  /** 当前 tab 激活时显示在 tab 栏最右侧的工具条（例如 Output 的筛选/保存） */
+  toolbar?: ReactNode
   content: ReactNode
 }
 
@@ -16,6 +19,7 @@ const OUTPUT_TAB: WorkbenchBottomTab = {
   id: 'output',
   label: '输出',
   icon: Terminal,
+  toolbar: <OutputToolbar />,
   content: <OutputPanel />,
 }
 
@@ -42,6 +46,7 @@ export function WorkbenchBottomPanel({
   const currentTab = allTabs.some((tab) => tab.id === panel.activeTab)
     ? panel.activeTab
     : 'output'
+  const currentToolbar = allTabs.find((tab) => tab.id === currentTab)?.toolbar ?? null
   const visible = panel.open && panel.height > 0
 
   const handleResize = (deltaY: number): void => {
@@ -66,34 +71,44 @@ export function WorkbenchBottomPanel({
         )}
         style={visible ? { height: panel.height } : undefined}
       >
-        <div
-          role="tablist"
-          aria-label="底部面板"
-          className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-card px-1"
-        >
-          {allTabs.map((tab) => {
-            const Icon = tab.icon
-            const selected = tab.id === currentTab
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                title={tab.label}
-                onClick={() => setBottomPanelTab(pageId, tab.id)}
-                className={cn(
-                  'flex h-7 shrink-0 items-center gap-1 border-b-2 px-2 text-xs transition-colors',
-                  selected
-                    ? 'border-primary font-medium text-foreground'
-                    : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
-                )}
-              >
-                {Icon && <Icon className="size-3.5 shrink-0" />}
-                <span>{tab.label}</span>
-              </button>
-            )
-          })}
+        <div className="flex h-8 shrink-0 items-center border-b border-border bg-card px-1">
+          <div
+            role="tablist"
+            aria-label="底部面板"
+            className="flex min-w-[6rem] flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {allTabs.map((tab) => {
+              const Icon = tab.icon
+              const selected = tab.id === currentTab
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  title={tab.label}
+                  onClick={() => setBottomPanelTab(pageId, tab.id)}
+                  className={cn(
+                    'flex h-7 shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-2 text-xs transition-colors',
+                    selected
+                      ? 'border-primary font-medium text-foreground'
+                      : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+                  )}
+                >
+                  {Icon && <Icon className="size-3.5 shrink-0" />}
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          {currentToolbar && (
+            <div
+              data-output-toolbar
+              className="ml-2 flex min-w-0 shrink items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {currentToolbar}
+            </div>
+          )}
         </div>
         <div className="relative min-h-0 flex-1">
           {allTabs.map((tab) => (
