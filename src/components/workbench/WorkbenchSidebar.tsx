@@ -54,7 +54,7 @@ export function WorkbenchSidebar({
     <>
       <aside
         aria-label="页面视图栏"
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-border bg-card"
+        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-md bg-card"
         style={{ width }}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

@@ -173,7 +173,7 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
   )
 }
 
-/** 拖拽分隔条组件，支持垂直/水平方向；仅用于拖动调整尺寸，双击不执行折叠。 */
+/** 工作台面板间隙拖拽条：4px 实心浅灰分隔，支持垂直/水平方向；双击不执行折叠。 */
 export function ResizeHandle({
   onResize,
   direction = 'vertical',
@@ -221,18 +221,18 @@ export function ResizeHandle({
     <div
       onMouseDown={handleMouseDown}
       className={cn(
-        'group relative flex shrink-0 items-center justify-center transition-colors',
+        'group relative flex shrink-0 items-center justify-center transition-colors hover:bg-foreground/5',
         isVertical
-          ? 'h-1.5 w-full cursor-row-resize hover:bg-primary/20'
-          : 'h-full w-1.5 cursor-col-resize hover:bg-primary/20'
+          ? 'h-1 w-full cursor-row-resize'
+          : 'h-full w-1 cursor-col-resize'
       )}
     >
       {/* 把手条 */}
       <div className={cn(
-        'rounded-full transition-colors',
+        'rounded-full bg-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100',
         isVertical
-          ? 'h-0.5 w-8 bg-border group-hover:bg-primary/40'
-          : 'w-0.5 h-8 bg-border group-hover:bg-primary/40'
+          ? 'h-0.5 w-8'
+          : 'h-8 w-0.5'
       )} />
     </div>
   )

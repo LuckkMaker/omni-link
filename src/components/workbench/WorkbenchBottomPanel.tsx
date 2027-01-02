@@ -61,7 +61,7 @@ export function WorkbenchBottomPanel({
       <div
         data-workbench-bottom-panel={pageId}
         className={cn(
-          'flex shrink-0 flex-col overflow-hidden border-t border-border bg-card',
+          'flex shrink-0 flex-col overflow-hidden rounded-md bg-card',
           !visible && 'hidden'
         )}
         style={visible ? { height: panel.height } : undefined}
@@ -69,7 +69,7 @@ export function WorkbenchBottomPanel({
         <div
           role="tablist"
           aria-label="底部面板"
-          className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-background px-1"
+          className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border bg-card px-1"
         >
           {allTabs.map((tab) => {
             const Icon = tab.icon

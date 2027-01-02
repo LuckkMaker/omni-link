@@ -224,7 +224,7 @@ export function AiSidebar() {
       <aside
         aria-label={t('ai.title')}
         className={cn(
-          'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card',
+          'flex shrink-0 flex-col overflow-hidden rounded-md bg-card',
           !open && 'hidden'
         )}
         style={open ? { width } : undefined}

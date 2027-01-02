@@ -13,9 +13,10 @@
 
 | Token | 浅色 HEX | 用途 |
 |-------|----------|------|
-| `--background` | `#fafafa` | 页面背景（纸面灰） |
+| `--background` | `#fafafa` | 页面 / 标题栏基础背景 |
+| `--workbench-gutter` | `#ededed` | 工作区面板间隙（中性浅灰分隔条） |
 | `--foreground` | `#0a0a0a` | 主文字色 |
-| `--card` | `#ffffff` | 卡片表面 |
+| `--card` | `#ffffff` | 工作区面板 / 卡片表面 |
 | `--popover` | `#ffffff` | 弹窗/下拉表面 |
 | `--primary` | `#2563eb` | 主色（应用蓝），仅用于交互 |
 | `--primary-foreground` | `#ffffff` | 主色上的文字 |
@@ -59,7 +60,8 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 禁止纯黑 `#000` 与纯白 `#fff` 作为大面积文字/背景。
+- 浅色工作区（标题栏与状态栏之间）以 `--workbench-gutter` 中性浅灰为画布，各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间留 **4px** 间隙形成分隔条；不使用带蓝调的灰。标题栏和状态栏保持现有底色与 1px 边框不变。暗色工作区间隙使用对应暗色 token。
+- 禁止在组件里硬编码纯黑/纯白；浅色面板统一 `--card`（`#ffffff`）、工作区画布/间隔统一 `--workbench-gutter`（`#ededed`），暗色使用对应 token。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
 - 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
 
@@ -71,15 +73,15 @@
 
 | 类 | 用途 |
 |----|------|
-| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器 |
+| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器、工作区级面板（全局导航 / 页面视图栏 / 主内容 / 底部面板 / AI 侧栏） |
 | `rounded-xl` | Card 组件、Dialog 内容区（12px） |
 | `rounded` | 小按钮组、logo 框 |
 | `rounded-sm` | dropdown item、select item（subtle） |
 | `rounded-full` | 状态点、进度条、radio 圈 |
-| **无圆角** | 表格单元格、表头、HexViewer 网格、面板分区 |
+| **无圆角** | 表格单元格、表头、HexViewer 网格、面板内部 Section |
 
 **关键规则**：
-- **面板/Section 之间使用直角**（无 `rounded`），仅用 `border` 分隔
+- **工作区级面板**使用 `rounded-md`，之间留 4px 圆角间隙；**面板内部 Section、表格等**保持直角，用 `border` 分隔
 - **交互元素**（按钮、输入框、下拉）使用 `rounded-md`
 - **Card / Dialog** 使用 `rounded-xl`（12px），与 Genesis 规范一致
 - **不要混用**：同一层级的面板必须统一圆角风格
@@ -88,6 +90,7 @@
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
 - 分区线：`border-b border-border`（顶栏底）、`border-t border-border`（底栏顶）、`border-r border-border`（侧边栏右）
+- **工作台区域分隔**：标题栏与状态栏保持现有 1px 边框；两者之间的工作区画布使用 `--workbench-gutter`，全局导航、页面视图栏、主内容、底部面板、AI 侧栏之间留 **4px** 间隙作为实心浅灰分隔条（拖拽条透明覆盖在间隙上，hover 才显示提示），不再使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
@@ -203,7 +206,7 @@ StatusBar
 ```tsx
 <div className="flex h-screen w-full flex-col">
   <TitleBar ... />
-  <div className="flex flex-1 min-h-0">
+  <div className="flex flex-1 min-h-0 bg-gutter [--background:var(--card)]">
     <SidebarProvider>...</SidebarProvider>          {/* 默认 56px 窄图标栏 */}
     <main className="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">...</main>
     <AiSidebar />                                  {/* 默认隐藏 */}
@@ -214,6 +217,7 @@ StatusBar
 ```
 
 - 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠。
+- 工作区画布使用 `bg-gutter`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，面板之间通过 4px 间隙（`ResizeHandle` / 导航 `mr-1`）形成浅灰分隔条；标题栏和状态栏保持原样式。
 - 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
 - 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
 - Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。

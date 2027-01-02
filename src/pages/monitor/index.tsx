@@ -472,7 +472,7 @@ export default function MonitorPage() {
         {/* 左：波形/数据流区 */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* 波形显示区 */}
-          <div className="min-h-0 flex-1 overflow-hidden bg-muted/20 p-2">
+          <div className="min-h-0 flex-1 overflow-hidden bg-card p-2">
             {!isConnected ? (
               <div className="flex h-full items-center justify-center">
                 <p className="text-sm text-muted-foreground">

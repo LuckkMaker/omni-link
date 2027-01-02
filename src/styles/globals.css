@@ -34,6 +34,8 @@
     --input: 240 10% 92%;
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.5rem;
+    /* 工作台面板间隙（浅灰分隔条） */
+    --workbench-gutter: 0 0% 93%;
 
     /* shadcn sidebar 变量（桌面侧边栏配色基础设施） */
     --sidebar: 0 0% 100%;
@@ -73,6 +75,7 @@
     --border: 0 0% 15%;
     --input: 0 0% 18%;
     --ring: 217 91% 60%;
+    --workbench-gutter: 0 0% 4%;
 
     --sidebar: 0 0% 6%;
     --sidebar-foreground: 0 0% 96%;

@@ -44,7 +44,7 @@ export function WorkbenchPage({
         />
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1 overflow-auto">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-auto rounded-md bg-card">{children}</div>
         <WorkbenchBottomPanel pageId={pageId} tabs={bottomTabs} active={active} />
       </div>
     </div>
