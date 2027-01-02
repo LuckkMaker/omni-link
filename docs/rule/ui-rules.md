@@ -14,7 +14,8 @@
 | Token | 浅色 HEX | 用途 |
 |-------|----------|------|
 | `--background` | `#fafafa` | 页面 / 弹层基础背景 |
-| `--workbench-gutter` | `#ededed` | 浅色工作区画布（顶部栏、状态栏、面板间隙统一底色） |
+| `--workbench-gutter` | `#ededed` | 浅色工作区画布与面板间隙（中性浅灰底色） |
+| `--workbench-chrome` | `#f5f5f5` | 顶部标题栏 / 底部状态栏（比画布略浅） |
 | `--foreground` | `#0a0a0a` | 主文字色 |
 | `--card` | `#ffffff` | 工作区面板 / 卡片表面 |
 | `--popover` | `#ffffff` | 弹窗/下拉表面 |
@@ -26,7 +27,6 @@
 | `--destructive` | `#ef4444` | 危险/错误色 |
 | `--border` / `--input` | `#e8e8ec` | 边框色 |
 | `--sidebar` | `#ffffff` | 左侧栏（白底） |
-| `--statusbar` | `#ededed` | 底部状态栏（与浅色工作区画布一致） |
 | `--statusbar-foreground` | `#6b6b6b` | 状态栏文字 |
 
 **规则**：语义色必须使用 token 类名（`bg-primary`、`text-muted-foreground`、`border-border` 等），禁止硬编码。
@@ -48,7 +48,7 @@
 - 信息：`text-blue-500`、`text-blue-400`
 - 阶段色：`text-orange-500`、`text-purple-500`、`text-cyan-500`
 
-**例外**：`StatusBar` 使用中性 `--statusbar` 面 + `--statusbar-foreground` 文字，内部透明度修饰统一用 `text-statusbar-foreground/60`、`bg-statusbar-foreground/20`，不要再写 `text-white/*`。
+**例外**：`StatusBar` 使用 `bg-chrome` 中性浅灰面 + `--statusbar-foreground` 文字，内部透明度修饰统一用 `text-statusbar-foreground/60`、`bg-statusbar-foreground/20`，不要再写 `text-white/*`。
 
 ### 1.4 暗色主题（`.dark`）
 
@@ -59,7 +59,7 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 浅色工作区以 `--workbench-gutter` 中性浅灰为画布；顶部标题栏、底部状态栏与工作区画布使用同一底色，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间以及面板与标题栏、状态栏、窗口左右边缘之间留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙使用对应暗色 token。
+- 浅色工作区以 `--workbench-gutter`（`#ededed`）中性浅灰为画布；顶部标题栏、底部状态栏使用 `--workbench-chrome`（`#f5f5f5`，比画布略浅）形成轻微差异，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间以及面板与标题栏、状态栏、窗口左右边缘之间留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙/栏位使用对应暗色 token。
 - 禁止在组件里硬编码纯黑/纯白；浅色面板统一 `--card`（`#ffffff`）、工作区画布/间隔统一 `--workbench-gutter`（`#ededed`），暗色使用对应 token。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
 - 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
@@ -89,7 +89,7 @@
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
 - 分区线：`border-b border-border`（面板内标题/Section）、`border-r border-border`（面板内列分隔）
-- **工作台区域分隔**：标题栏、状态栏与工作区画布统一使用 `--workbench-gutter`，标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
+- **工作台区域分隔**：标题栏与底部状态栏使用 `--workbench-chrome`（比 `--workbench-gutter` 画布略浅），标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
@@ -215,9 +215,9 @@ StatusBar
 </div>
 ```
 
-- 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠。
-- 工作区画布使用 `bg-gutter p-1`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 内边距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏与画布同为 `--workbench-gutter` 底色且无分隔线。
-- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：仅激活项使用浅色圆角底（浅色主题 `bg-background` / `#fafafa`，暗色 `bg-accent`），未激活透明，悬停显示浅底；图标用深色/填充状态表达开关。
+- 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠；Logo/DeviceSwitcher 头部与导航列表之间不使用分隔线。
+- 工作区画布使用 `bg-gutter p-1`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 内边距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏使用 `bg-chrome`（比画布略浅）且无分隔线。
+- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：仅激活项使用浅灰圆角底 `bg-gutter`（浅色 `#ededed`、暗色 `#0a0a0a`，不是白色），未激活透明，悬停 `bg-gutter/70`；图标用深色/填充状态表达开关。
 - 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
 - 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
 - Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。

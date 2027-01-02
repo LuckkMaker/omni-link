@@ -90,7 +90,7 @@ const SidebarHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTML
     <div
       ref={ref}
       data-sidebar="header"
-      className={cn('shrink-0 border-b border-border p-2', className)}
+      className={cn('shrink-0 p-2', className)}
       {...props}
     />
   )
