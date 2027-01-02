@@ -6,7 +6,7 @@
 
 ![Flash 烧录工具](../assets/images/flash_page.png)
 
-左侧导航栏显示已连接的探针（DAPLink）与目标芯片型号，底部折叠面板展示厂商、内核、Flash 容量、Core ID、Device ID、RAM 等设备信息。主工具栏横向排列 Program、Erase、Verify、Read Back、Start App、Reset、Check Blank 等操作按钮。中央 Hex 查看器支持 1B/2B/4B 分组显示与 ASCII 对照，顶部可切换 file/device 两个数据 tab，配合 Fill Memory、Compare、Save As 完成数据级操作。底部状态栏持续展示 Backend 在线状态、SWD 接口、通信速率与连接指示。
+全局导航中的设备切换器显示已连接的探针（DAPLink）与目标芯片型号；左侧视图栏的设备信息/Flash 信息分组展示厂商、内核、Flash 容量、Core ID、Device ID、RAM 等设备信息。主工具栏横向排列 Program、Erase、Verify、Read Back、Start App、Reset、Check Blank 等操作按钮。中央 Hex 查看器支持 1B/2B/4B 分组显示与 ASCII 对照，顶部可切换 file/device 两个数据 tab，配合 Fill Memory、Compare、Save As 完成数据级操作。底部状态栏持续展示 Backend 在线状态、SWD 接口、通信速率与连接指示。
 
 - **功能**：固件烧录、擦除（chip/sector）、校验、回读、Hex 查看器（支持 1B/2B/4B 分组显示）、Fill Memory（纯前端数据操作）、Compare（文件与设备/数据对比）
 - **技术栈**：Zustand `flash.store`、shadcn/ui、自定义 `HexViewer` 组件、`react-resizable-panels` 面板布局
@@ -21,7 +21,7 @@
 
 ![Commander 命令行](../assets/images/commander_page.png)
 
-中央终端区域复用 pyOCD Commander 的交互式 REPL，执行 `halt`、`load`、`reset`、`step` 等命令后自动输出反汇编结果，指令行附带源文件名与行号标注（如 `system_stm32f4xx.c:168`），并在右侧注释中显示对应的 C 代码片段。右侧命令面板将 halt/step/where/reset 等命令归类为快捷按钮，路径切换区可快速加载 ELF 文件，「常用流程」区将调试、断点调试、解锁刷写三套多步操作链封装为可单击的工作流。
+中央终端区域复用 pyOCD Commander 的交互式 REPL，执行 `halt`、`load`、`reset`、`step` 等命令后自动输出反汇编结果，指令行附带源文件名与行号标注（如 `system_stm32f4xx.c:168`），并在右侧注释中显示对应的 C 代码片段。左侧视图栏将 halt/step/where/reset 等命令归类为快捷按钮，路径切换区可快速加载 ELF 文件，「常用流程」区将调试、断点调试、解锁刷写三套多步操作链封装为可单击的工作流。
 
 - **功能**：交互式命令行，复用 pyOCD Commander REPL，支持 `reg`、`read32`/`write32`、`halt`/`continue`、`step`、`load`、`erase`、`disasm`、`where`、`symbol`、`elf`、`source` 等命令
 - **技术栈**：xterm.js 5（`@xterm/xterm` + addon-fit + addon-web-links）、Zustand `commander.store`、keep-alive 机制
@@ -35,7 +35,7 @@
 
 ![RTT Viewer](../assets/images/rtt_viewer_page.png)
 
-中央终端区域以多 tab 方式管理 RTT 通道，支持「All Channel」汇总视图与单通道切换。终端输出按日志级别着色：info 为蓝绿、debug 为青、warn 为黄、err 为红，HEX dump 行同时显示原始字节与 ASCII 对照。右侧配置面板分为接收配置（输入栏、回车换行、HEX 显示、数据保存）、发送配置（HEX 发送、定时发送、间隔设置）、协议层（协议类型、校验方式、字节序）三组，顶部红色停止按钮一键终止会话。底部状态栏实时显示 Backend 在线、SWD 接口、RTT 数据速率与帧计数。
+中央终端区域以多 tab 方式管理 RTT 通道，支持「All Channel」汇总视图与单通道切换。终端输出按日志级别着色：info 为蓝绿、debug 为青、warn 为黄、err 为红，HEX dump 行同时显示原始字节与 ASCII 对照。左侧视图栏分为会话控制、目标设备控制、接收配置（输入栏、回车换行、HEX 显示、数据保存）与发送配置（HEX 发送、定时发送、间隔设置、协议校验）四组，顶部红色停止按钮一键终止会话。底部状态栏实时显示 Backend 在线、SWD 接口、RTT 数据速率与帧计数。
 
 - **功能**：SEGGER RTT 实时数据收发，多 tab 通道管理，terminal/bar 两种输入模式，文件发送，录制到 `.dat` 文件
 - **技术栈**：xterm.js 5、Zustand `rtt.store`、`useRttSession` 全局会话 hook（跨页面不停止）
@@ -50,7 +50,7 @@
 
 ![Monitor 变量监控](../assets/images/monitor_page.png)
 
-中央波形图基于 uPlot 渲染，纵轴为变量值、横轴为时间，网格线辅助读数，顶部标注当前采样点数（如 10952 个采样点）。右侧面板分为可视化控制区（暂停/开始、缩放范围、刷新频率、Y 轴、过滤设置）与变量树。变量树按源文件分组（如 `main.c`、`system_stm32f4xx.c`、`app.c`），勾选复选框即可将变量加入监视。底部 Watch 表格实时显示变量名称、颜色标识、地址、类型、当前值、最小/最大值、移动均值等列，支持 CSV 导出。
+中央波形图基于 uPlot 渲染，纵轴为变量值、横轴为时间，网格线辅助读数，顶部标注当前采样点数（如 10952 个采样点）。左侧视图栏分为采样控制、目标设备控制、采样配置（传输模式、采样率、帧率、时基与波形操作）和变量列表四组；变量列表按源文件分组（如 `main.c`、`system_stm32f4xx.c`、`app.c`），勾选复选框即可将变量加入监视。底部 Watch 表格实时显示变量名称、颜色标识、地址、类型、当前值、最小/最大值、移动均值等列，支持 CSV 导出与在内存中查看。
 
 - **功能**：变量实时监控与波形采样，DWARF 符号解析（自动从 ELF 提取变量地址），SWD/RTT 两种传输模式，触发（上升沿/下降沿/阈值），游标测量，CSV 导出
 - **技术栈**：uPlot 1.6（波形渲染）、Zustand `monitor.store`、WebSocket 实时推送采样数据

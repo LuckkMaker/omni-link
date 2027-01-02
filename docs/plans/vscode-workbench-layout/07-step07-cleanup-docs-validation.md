@@ -1,0 +1,73 @@
+# 步骤 07 — 清理、文档与全量回归
+
+> 状态：已完成（2027-01-02）。依赖：步骤 01–06 完成。
+> 目标：清理迁移后的废弃代码与状态，更新 UI/架构文档，完成全页面、主题、尺寸与 keep-alive 回归；为硬件相关验收如实标注状态。
+
+## 范围
+
+1. **废弃代码清理**
+   - 全仓搜索并清理已不再使用的页面级右侧栏/旧左侧 dock/旧底部 dock 代码路径（`sidebarWidth`、`dockWidth`、`sourceWidth`、`dockHeight`、`bottomLeftRatio`、旧 `bottomTab`、旧 `ResizeHandle` 包装等，按实际搜索结果处理，不误删仍被页面内部使用的 ResizeHandle）。
+   - 清理/调整未使用的 import、常量（`SIDEBAR_DEFAULT_WIDTH` 等）、旧 `InspectorDock` 外层容器，以及只在旧布局使用的样式（如有）。
+   - 保留 `src/components/ui/sidebar.tsx`（仍是全局导航侧栏），不要误删。
+   - 整理 TitleBar i18n 键：左侧导航开关与右侧页面视图栏的文案分开；确认 `Ctrl+B` 仍对应导航栏开关，`Ctrl+J` 对应面板，`Ctrl+Alt+B` 对应 AI 侧栏。
+2. **文档更新**
+   - 更新 [docs/rule/ui-rules.md](../../rule/ui-rules.md)：补充/替换右侧边栏章节规则为“左侧页面视图栏 + 底部 multi-tab 面板 + Output + 全局导航折叠/页面视图展开”的工作台规范；保留 AI 侧栏规范（现有 §6.5）并按新布局调整引用。
+   - 更新 [docs/tech/architecture.md](../../tech/architecture.md)（如其中描述了 `MainLayout` 布局/侧栏/底部日志结构）与 [AGENTS.md](../../../AGENTS.md) 中与布局相关的描述（仅必要处，保持简短）。
+   - 更新本计划 README 的步骤状态与各步骤记录；写清哪些验证在无硬件环境完成、哪些待设备。
+3. **全量回归**
+   - 运行 `npm run typecheck`、`npm test -- --run`、`npm run build`；记录测试文件/数量并与基线（26 文件 / 126 测试）对比。
+   - Electron 隔离 `--user-data-dir` 回归：所有页面、浅/暗主题、1200×800 与最小 900×600、默认状态、折叠/拖拽、快捷键、keep-alive、AI 侧栏。
+   - 检查用户可见文案中不再有失效的“右侧边栏/右侧配置栏/日志”表述。
+4. **计划收尾**
+   - 更新本计划目录各步骤记录；不自动 commit/push（按用户要求本计划章节不提交 PR；后续实施时按当时用户指令与 git-workflow 处理）。
+
+## 不做
+
+- 不借清理之机重构业务逻辑、改后端 API/硬件调用、升级框架或依赖。
+- 不改 AI 侧栏功能语义、不改 RTT/Commander/Zone 面板内部功能。
+- 不处理发布/打包/签名/跨平台（除非单独计划）。
+
+## 当前取证与锚点
+
+- UI 规则：`docs/rule/ui-rules.md` §6.4（右侧边栏 Section 规范）、§6.5（AI 侧栏）及标题栏/布局相关章节。
+- 架构文档：`docs/tech/architecture.md`、`docs/tech/modules.md` 中 Layout/页面结构描述。
+- 计划本目录：各步骤 `记录` 表与 `README.md` 状态。
+- 测试基线：26 文件 / 126 测试（`main` 当前状态，实施后以实际为准）。
+
+## 验收清单
+
+### 自动检查
+
+- [x] `npm run typecheck` 通过
+- [x] `npm test -- --run` 通过，测试文件/数量不下降（27 文件 / 131 项，基线 26 / 126）
+- [x] `npm run build` 通过
+
+### Electron 全页回归
+
+- [x] 全局导航：默认窄图标栏（折叠）；`[应用]` 左侧开关按钮可展开/折叠；展开/折叠图标状态正确；`Ctrl+B` 同步；设备连接/断开不再自动切换。
+- [x] 页面视图栏：默认展开；`[主侧栏]` 状态/图标同步；按页面独立宽度/展开分组；分组原位折叠、多展开；Tools/Settings 上 `[主侧栏]` 置灰禁用。
+- [x] 底部面板：`输出`（原日志）可见可用；页面 tabs 与默认状态符合确认表；`[面板]`/`Ctrl+J`/拖拽/双击正常；tab 切换保持状态；无重复底部面板。
+- [x] 逐页：Flash ARM/ESP、Commander、RTT、Monitor、Zone ARM/ESP、Tools（Fault/Map/Number/Checksum）、Settings，默认布局与新结构一致；无旧右侧配置栏/InspectorDock。
+- [x] keep-alive：Zone/ESP Zone/Commander 切换页面再回来，终端/源码/调试/配置/底部 tab 状态保持。
+- [x] 窗口/主题：1200×800 与 900×600 无溢出/关键操作不遮挡；浅色/暗色对比正常。
+- [x] AI 侧栏：默认隐藏；打开/关闭独立于页面视图栏与底部面板；`Ctrl+Alt+B` 正常。
+- [x] 控制台无新增 error/warning（环境既有 warning 如后端未运行另记）。
+
+### 待用户/硬件验收
+
+- [ ] 真实探针/设备下的 Flash、Commander、RTT、Monitor、Zone/ESP Zone 业务功能回归（如无设备，明确标注“待验收”，不以无硬件结果冒充通过）。
+
+## 回滚
+
+本步只清理和改文档；如清理误删代码按步骤 01–06 的提交边界回滚相关文件。文档更新可单独 revert。业务回滚按各步骤的回滚说明执行。
+
+## 记录
+
+| 项 | 结果 |
+|---|---|
+| 日期/执行者 | 2027-01-02 / lead |
+| typecheck/test/build | `npm run typecheck` 通过；`npm test -- --run` 27 文件 / 131 项全部通过（基线 26 / 126）；`npm run build` 通过 |
+| Electron 全页/主题/尺寸回归 | 2027-01-02 隔离 `--user-data-dir`：浅色 1200×800 全部路由（Zone/Flash/Commander/RTT/Monitor/Tools×4/Settings）默认布局、分组、底部 tabs 与无横向溢出通过；暗色 1200×800 Zone/Flash/Monitor 与暗色 900×600 全路由通过（`body` rgb(10,10,10)/rgb(245,245,245)，侧栏 rgb(20,20,20)）；浅色 900×600 Zone/Flash/Settings 通过。实测 AI 默认宽 0、`Ctrl+Alt+B` 开 360/关 0 且不改变页面视图栏(440)与底部面板(220)；`Ctrl+B` 只切导航 56↔224；`Ctrl+J` 在 Flash 打开 200/关闭 0 且 Zone 保持 220；Tools×4/Settings 的页面视图栏按钮 disabled（title“当前页面没有左侧视图”）且无 aside；Zone 分组展开切页保持；Commander xterm 切页后为同一实例；页面视图栏拖拽 288→338 并持久化、双击折叠/按钮恢复；底部面板拖拽 200→240 并持久化；所有 tab 切换内容保持挂载。控制台仅有环境既有错误（后端未启动导致 `fetchCommands` 失败）与 Electron 既有 CSP warning，无新增渲染/运行时异常 |
+| 真实设备验收（待验收/通过） | **待验收**：本次隔离环境没有随包后端、探针或 ESP 设备；Flash 烧录/擦除、Commander 命令执行、RTT 启停收发、Monitor 采样/变量/波形、Zone/ESP Zone 调试会话、寄存器/外设/反汇编/内存/断点/调用栈等业务结果未实测，不冒充通过 |
+| 文档更新 | 更新 `docs/rule/ui-rules.md`（§6.1 顶层布局、§6.4 左栏/底部面板规范、§6.5 AI 侧栏、§7.4 WorkbenchSection、检查清单）；`docs/tech/architecture.md` 增加工作台布局与结构；`AGENTS.md` 更新 UI 规则；`README.md`、`docs/tech/modules.md`、`docs/guide/{monitor,rtt-viewer,flash}.md` 更新布局描述；本计划 README 与各步骤记录/状态已更新 |
+| 清理/Git 状态 | 删除 layout store 旧 `sidebarOpen/logOpen/logHeight` 字段、action 与读取/持久化逻辑，重命名 `BOTTOM_PANEL_DEFAULT_HEIGHT`/`clampBottomPanelHeight` 并更新测试；清理 `CommandSidebar` 未使用 imports、`REF_*` 常量与旧拖拽；清理页面残留旧 dock 代码/状态、全局日志区过时注释与 ResizeHandle 文案；历史计划目录保持原文；工作分支 `feat/vscode-workbench-layout` 分步提交，计划文档随实现分支携带（未单独 PR），feature 分支 PR/合并按 git-workflow 后续处理、不自动合并 |

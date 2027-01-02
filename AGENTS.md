@@ -141,7 +141,7 @@ npm run package:clean       # 清理后重新打包
 - 语义色只用 token（`bg-primary`、`text-muted-foreground`、`border-border`），禁止硬编码；状态色（success/warning/error/info）可用 Tailwind 默认色板。
 - 圆角：面板/Section 用直角 + 单方向 `border` 分隔；交互元素 `rounded-md`；Card `rounded-lg`；同层级不可混用。
 - 字号：正文 `text-sm`，辅助文字 `text-xs`，Dialog 标题 `text-lg font-semibold`，页面标题 `text-2xl font-bold`。
-- 右侧边栏（Commander / RTT / Monitor）统一以 `CommandSidebar` 为基准：Section 用 `border-b border-border last:border-b-0`，标题用 `text-xs font-medium text-muted-foreground`；禁止用 `<Separator />` 分隔 Section，禁止用 `<Label>` 当分区标题。
+- 页面面板统一放入左侧视图栏（`WorkbenchSection`）或底部多 tab 面板（`WorkbenchBottomPanel`），禁止新增右侧配置栏或本地 dock；Section 用 `border-b border-border last:border-b-0`，标题用 `text-xs font-medium text-muted-foreground`，原位折叠时保持内容挂载；禁止用 `<Separator />` 分隔 Section，禁止用 `<Label>` 当分区标题。
 - hover 态加 `transition-colors`；空状态用居中的 `opacity-40` 图标 + `text-xs` 说明。
 - 所有全局通知走 `useNotificationStore`（见上）。
 

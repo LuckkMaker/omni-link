@@ -54,7 +54,7 @@ function PanelStateIcon({
 
 /**
  * 自绘标题栏（窗口为 frame: false）。
- * 左侧：导航栏开关 + 应用菜单；右侧：页面视图栏 / 面板（日志区） / AI 侧栏 + 窗口控制。
+ * 左侧：导航栏开关 + 应用菜单；右侧：页面视图栏 / 底部面板 / AI 侧栏 + 窗口控制。
  * 整条标题栏为拖拽区，交互控件需标记 app-no-drag。
  */
 export function TitleBar({

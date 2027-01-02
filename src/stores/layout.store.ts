@@ -7,8 +7,8 @@ export const AI_SIDEBAR_DEFAULT_WIDTH = 360
 export const AI_SIDEBAR_MIN_WIDTH = 280
 /** AI 侧栏最大宽度占窗口宽度的比例 */
 export const AI_SIDEBAR_MAX_RATIO = 0.45
-/** 底部全局日志区默认展开高度（px） */
-export const LOG_PANEL_DEFAULT_HEIGHT = 200
+/** 底部面板默认高度（px） */
+export const BOTTOM_PANEL_DEFAULT_HEIGHT = 200
 /** 页面左侧视图栏最小宽度（px） */
 export const PAGE_SIDEBAR_MIN_WIDTH = 220
 /** 页面左侧视图栏最大宽度占窗口宽度的比例 */
@@ -23,13 +23,8 @@ export interface BottomPanelState {
 }
 
 export interface LayoutSnapshot {
-  // 旧布局兼容字段（步骤 02/03 迁移后移除）
-  sidebarOpen: boolean
-  logOpen: boolean
-  logHeight: number
   aiSidebarOpen: boolean
   aiSidebarWidth: number
-  // 新工作台布局字段
   navSidebarOpen: boolean
   pageSidebarOpen: boolean
   pageSidebarWidths: Record<string, number>
@@ -38,12 +33,6 @@ export interface LayoutSnapshot {
 }
 
 export interface LayoutState extends LayoutSnapshot {
-  setSidebarOpen: (open: boolean) => void
-  toggleSidebar: () => void
-  setLogOpen: (open: boolean) => void
-  toggleLog: () => void
-  /** 拖拽调整底部日志高度；height<=0 折叠并保留上一次展开高度 */
-  setLogHeight: (height: number, viewportHeight: number) => void
   setAiSidebarOpen: (open: boolean) => void
   toggleAiSidebar: () => void
   setAiSidebarWidth: (width: number, viewportWidth: number) => void
@@ -69,7 +58,7 @@ export function clampAiSidebarWidth(width: number, viewportWidth: number): numbe
 }
 
 /** 把底部面板高度限制在 [0, 视口高 / 2] 内 */
-export function clampLogHeight(height: number, viewportHeight: number): number {
+export function clampBottomPanelHeight(height: number, viewportHeight: number): number {
   const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800
   const safeHeight = Number.isFinite(height) ? height : 0
   return Math.max(0, Math.min(Math.floor(safeViewport / 2), Math.round(safeHeight)))
@@ -84,9 +73,6 @@ export function clampPageSidebarWidth(width: number, viewportWidth: number): num
 }
 
 const DEFAULT_LAYOUT: LayoutSnapshot = {
-  sidebarOpen: true,
-  logOpen: false,
-  logHeight: LOG_PANEL_DEFAULT_HEIGHT,
   aiSidebarOpen: false,
   aiSidebarWidth: AI_SIDEBAR_DEFAULT_WIDTH,
   navSidebarOpen: false,
@@ -109,19 +95,6 @@ function readStoredLayout(): Partial<LayoutSnapshot> {
     if (!parsed || typeof parsed !== 'object') return {}
     const data = parsed as Record<string, unknown>
     const snapshot: Partial<LayoutSnapshot> = {}
-    if (typeof data.sidebarOpen === 'boolean') snapshot.sidebarOpen = data.sidebarOpen
-    if (typeof data.logOpen === 'boolean') snapshot.logOpen = data.logOpen
-    if (
-      typeof data.logHeight === 'number' &&
-      Number.isFinite(data.logHeight) &&
-      data.logHeight > 0
-    ) {
-      snapshot.logHeight = clampLogHeight(
-        data.logHeight,
-        typeof window !== 'undefined' ? window.innerHeight : 800
-      )
-      if (snapshot.logHeight <= 0) snapshot.logHeight = LOG_PANEL_DEFAULT_HEIGHT
-    }
     if (typeof data.aiSidebarOpen === 'boolean') snapshot.aiSidebarOpen = data.aiSidebarOpen
     if (
       typeof data.aiSidebarWidth === 'number' &&
@@ -161,13 +134,13 @@ function readStoredLayout(): Partial<LayoutSnapshot> {
       for (const [pageId, value] of Object.entries(data.bottomPanels)) {
         if (!isRecord(value)) continue
         if (typeof value.open !== 'boolean' || typeof value.height !== 'number') continue
-        const height = clampLogHeight(
+        const height = clampBottomPanelHeight(
           value.height,
           typeof window !== 'undefined' ? window.innerHeight : 800
         )
         panels[pageId] = {
           open: value.open && height > 0,
-          height: height > 0 ? height : LOG_PANEL_DEFAULT_HEIGHT,
+          height: height > 0 ? height : BOTTOM_PANEL_DEFAULT_HEIGHT,
           activeTab: typeof value.activeTab === 'string' ? value.activeTab : 'output',
         }
       }
@@ -185,9 +158,6 @@ function persistLayout(state: LayoutSnapshot): void {
     localStorage.setItem(
       LAYOUT_STORAGE_KEY,
       JSON.stringify({
-        sidebarOpen: state.sidebarOpen,
-        logOpen: state.logOpen,
-        logHeight: state.logHeight,
         aiSidebarOpen: state.aiSidebarOpen,
         aiSidebarWidth: state.aiSidebarWidth,
         navSidebarOpen: state.navSidebarOpen,
@@ -204,9 +174,6 @@ function persistLayout(state: LayoutSnapshot): void {
 
 function snapshotOf(state: LayoutState): LayoutSnapshot {
   return {
-    sidebarOpen: state.sidebarOpen,
-    logOpen: state.logOpen,
-    logHeight: state.logHeight,
     aiSidebarOpen: state.aiSidebarOpen,
     aiSidebarWidth: state.aiSidebarWidth,
     navSidebarOpen: state.navSidebarOpen,
@@ -245,34 +212,6 @@ export function getBottomPanelState(state: WorkbenchStateSlice, pageId: string):
 export const useLayoutStore = create<LayoutState>((set, get) => ({
   ...DEFAULT_LAYOUT,
   ...readStoredLayout(),
-
-  setSidebarOpen: (open) => {
-    set({ sidebarOpen: open })
-    persistLayout(snapshotOf(get()))
-  },
-  toggleSidebar: () => {
-    set((s) => ({ sidebarOpen: !s.sidebarOpen }))
-    persistLayout(snapshotOf(get()))
-  },
-
-  setLogOpen: (open) => {
-    set({ logOpen: open })
-    persistLayout(snapshotOf(get()))
-  },
-  toggleLog: () => {
-    set((s) => ({ logOpen: !s.logOpen }))
-    persistLayout(snapshotOf(get()))
-  },
-  setLogHeight: (height, viewportHeight) => {
-    const next = clampLogHeight(height, viewportHeight)
-    if (next <= 0) {
-      // 折叠时保留上一次展开高度
-      set({ logOpen: false })
-    } else {
-      set({ logOpen: true, logHeight: next })
-    }
-    persistLayout(snapshotOf(get()))
-  },
 
   setAiSidebarOpen: (open) => {
     set({ aiSidebarOpen: open })
@@ -345,7 +284,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   setBottomPanelHeight: (pageId, height, viewportHeight) => {
     set((state) => {
       const current = getBottomPanelState(state, pageId)
-      const next = clampLogHeight(height, viewportHeight)
+      const next = clampBottomPanelHeight(height, viewportHeight)
       const entry =
         next <= 0
           ? { ...current, open: false }

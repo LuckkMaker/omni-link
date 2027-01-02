@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import {
   Play,
   Square,
@@ -15,7 +15,6 @@ import {
   Download,
   Upload,
   Trash2,
-  GripHorizontal,
   Copy,
   Workflow,
   FolderSearch,
@@ -98,11 +97,6 @@ const ESP_QUICK_COMMANDS: QuickCommand[] = [
   { label: 'stack', cmd: 'stack', icon: Workflow, group: 'Breakpoints / Stack / ELF' },
   { label: 'locals', cmd: 'locals', icon: FileSpreadsheet, group: 'Breakpoints / Stack / ELF' },
 ]
-
-// 命令参考区的默认/最小/最大高度（px）
-const REF_DEFAULT_HEIGHT = 500
-const REF_MIN_HEIGHT = 120
-const REF_MAX_HEIGHT = 600
 
 /** 示例分组（标题 + 代码行） */
 interface ExampleGroup {

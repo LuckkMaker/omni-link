@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AI_SIDEBAR_DEFAULT_WIDTH,
-  LOG_PANEL_DEFAULT_HEIGHT,
   clampAiSidebarWidth,
-  clampLogHeight,
+  clampBottomPanelHeight,
   clampPageSidebarWidth,
   getBottomPanelState,
   getPageSidebarSections,
@@ -22,11 +21,8 @@ describe('layout store', () => {
     vi.unstubAllGlobals()
   })
 
-  it('defaults: AI sidebar hidden, bottom log collapsed, main sidebar open', () => {
+  it('defaults: AI sidebar hidden, navigation collapsed, page sidebar open', () => {
     const state = useLayoutStore.getState()
-    expect(state.sidebarOpen).toBe(true)
-    expect(state.logOpen).toBe(false)
-    expect(state.logHeight).toBe(LOG_PANEL_DEFAULT_HEIGHT)
     expect(state.aiSidebarOpen).toBe(false)
     expect(state.aiSidebarWidth).toBe(AI_SIDEBAR_DEFAULT_WIDTH)
     expect(state.navSidebarOpen).toBe(false)
@@ -115,44 +111,35 @@ describe('layout store', () => {
     expect(getPageSidebarWidth(useLayoutStore.getState(), 'monitor')).toBe(220)
   })
 
-  it('toggles the three panels independently', () => {
+  it('toggles the AI sidebar, navigation and page view sidebar independently', () => {
     useLayoutStore.getState().toggleAiSidebar()
     expect(useLayoutStore.getState().aiSidebarOpen).toBe(true)
-    expect(useLayoutStore.getState().logOpen).toBe(false)
-    expect(useLayoutStore.getState().sidebarOpen).toBe(true)
+    expect(useLayoutStore.getState().navSidebarOpen).toBe(false)
+    expect(useLayoutStore.getState().pageSidebarOpen).toBe(true)
 
-    useLayoutStore.getState().toggleLog()
-    expect(useLayoutStore.getState().logOpen).toBe(true)
+    useLayoutStore.getState().toggleNavSidebar()
+    expect(useLayoutStore.getState().navSidebarOpen).toBe(true)
     expect(useLayoutStore.getState().aiSidebarOpen).toBe(true)
+    expect(useLayoutStore.getState().pageSidebarOpen).toBe(true)
 
-    useLayoutStore.getState().toggleSidebar()
-    expect(useLayoutStore.getState().sidebarOpen).toBe(false)
+    useLayoutStore.getState().togglePageSidebar()
+    expect(useLayoutStore.getState().pageSidebarOpen).toBe(false)
+    expect(useLayoutStore.getState().navSidebarOpen).toBe(true)
 
     useLayoutStore.getState().toggleAiSidebar()
     expect(useLayoutStore.getState().aiSidebarOpen).toBe(false)
   })
 
-  it('keeps the last expanded log height when collapsing', () => {
-    useLayoutStore.getState().setLogHeight(320, 1000)
-    expect(useLayoutStore.getState().logOpen).toBe(true)
-    expect(useLayoutStore.getState().logHeight).toBe(320)
+  it('clamps bottom panel height to half of the viewport', () => {
+    expect(clampBottomPanelHeight(900, 1000)).toBe(500)
+    expect(clampBottomPanelHeight(-10, 1000)).toBe(0)
+    expect(clampBottomPanelHeight(Number.NaN, 1000)).toBe(0)
 
-    useLayoutStore.getState().setLogHeight(0, 1000)
-    expect(useLayoutStore.getState().logOpen).toBe(false)
-    expect(useLayoutStore.getState().logHeight).toBe(320)
-
-    useLayoutStore.getState().toggleLog()
-    expect(useLayoutStore.getState().logOpen).toBe(true)
-    expect(useLayoutStore.getState().logHeight).toBe(320)
-  })
-
-  it('clamps log height to half of the viewport', () => {
-    expect(clampLogHeight(900, 1000)).toBe(500)
-    expect(clampLogHeight(-10, 1000)).toBe(0)
-    expect(clampLogHeight(Number.NaN, 1000)).toBe(0)
-
-    useLayoutStore.getState().setLogHeight(900, 1000)
-    expect(useLayoutStore.getState().logHeight).toBe(500)
+    useLayoutStore.getState().setBottomPanelHeight('flash-arm', 900, 1000)
+    expect(getBottomPanelState(useLayoutStore.getState(), 'flash-arm')).toMatchObject({
+      open: true,
+      height: 500,
+    })
   })
 
   it('clamps AI sidebar width between 280px and 45% of the viewport', () => {
@@ -182,8 +169,6 @@ describe('layout store', () => {
 
     useLayoutStore.getState().toggleAiSidebar()
     useLayoutStore.getState().setAiSidebarWidth(420, 1280)
-    useLayoutStore.getState().toggleLog()
-    useLayoutStore.getState().setLogHeight(260, 1000)
     useLayoutStore.getState().toggleNavSidebar()
     useLayoutStore.getState().togglePageSidebar()
     useLayoutStore.getState().setPageSidebarWidth('flash-arm', 330, 1280)
@@ -198,9 +183,6 @@ describe('layout store', () => {
       [
         'aiSidebarOpen',
         'aiSidebarWidth',
-        'logHeight',
-        'logOpen',
-        'sidebarOpen',
         'navSidebarOpen',
         'pageSidebarOpen',
         'pageSidebarWidths',
@@ -211,9 +193,6 @@ describe('layout store', () => {
     expect(persisted).toMatchObject({
       aiSidebarOpen: true,
       aiSidebarWidth: 420,
-      logOpen: true,
-      logHeight: 260,
-      sidebarOpen: true,
       navSidebarOpen: true,
       pageSidebarOpen: false,
       pageSidebarWidths: { 'flash-arm': 330 },

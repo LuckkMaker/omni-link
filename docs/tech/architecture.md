@@ -58,6 +58,10 @@ OMNI Link 采用 Electron + Python 前后端分离架构。前端负责 UI 渲�
 
 Electron 主进程启动时 spawn Python 子进程运行 FastAPI 服务，通过 stdout 首行 JSON `{"port": 12345}` 传递动态分配的端口号。前端通过 preload 暴露的 IPC API 获取端口后，使用 HTTP（Axios）与 WebSocket（ws 8）双通道与 Python 后端通信：HTTP 用于命令请求，WebSocket 用于实时事件推送（探针状态、Flash 进度、Monitor 采样数据、RTT 数据等）。pyOCD 源码内置在 `vendor/omni-backend/link/pyocd/`，随项目分发，不通过 pip 安装，保证版本一致与离线可用。
 
+## 工作台布局
+
+`MainLayout` 保留左侧可折叠的全局导航（默认 56px 图标栏，不再随设备连接自动切换），页面内容由 `WorkbenchPage` 组织为「页面左侧视图栏 + 主内容列 + 底部多 tab 面板」，右侧只保留默认隐藏的独立 AI 侧栏。页面视图栏宽度与分组展开状态、底部面板的开关/高度/选中 tab 均按 `pageId` 持久化在 `layout.store`，页面默认值集中在 `src/lib/workbench-pages.ts`；页面内不再保留各自的右侧配置栏或左右 dock 状态。规范见 [UI 规则](../rule/ui-rules.md)，逐页映射与验证记录见 [VS Code 式工作台布局计划](../plans/vscode-workbench-layout/README.md)。
+
 ## 项目结构
 
 ```
@@ -93,6 +97,7 @@ omni-link/
 │   ├── components/              # 通用组件
 │   │   ├── ui/                  # shadcn/ui 基础组件
 │   │   ├── layout/              # DeviceSwitcher / StatusBar
+│   │   ├── workbench/           # WorkbenchPage/Sidebar/Section/BottomPanel/OutputPanel
 │   │   ├── LogConsole.tsx
 │   │   ├── NotificationContainer.tsx
 │   │   └── TargetDeviceDialog.tsx
@@ -121,7 +126,7 @@ omni-link/
 │   │   ├── useBackendStatus.ts
 │   │   ├── useProbeWs.ts
 │   │   └── useRttSession.ts     # RTT 全局会话（跨页面不停止）
-│   ├── layouts/                 # MainLayout（三段式布局）
+│   ├── layouts/                 # MainLayout（标题栏 + 可折叠导航 + keep-alive 页面）
 │   ├── config/                  # terminal-themes.ts
 │   ├── lib/                     # utils.ts（cn 等工具函数）
 │   ├── utils/                   # checksum.ts 等工具

@@ -232,8 +232,8 @@ export function ResizeHandle({
   const isCollapsed = onToggle !== undefined && expanded === false
   const toggleTitle = onToggle
     ? (isCollapsed
-        ? (isVertical ? '双击展开日志区' : '双击展开侧栏')
-        : (isVertical ? '双击隐藏日志区' : '双击隐藏侧栏'))
+        ? (isVertical ? '双击展开底部面板' : '双击展开视图栏')
+        : (isVertical ? '双击隐藏底部面板' : '双击隐藏视图栏'))
     : undefined
 
   return (
