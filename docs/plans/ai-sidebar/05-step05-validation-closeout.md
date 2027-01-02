@@ -1,6 +1,6 @@
 # 步骤 05 — 集成验收与文档收口
 
-> 状态：待执行。依赖：步骤 01–04 完成并通过各自验证。
+> 状态：自动检查与 mock/只读 Electron 回归已完成（2027-01-01）；真实 provider API key 与真实设备操作待用户验收。2027-01-02 已同步计划文档：布局验收口径改为工作台改版后的现状（见 [README](README.md) §3、§6），当前 main 复测 `typecheck` / `npm test` 28 文件 / 135 测试 / `npm run build` 通过。依赖：步骤 01–04 完成并通过各自验证。
 
 ## 范围
 
@@ -26,6 +26,8 @@
 - 若新增 UI/E2E 设施，运行对应命令；否则以真实 Electron 手工检查为主并记录环境。
 
 ### Electron / UI
+
+> 以下为 2027-01-01 的布局验收记录，页面右侧栏/三按钮/双击折叠条项已被 2027-01-02 工作台改版覆盖，现状见 [README](README.md) §3；保留作历史记录。
 
 - 顶部：主侧栏/面板/AI 三个按钮开启/关闭，与快捷键、分隔条双击状态一致；窗口控制正常；标题栏拖拽正常；AI 侧栏默认隐藏。
 - 逐页：Zone（ARM/ESP）、Flash（ARM/ESP）、Commander、RTT、Monitor、Tools、Settings：
@@ -60,7 +62,7 @@
 | 项 | 结果 |
 |---|---|
 | 日期/执行者 | 2027-01-01 / lead |
-| typecheck / test / build | 通过；`npm test` 26 文件 / 126 测试（基线 19 / 88）；`npm run build` 通过 |
+| typecheck / test / build | 通过；`npm test` 26 文件 / 126 测试（基线 19 / 88）；`npm run build` 通过。2027-01-02 当前 main 复测：`typecheck` 通过、28 文件 / 135 测试、`build` 通过 |
 | Electron 逐页回归 | 隔离 `--user-data-dir` + 远程调试（CDP）检查：标题栏三按钮/快捷键、AI 侧栏默认隐藏、打开宽 360px、与 Zone InspectorDock 及 Flash InfoPanel 并排、Zone/Flash/Commander/RTT/Monitor/Tools/Settings 路由无渲染错误；1200×800 与模拟 900×600 无水平溢出；暗色主题检查正常。隔离测试未启动后端，Commander 的 `fetchCommands` 后端未启动 console.error 为环境预期 |
 | 真实 provider（待验收/通过） | 待验收（mock provider 已验机制） |
 | 真实设备（待验收/通过） | 待验收（`reset_target` 真实复位需探针/设备；确认拒绝/确认执行/无后端失败已验证） |

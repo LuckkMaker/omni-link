@@ -52,6 +52,15 @@ build/*
 # 后端运行时数据（devices.db / 已装 Pack / user-devices.xml）现在落在
 # vendor/omni-backend/link/data/ 或 OMNI_DATA_DIR，由后端仓库自己的 .gitignore 负责。
 
+# AI 本地数据（API key 密文、会话、审计；运行时写在 Electron userData/ai，仓库外）
+# 兜底：即使被误拷进工作区也不提交，详见 docs/plans/ai-sidebar/README.md §9
+**/userData/ai/
+**/.ai-data/
+**/ai/credentials.json
+**/ai/settings.json
+**/ai/sessions.json
+**/ai/audit.jsonl
+
 # ── CMSIS-Pack 文件 ──────────────────────
 *.pack
 
@@ -65,6 +74,8 @@ build/*
 *.p12
 *.pvk
 *.snk
+*.pem
+*.key
 certs/
 
 # ── 日志 ─────────────────────────────────

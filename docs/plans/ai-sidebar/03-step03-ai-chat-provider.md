@@ -1,6 +1,6 @@
 # 步骤 03 — AI 对话 MVP（API Key、模型选择、流式）
 
-> 状态：待执行。依赖：步骤 01 的独立 AI 侧栏骨架（步骤 02 已取消）；本步只做普通对话，**不做工具调用/Agent loop**。
+> 状态：**已实现（2027-01-01，PR #43）**；真实 provider API key 调用待用户验收（mock 已验证机制）。2027-01-02 同步：AI 侧栏外层布局已由工作台改版调整（页面右侧栏迁至左侧视图栏，AI 侧栏仍为全局独立右列、默认隐藏），见 [README](README.md) §3。依赖：步骤 01 的独立 AI 侧栏骨架（步骤 02 已取消）；本步只做普通对话，**不做工具调用/Agent loop**。
 
 ## 范围
 
@@ -79,7 +79,7 @@ interface AiProviderProfile {
 | 日期/执行者 | 2027-01-01 / lead |
 | 实现位置 | `electron/ai/{settings-store,credential-vault,provider,runtime,ipc}.ts`、`src/shared/ai.ts`、`src/stores/ai.store.ts`、`src/components/ai/{AiSidebar,AiSettingsDialog,AiMarkdown}.tsx` |
 | 新增依赖/版本核对 | 无新增运行时依赖（provider 使用 Node/Electron 内置 `fetch`）；实测 Electron 45 同步 `safeStorage` 解密会阻塞主进程，改用 `isAsyncEncryptionAvailable / encryptStringAsync / decryptStringAsync` |
-| typecheck/test/build | 通过（最终 `npm test` 26 文件 / 126 测试） |
+| typecheck/test/build | 通过（2027-01-01 当时最终 `npm test` 26 文件 / 126 测试；2027-01-02 当前 main 复测 28 文件 / 135 测试） |
 | mock provider 验证 | 真实 Electron + 本地 mock OpenAI-compatible：设置弹窗保存 Base URL/model/key、模型列表获取与切换、流式对话、停止（保留已生成片段并标记 cancelled）、会话跨 reload 持久化通过；重试由单元测试覆盖 |
 | 真实 key 验证（待验收/通过） | 待验收（缺真实 API key，不冒充通过） |
 | key 泄漏检查 | `credentials.json` 为 `safeStorage` 密文（无明文）；`settings.json` / `sessions.json` / `audit.jsonl` / renderer localStorage 均无明文 key；renderer 只能拿到 configured/masked |
