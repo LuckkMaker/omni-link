@@ -26,7 +26,6 @@ import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useProbeWs } from '@/hooks/useProbeWs'
 import { useRttSession } from '@/hooks/useRttSession'
 import { useProbeStore } from '@/stores/probe.store'
-import { useEspStore } from '@/stores/esp.store'
 import { useDeviceSelection } from '@/stores/device.store'
 import { resetApiClient } from '@/services/api'
 import { isEspHiddenRoute } from '@/lib/device-routes'
@@ -38,7 +37,7 @@ import { AiSidebar } from '@/components/ai/AiSidebar'
 import { AiConfirmationDialog } from '@/components/ai/AiConfirmationDialog'
 import { NotificationContainer } from '@/components/NotificationContainer'
 import { getBottomPanelState, useLayoutStore } from '@/stores/layout.store'
-import { resolveWorkbenchPageId } from '@/lib/workbench-pages'
+import { getWorkbenchPageMeta, resolveWorkbenchPageId } from '@/lib/workbench-pages'
 // 两个常驻页面只在首次进入时加载，加载后仍按原逻辑隐藏在 DOM 中保留状态
 const CommanderPage = lazy(() => import('@/pages/commander'))
 const ZonePage = lazy(() => import('@/pages/zone'))
@@ -75,35 +74,24 @@ export default function MainLayout() {
 
   const { fetchProbes, fetchTargets, fetchJlinkDevices } = useProbeStore()
   const activeKind = useDeviceSelection((s) => s.activeKind)
-  const espChannels = useEspStore((s) => s.channels)
-  const espSelectedUid = useEspStore((s) => s.selectedUid)
-  const espInfo = useEspStore((s) => s.info)
   const navigate = useNavigate()
   const location = useLocation()
   const activePageId = resolveWorkbenchPageId(location.pathname, activeKind)
+  const activePageMeta = getWorkbenchPageMeta(activePageId)
   const isToolsActive = location.pathname.startsWith('/tools')
   const [toolsExpanded, setToolsExpanded] = useState(isToolsActive)
 
-  // ── 侧边栏自动折叠：目标设备连接后折叠为窄图标栏，断开后自动展开 ──
-  const probeConnected = useProbeStore(
-    (s) => s.probes.find((p) => p.uid === s.selectedUid)?.state === 'connected'
-  )
-  const espConnected =
-    activeKind === 'esp' &&
-    Boolean(espChannels.some((c) => c.uid === espSelectedUid) && espInfo)
-  const isConnected = activeKind === 'esp' ? espConnected : probeConnected
-  const sidebarOpen = useLayoutStore((s) => s.sidebarOpen)
-  const setSidebarOpen = useLayoutStore((s) => s.setSidebarOpen)
-  const toggleSidebar = useLayoutStore((s) => s.toggleSidebar)
+  // 全局导航侧栏默认折叠为窄图标栏，由标题栏 [应用] 左侧按钮或 Ctrl+B 显式切换
+  const navSidebarOpen = useLayoutStore((s) => s.navSidebarOpen)
+  const setNavSidebarOpen = useLayoutStore((s) => s.setNavSidebarOpen)
+  const toggleNavSidebar = useLayoutStore((s) => s.toggleNavSidebar)
+  const pageSidebarOpen = useLayoutStore((s) => s.pageSidebarOpen)
+  const togglePageSidebar = useLayoutStore((s) => s.togglePageSidebar)
   const activeBottomPanel = useLayoutStore((s) => getBottomPanelState(s, activePageId))
   const toggleBottomPanel = useLayoutStore((s) => s.toggleBottomPanel)
   const aiSidebarOpen = useLayoutStore((s) => s.aiSidebarOpen)
   const toggleAiSidebar = useLayoutStore((s) => s.toggleAiSidebar)
-  // 展开/收起只由显式点击触发（去掉边缘 hover，避免操作页面时鼠标扫过侧栏边误展开）
-  const effectiveSidebarOpen = sidebarOpen
-  useEffect(() => {
-    setSidebarOpen(!isConnected)
-  }, [isConnected, setSidebarOpen])
+  const effectiveSidebarOpen = navSidebarOpen
 
   // B 方案：ESP 尚无功能页时先隔离 ARM-only 路由，避免把 ESP 选中态用于 ARM 操作。
   useEffect(() => {
@@ -112,14 +100,14 @@ export default function MainLayout() {
     }
   }, [activeKind, location.pathname, navigate])
 
-  // 快捷键：Ctrl+B 主侧栏、Ctrl+J 底部日志面板、Ctrl+Alt+B AI 侧栏
+  // 快捷键：Ctrl+B 全局导航侧栏、Ctrl+J 底部面板、Ctrl+Alt+B AI 侧栏
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.metaKey) return
       const key = e.key.toLowerCase()
       if (key === 'b' && !e.altKey && !e.shiftKey) {
         e.preventDefault()
-        toggleSidebar()
+        toggleNavSidebar()
         return
       }
       if (key === 'j' && !e.altKey && !e.shiftKey) {
@@ -134,7 +122,7 @@ export default function MainLayout() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [activePageId, toggleSidebar, toggleBottomPanel, toggleAiSidebar])
+  }, [activePageId, toggleNavSidebar, toggleBottomPanel, toggleAiSidebar])
 
   // Commander keep-alive：首次进入 /commander 才挂载，之后切走仅隐藏（display:none），
   // 保留 xterm 实例与命令历史，切回时触发 resize 让 FitAddon 重算尺寸。
@@ -190,15 +178,18 @@ export default function MainLayout() {
   return (
     <div className="flex h-screen w-full flex-col">
       <TitleBar
-        sidebarOpen={effectiveSidebarOpen}
-        onToggleSidebar={toggleSidebar}
+        navSidebarOpen={navSidebarOpen}
+        onToggleNavSidebar={toggleNavSidebar}
+        pageSidebarOpen={pageSidebarOpen}
+        onTogglePageSidebar={togglePageSidebar}
+        pageSidebarAvailable={activePageMeta.hasPageSidebar}
         panelOpen={panelVisible}
         onTogglePanel={() => toggleBottomPanel(activePageId)}
         aiSidebarOpen={aiSidebarOpen}
         onToggleAiSidebar={toggleAiSidebar}
       />
       <div className="flex flex-1 min-h-0">
-        <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setSidebarOpen}>
+        <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setNavSidebarOpen}>
           <Sidebar>
             <SidebarHeader>
               {effectiveSidebarOpen ? (

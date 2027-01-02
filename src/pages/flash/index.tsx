@@ -35,17 +35,13 @@ import { useFlashStore } from '@/stores/flash.store'
 import { useProbeStore } from '@/stores/probe.store'
 import { useDeviceSelection } from '@/stores/device.store'
 import { cn } from '@/lib/utils'
-import { ResizeHandle } from '@/components/LogConsole'
-import { InfoPanel } from './components/InfoPanel'
+import {
+  ArmDeviceInfoContent,
+  ArmFlashInfoContent,
+  useArmFlashInfo,
+} from './components/InfoPanel'
 import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { EspFlashView } from './esp/EspFlashView'
-
-const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
-const SIDEBAR_DEFAULT_WIDTH = 288 // w-72
-
-function getSidebarMaxWidth(): number {
-  return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
-}
 
 function ArmFlashPage() {
   const {
@@ -86,15 +82,6 @@ function ArmFlashPage() {
   })
   const isConnected = selectedProbe?.state === 'connected'
 
-  // 右侧信息栏宽度：0 = 完全隐藏；>0 = 展开宽度（上限 = 窗口 1/4），与 Commander 一致
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
-  const handleSidebarResize = useCallback((delta: number) => {
-    setSidebarWidth((w) => Math.max(0, Math.min(getSidebarMaxWidth(), w - delta)))
-  }, [])
-  const handleToggleSidebar = useCallback(() => {
-    setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
-  }, [])
-
   const activeTab = useFlashStore((s) => s.tabs.find((t) => t.id === s.activeTabId) ?? null)
   // 可编程条件：file tab 有文件路径，或 device tab 有数据
   const canProgram = activeTab?.type === 'file' && !!activeTab.filePath
@@ -120,8 +107,16 @@ function ArmFlashPage() {
     return () => ro.disconnect()
   }, [compact])
 
+  const flashInfo = useArmFlashInfo()
+  const flashSidebar = {
+    sections: [
+      { id: 'device', title: '设备信息', content: <ArmDeviceInfoContent data={flashInfo} /> },
+      { id: 'flash', title: 'Flash 信息', content: <ArmFlashInfoContent data={flashInfo} /> },
+    ],
+  }
+
   return (
-    <WorkbenchPage pageId="flash-arm">
+    <WorkbenchPage pageId="flash-arm" sidebar={flashSidebar}>
     <div className="flex h-full min-h-0">
       {/* 左侧主内容：工具栏 + 文件区 */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -216,20 +211,6 @@ function ArmFlashPage() {
       <div className="flex-1 min-h-0 p-2">
         <FilePanel />
       </div>
-      </div>
-
-      {/* 右侧：设备 / Flash 信息配置栏（双击分隔条折叠/展开） */}
-      <ResizeHandle
-        direction="horizontal"
-        onResize={handleSidebarResize}
-        onToggle={handleToggleSidebar}
-        expanded={sidebarWidth > 0}
-      />
-      <div
-        className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
-        style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
-      >
-        <InfoPanel />
       </div>
 
       {/* 弹窗 */}

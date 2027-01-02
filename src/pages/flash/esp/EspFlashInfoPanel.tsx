@@ -14,17 +14,6 @@ function Row({ label, value, mono }: { label: string; value?: string | null; mon
   )
 }
 
-function PanelSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="border-b border-border last:border-b-0">
-      <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
-        {title}
-      </div>
-      <div className="space-y-0.5 px-2 pb-2 pt-1.5">{children}</div>
-    </div>
-  )
-}
-
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -55,8 +44,8 @@ function chipName(chip: string | undefined): string {
   return chip.toLowerCase() === 'esp32s3' ? 'ESP32-S3' : chip
 }
 
-/** Right-hand flash information for an ESP channel; empty until the channel is connected/identified. */
-export function EspFlashInfoPanel() {
+/** ESP Flash 左侧视图的设备/Flash/分区数据；页面调用一次后传给各分组内容 */
+export function useEspFlashInfo() {
   const channels = useEspStore((s) => s.channels)
   const selectedUid = useEspStore((s) => s.selectedUid)
   const info = useEspStore((s) => s.info)
@@ -80,79 +69,107 @@ export function EspFlashInfoPanel() {
     void readPartitions()
   }, [info, selectedUid, readPartitions, clearPartitions])
 
-  if (!info) return <div className="h-full" />
-
-  const mac = (info.mac || channel?.serial || '').toUpperCase()
+  const mac = info ? (info.mac || channel?.serial || '').toUpperCase() : ''
   const visiblePartitions = partitionsUid === selectedUid ? partitions : []
   const sortedPartitions = [...visiblePartitions].sort((a, b) => a.offset - b.offset)
   const layoutEnd = sortedPartitions.reduce((max, partition) => Math.max(max, partition.offset + partition.size), 0)
+
+  return {
+    info,
+    channel,
+    mac,
+    sortedPartitions,
+    layoutEnd,
+    partitionsLoading,
+    partitionsError,
+    partitionsAbsent,
+  }
+}
+
+export type EspFlashInfo = ReturnType<typeof useEspFlashInfo>
+
+export function EspDeviceInfoContent({ data }: { data: EspFlashInfo }) {
+  const { info, channel, mac } = data
+  if (!info) return <div className="px-2 py-2 text-xs text-muted-foreground">未连接 ESP 设备</div>
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto text-xs">
-      <PanelSection title="设备信息">
-        <Row label="芯片" value={chipName(channel?.chip ?? info.chip)} />
-        <Row label="端口" value={channel?.port ?? info.port} mono />
-        <Row label="MAC" value={mac} mono />
-        <Row label="USB 模式" value={info.usb_mode} />
-        <Row label="厂商" value="Espressif" />
-      </PanelSection>
-      <PanelSection title="Flash 信息">
-        <Row label="容量" value={info.flash_size} />
-        <Row label="制造商" value={info.flash_manufacturer} mono />
-        <Row label="型号" value={info.flash_device} mono />
-      </PanelSection>
-      <PanelSection title="分区信息">
-        {sortedPartitions.length > 0 && layoutEnd > 0 ? (
-          <>
-            <div className="pb-1.5">
-              <div className="relative h-2 w-full overflow-hidden rounded-sm bg-muted">
-                {sortedPartitions.map((partition, index) => (
-                  <div
-                    key={`${partition.offset}-${partition.label}-bar`}
-                    className={cn('absolute top-0 h-full', partitionColor(index))}
-                    style={{
-                      left: `${(partition.offset / layoutEnd) * 100}%`,
-                      width: `${(partition.size / layoutEnd) * 100}%`,
-                      minWidth: partition.size > 0 ? 2 : 0
-                    }}
-                    title={`${partition.label} · ${formatOffset(partition.offset)} · ${formatBytes(partition.size)}`}
-                  />
-                ))}
-              </div>
-              <div className="mt-1 flex justify-between font-mono text-[10px] text-muted-foreground">
-                <span>0x00000000</span>
-                <span>{formatOffset(layoutEnd)}</span>
-              </div>
+    <div className="space-y-0.5 px-2 pb-2 pt-1.5">
+      <Row label="芯片" value={chipName(channel?.chip ?? info.chip)} />
+      <Row label="端口" value={channel?.port ?? info.port} mono />
+      <Row label="MAC" value={mac} mono />
+      <Row label="USB 模式" value={info.usb_mode} />
+      <Row label="厂商" value="Espressif" />
+    </div>
+  )
+}
+
+export function EspFlashInfoContent({ data }: { data: EspFlashInfo }) {
+  const { info } = data
+  if (!info) return <div className="px-2 py-2 text-xs text-muted-foreground">未连接 ESP 设备</div>
+  return (
+    <div className="space-y-0.5 px-2 pb-2 pt-1.5">
+      <Row label="容量" value={info.flash_size} />
+      <Row label="制造商" value={info.flash_manufacturer} mono />
+      <Row label="型号" value={info.flash_device} mono />
+    </div>
+  )
+}
+
+export function EspPartitionsContent({ data }: { data: EspFlashInfo }) {
+  const { info, sortedPartitions, layoutEnd, partitionsLoading, partitionsError, partitionsAbsent } = data
+  if (!info) return <div className="px-2 py-2 text-xs text-muted-foreground">未连接 ESP 设备</div>
+  return (
+    <div className="space-y-0.5 px-2 pb-2 pt-1.5">
+      {sortedPartitions.length > 0 && layoutEnd > 0 ? (
+        <>
+          <div className="pb-1.5">
+            <div className="relative h-2 w-full overflow-hidden rounded-sm bg-muted">
+              {sortedPartitions.map((partition, index) => (
+                <div
+                  key={`${partition.offset}-${partition.label}-bar`}
+                  className={cn('absolute top-0 h-full', partitionColor(index))}
+                  style={{
+                    left: `${(partition.offset / layoutEnd) * 100}%`,
+                    width: `${(partition.size / layoutEnd) * 100}%`,
+                    minWidth: partition.size > 0 ? 2 : 0
+                  }}
+                  title={`${partition.label} · ${formatOffset(partition.offset)} · ${formatBytes(partition.size)}`}
+                />
+              ))}
             </div>
-            {sortedPartitions.map((partition, index) => (
-              <div key={`${partition.offset}-${partition.label}`} className="flex items-start justify-between gap-2 py-0.5 leading-tight">
-                <div className="flex min-w-0 items-start gap-1.5">
-                  <span className={cn('mt-1 size-2 shrink-0 rounded-sm', partitionColor(index))} />
-                  <div className="min-w-0">
-                    <div className="truncate font-medium" title={partition.label}>{partition.label}</div>
-                    <div className="truncate font-mono text-[10px] text-muted-foreground" title={partition.subtypeName}>
-                      {partition.typeName}/{partition.subtypeName}
-                      {partition.encrypted && ' · 加密'}
-                      {partition.readonly && ' · 只读'}
-                    </div>
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-muted-foreground">
+              <span>0x00000000</span>
+              <span>{formatOffset(layoutEnd)}</span>
+            </div>
+          </div>
+          {sortedPartitions.map((partition, index) => (
+            <div key={`${partition.offset}-${partition.label}`} className="flex items-start justify-between gap-2 py-0.5 leading-tight">
+              <div className="flex min-w-0 items-start gap-1.5">
+                <span className={cn('mt-1 size-2 shrink-0 rounded-sm', partitionColor(index))} />
+                <div className="min-w-0">
+                  <div className="truncate font-medium" title={partition.label}>{partition.label}</div>
+                  <div className="truncate font-mono text-[10px] text-muted-foreground" title={partition.subtypeName}>
+                    {partition.typeName}/{partition.subtypeName}
+                    {partition.encrypted && ' · 加密'}
+                    {partition.readonly && ' · 只读'}
                   </div>
                 </div>
-                <div className="shrink-0 text-right font-mono text-[10px] text-muted-foreground">
-                  <div title="偏移">{formatOffset(partition.offset)}</div>
-                  <div title="大小">{formatBytes(partition.size)}</div>
-                </div>
               </div>
-            ))}
-          </>
-        ) : partitionsLoading ? (
-          <div className="py-1 text-xs text-muted-foreground">正在读取分区表...</div>
-        ) : partitionsError ? (
-          <div className={cn('break-words py-1 text-xs', partitionsAbsent ? 'text-muted-foreground' : 'text-destructive')}>
-            {partitionsError}
-          </div>
-        ) : (
-          <div className="py-1 text-xs text-muted-foreground">等待读取分区表</div>
-        )}
-      </PanelSection>
+              <div className="shrink-0 text-right font-mono text-[10px] text-muted-foreground">
+                <div title="偏移">{formatOffset(partition.offset)}</div>
+                <div title="大小">{formatBytes(partition.size)}</div>
+              </div>
+            </div>
+          ))}
+        </>
+      ) : partitionsLoading ? (
+        <div className="py-1 text-xs text-muted-foreground">正在读取分区表...</div>
+      ) : partitionsError ? (
+        <div className={cn('break-words py-1 text-xs', partitionsAbsent ? 'text-muted-foreground' : 'text-destructive')}>
+          {partitionsError}
+        </div>
+      ) : (
+        <div className="py-1 text-xs text-muted-foreground">等待读取分区表</div>
+      )}
     </div>
   )
 }
