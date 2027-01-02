@@ -67,14 +67,15 @@ export type WorkbenchPageId =
 | `flash-esp` | 288 | 全部（设备信息、Flash 信息、分区信息） | `{ open: false, height: 200, activeTab: 'output' }` | 是 |
 | `commander` | 288 | 终端控制、路径转换、快捷命令 | `{ open: false, height: 200, activeTab: 'output' }` | 是 |
 | `rtt` | 288 | 全部（会话控制、目标设备控制、接收配置、发送配置） | `{ open: false, height: 200, activeTab: 'output' }` | 是 |
-| `monitor` | 360 | 全部（采样控制、目标设备控制、采样配置、变量列表） | `{ open: true, height: 180, activeTab: 'watch' }` | 是 |
-| `zone-arm` | 440 | `['source']`（Source Files） + `['disasm']`（Disassembly） | `{ open: true, height: 220, activeTab: 'console' }` | 是 |
-| `zone-esp` | 440 | 同 `zone-arm` | `{ open: true, height: 220, activeTab: 'console' }` | 是 |
+| `monitor` | 288 | 全部（采样控制、目标设备控制、采样配置、变量列表） | `{ open: true, height: 180, activeTab: 'watch' }` | 是 |
+| `zone-arm` | 288 | `['source']`（Source Files） + `['disasm']`（Disassembly） | `{ open: true, height: 220, activeTab: 'console' }` | 是 |
+| `zone-esp` | 288 | 同 `zone-arm` | `{ open: true, height: 220, activeTab: 'console' }` | 是 |
 | `tools:*` | — | — | `{ open: false, height: 200, activeTab: 'output' }` | 否 |
 | `settings` | — | — | `{ open: false, height: 200, activeTab: 'output' }` | 否 |
 
 - `navSidebarOpen` 默认 `false`；`pageSidebarOpen` 默认 `true`；`aiSidebarOpen` 沿用 `false`、`aiSidebarWidth` 沿用 `360`。
 - 页面 id 的解析工具（`resolvePageId(pathname, deviceKind)`）放在 `src/lib/workbench-pages.ts`，步骤 02 起由 `MainLayout` 与页面共用。Zone/Flash 的 ARM/ESP id 由当前设备分支决定。
+- 2027-01-02 后续调整（用户要求）：所有带页面视图栏的页面默认宽度统一为 288px（共享常量 `DEFAULT_PAGE_SIDEBAR_WIDTH`）；上表已按最终默认值记录，拖拽后的宽度仍按 `pageId` 保存。
 - 分组 id 由各页面在后续步骤定义并在传给 `WorkbenchPage` 的配置中声明；`pageSidebarSections` 只保存已展开的 id 数组，缺省时回退到该页面的默认展开分组。
 
 ### 持久化与迁移

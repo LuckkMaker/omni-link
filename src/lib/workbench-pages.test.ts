@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getWorkbenchPageMeta, resolveWorkbenchPageId } from './workbench-pages'
+import {
+  DEFAULT_PAGE_SIDEBAR_WIDTH,
+  getWorkbenchPageMeta,
+  resolveWorkbenchPageId,
+} from './workbench-pages'
 
 describe('workbench page metadata', () => {
   it('resolves page ids from route and device kind', () => {
@@ -26,11 +30,11 @@ describe('workbench page metadata', () => {
       'quick-commands',
     ])
     expect(getWorkbenchPageMeta('monitor')).toMatchObject({
-      defaultSidebarWidth: 360,
+      defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
       defaultBottomPanel: { open: true, height: 180, activeTab: 'watch' },
     })
     expect(getWorkbenchPageMeta('zone-arm')).toMatchObject({
-      defaultSidebarWidth: 440,
+      defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
       defaultExpandedSections: ['source', 'disasm'],
       defaultBottomPanel: { open: true, height: 220, activeTab: 'console' },
     })
@@ -44,5 +48,20 @@ describe('workbench page metadata', () => {
       hasPageSidebar: false,
       defaultBottomPanel: { open: false, height: 200, activeTab: 'output' },
     })
+  })
+
+  it('uses the same default page sidebar width on every page with a sidebar', () => {
+    for (const pageId of [
+      'flash-arm',
+      'flash-esp',
+      'commander',
+      'rtt',
+      'monitor',
+      'zone-arm',
+      'zone-esp',
+    ]) {
+      expect(getWorkbenchPageMeta(pageId).defaultSidebarWidth).toBe(DEFAULT_PAGE_SIDEBAR_WIDTH)
+    }
+    expect(DEFAULT_PAGE_SIDEBAR_WIDTH).toBe(288)
   })
 })

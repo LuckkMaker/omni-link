@@ -101,15 +101,16 @@ StatusBar
 | Flash（ESP）`flash-esp` | 设备信息、Flash 信息、分区信息 | 全部展开 | 288px | 输出 | 折叠 |
 | Commander `commander` | 终端控制、路径转换、快捷命令、命令参考 | 前三个展开，命令参考折叠 | 288px | 输出 | 折叠 |
 | RTT Viewer `rtt` | 会话控制、目标设备控制、接收配置、发送配置 | 全部展开 | 288px | 输出 | 折叠 |
-| Monitor `monitor` | 采样控制、目标设备控制、采样配置、变量列表 | 全部展开 | 360px | 输出、Watch | **打开，选中 Watch，高约 180px** |
-| Zone（ARM）`zone-arm` | Source Files、Functions、Memory Usage、Disassembly、Registers、Core Peripherals、Peripherals | Source Files、Disassembly 展开 | 440px | 输出、Console、Call Stack、Watch、Memory、BreakPoints | **打开，选中 Console，高约 220px** |
-| Zone（ESP）`zone-esp` | 同 Zone（ARM） | Source Files、Disassembly 展开 | 440px | 同 Zone（ARM） | 同 Zone（ARM），独立保存状态 |
+| Monitor `monitor` | 采样控制、目标设备控制、采样配置、变量列表 | 全部展开 | 288px | 输出、Watch | **打开，选中 Watch，高约 180px** |
+| Zone（ARM）`zone-arm` | Source Files、Functions、Memory Usage、Disassembly、Registers、Core Peripherals、Peripherals | Source Files、Disassembly 展开 | 288px | 输出、Console、Call Stack、Watch、Memory、BreakPoints | **打开，选中 Console，高约 220px** |
+| Zone（ESP）`zone-esp` | 同 Zone（ARM） | Source Files、Disassembly 展开 | 288px | 同 Zone（ARM） | 同 Zone（ARM），独立保存状态 |
 | Tools `tools:<路由>` | 无页面视图栏 | — | — | 输出 | 折叠 |
 | Settings `settings` | 无页面视图栏 | — | — | 输出 | 折叠 |
 
 说明：
 
 - Flash/ESP Flash 的分组内容沿用现有 `InfoPanel` / `EspFlashInfoPanel`，只拆成共享可折叠分组；原有数据读取、扇区选择、Flash 操作入口不变。
+- **2027-01-02 后续调整（用户要求）**：所有带左侧视图栏的页面默认宽度统一为 **288px**（`src/lib/workbench-pages.ts` 的 `DEFAULT_PAGE_SIDEBAR_WIDTH`）；用户手动拖拽后的宽度仍按 `pageId` 独立保存，不互相影响。
 - Commander 的终端仍为主区内容；`命令参考` 原来内部的拖拽高度不再作为独立分隔条（改为分组内容区滚动）。
 - RTT 的顶部 tab（多 RTT 会话）保持在主区，不并入底部面板。
 - Monitor 的波形主区不变；`Watch` 是 Monitor 原有的底部 `WatchPanel`，并入统一底部面板；文案“在右侧边栏加载 ELF…”改为“在左侧视图栏加载…”。
@@ -167,3 +168,4 @@ StatusBar
 | 设计讨论 | 全局导航默认折叠、页面视图栏默认展开、VS Code 原位折叠、Zone 7 分组/Console 默认、Commander 命令参考折叠、Monitor Watch 默认打开、Tools/Settings 主侧栏禁用、恢复 [应用] 左侧导航栏开关 |
 | 实施分支 | `feat/vscode-workbench-layout`（独立 worktree，基于 `b5cf05b`；步骤 01–07 分步提交；PR 不自动合并） |
 | 实施状态 | 步骤 01–07 已完成并验证；真实硬件业务验收待设备；计划文档随实现分支提交 |
+| 后续调整（2027-01-02） | 按用户要求，所有带左侧视图栏的页面默认宽度统一为 288px（`DEFAULT_PAGE_SIDEBAR_WIDTH`）；手动拖拽后的宽度仍按 `pageId` 独立保存。验证：`typecheck`、27 文件 / 132 测试、`build` 通过；Electron 实测 Zone/Flash/Commander/RTT/Monitor 默认均 288px，Zone 自定义宽度后切到 Monitor 仍为 288px，900×600 无溢出；ESP 页面默认值由元数据测试覆盖 |

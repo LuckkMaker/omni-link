@@ -32,8 +32,8 @@ describe('layout store', () => {
   it('provides per-page sidebar and bottom-panel defaults', () => {
     const state = useLayoutStore.getState()
     expect(getPageSidebarWidth(state, 'flash-arm')).toBe(288)
-    expect(getPageSidebarWidth(state, 'monitor')).toBe(360)
-    expect(getPageSidebarWidth(state, 'zone-arm')).toBe(440)
+    expect(getPageSidebarWidth(state, 'monitor')).toBe(288)
+    expect(getPageSidebarWidth(state, 'zone-arm')).toBe(288)
     expect(getPageSidebarSections(state, 'commander')).toEqual([
       'terminal-control',
       'path-convert',

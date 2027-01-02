@@ -115,3 +115,4 @@
 | ARM Zone 检查 | 左栏 440px，7 组顺序 Source Files/Functions/Memory Usage/Disassembly/Registers/Core Peripherals/Peripherals；默认仅 Source Files 与 Disassembly 展开；全展开时 7 组共享剩余高度，折叠项仅 `hidden`（DOM/内容保留）；主区仅有 Toolbar + SourceView；原左右 dock 与状态已删除；底部 Console 220px、6 tabs 挂载；切页后展开状态保持；900×600 下左栏钳制到 405px、无横向溢出 |
 | ESP Zone 检查 | 以临时把默认 `activeKind` 设为 `esp` 的隔离构建验证后恢复源码：`zone-esp` 左栏 440px、7 组顺序/默认展开/原位折叠与 ARM 一致；底部 Console 220px、6 tabs；切页保持；900×600 下左栏 405px、无横向溢出；切换临时构建期间还确认 `flash-esp` 左栏 288px |
 | 遗留/待设备验证 | 无 ESP 调试器/ARM 探针，真实调试会话、源码/反汇编、寄存器、外设、内存、断点、调用栈、Watch→Memory 跳转的业务数据待设备验收；仅验证默认/空/禁用状态与结构 |
+| 后续默认宽度 | 2027-01-02 用户要求各页默认宽度一致：Zone ARM/ESP 默认由 440px 改为 288px（`DEFAULT_PAGE_SIDEBAR_WIDTH`）；上述 440px 仅为当时步骤实现记录，手动拖拽后的宽度仍按 `zone-arm`/`zone-esp` 独立保存 |

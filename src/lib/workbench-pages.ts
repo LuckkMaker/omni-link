@@ -20,53 +20,56 @@ const DEFAULT_OUTPUT_PANEL: BottomPanelDefaults = {
   activeTab: 'output',
 }
 
+/** 各页面左侧视图栏统一默认宽度（px）；用户拖拽后仍按 pageId 独立保存 */
+export const DEFAULT_PAGE_SIDEBAR_WIDTH = 288
+
 export const WORKBENCH_PAGE_META: Record<string, WorkbenchPageMeta> = {
   'flash-arm': {
     label: 'Flash',
     hasPageSidebar: true,
-    defaultSidebarWidth: 288,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['device', 'flash'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,
   },
   'flash-esp': {
     label: 'ESP Flash',
     hasPageSidebar: true,
-    defaultSidebarWidth: 288,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['device', 'flash', 'partitions'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,
   },
   commander: {
     label: 'Commander',
     hasPageSidebar: true,
-    defaultSidebarWidth: 288,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['terminal-control', 'path-convert', 'quick-commands'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,
   },
   rtt: {
     label: 'RTT Viewer',
     hasPageSidebar: true,
-    defaultSidebarWidth: 288,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['session', 'target', 'receive', 'send'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,
   },
   monitor: {
     label: 'Monitor',
     hasPageSidebar: true,
-    defaultSidebarWidth: 360,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['sampling-control', 'target-control', 'sampling-config', 'variables'],
     defaultBottomPanel: { open: true, height: 180, activeTab: 'watch' },
   },
   'zone-arm': {
     label: 'Zone',
     hasPageSidebar: true,
-    defaultSidebarWidth: 440,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['source', 'disasm'],
     defaultBottomPanel: { open: true, height: 220, activeTab: 'console' },
   },
   'zone-esp': {
     label: 'ESP Zone',
     hasPageSidebar: true,
-    defaultSidebarWidth: 440,
+    defaultSidebarWidth: DEFAULT_PAGE_SIDEBAR_WIDTH,
     defaultExpandedSections: ['source', 'disasm'],
     defaultBottomPanel: { open: true, height: 220, activeTab: 'console' },
   },
