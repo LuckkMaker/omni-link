@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Download, Filter, Terminal, Trash2 } from 'lucide-react'
+import { Download, Filter, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLogStore } from '@/stores/log.store'
 import { useNotificationStore } from '@/stores/notification.store'
@@ -20,7 +20,7 @@ const FILTER_OPTIONS: { value: LogFilter; label: string }[] = [
 ]
 
 /**
- * “输出”tab 的工具条：标题、筛选、显示调试日志、保存/清空。
+ * “输出”tab 的右侧工具条：来源筛选、显示调试日志、保存/清空。
  * 由 WorkbenchBottomPanel 渲染在当前底部 tab 栏最右侧；全应用共用。
  */
 export function OutputToolbar() {
@@ -64,13 +64,6 @@ export function OutputToolbar() {
 
   return (
     <div className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
-      <span className="flex items-center gap-1 text-xs font-medium text-foreground">
-        <Terminal className="size-3.5 text-muted-foreground" />
-        输出
-        {visibleLogs.length > 0 && (
-          <span className="text-[10px] font-normal text-muted-foreground">({visibleLogs.length})</span>
-        )}
-      </span>
       <span className="flex items-center gap-1">
         <Filter className="size-3" />
         <select

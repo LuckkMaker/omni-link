@@ -252,7 +252,7 @@ StatusBar
 #### 底部多 tab 面板
 
 - 所有页面都通过 `WorkbenchPage` 接入 `WorkbenchBottomPanel`；`输出` 是内置 tab（原全局日志），页面额外 tabs 以 `{ id, label, icon, content }[]` 传入。
-- `WorkbenchBottomTab` 支持可选 `toolbar`：当前 tab 激活时渲染在底部 tab 栏最右侧；`输出` 的标题/计数、来源筛选、显示调试日志复选框、保存与清除按钮统一由 `OutputToolbar` 提供，日志内容区不再有内部标题/工具行，全应用共用同一套。
+- `WorkbenchBottomTab` 支持可选 `toolbar`：当前 tab 激活时渲染在底部 tab 栏最右侧；`输出` 的标题只保留在左侧 tab 上，右侧 `OutputToolbar` 只包含来源筛选、显示调试日志复选框、保存与清除按钮；日志内容区不再有内部标题/工具行，全应用共用同一套。
 - 底部 tab 按钮使用 `whitespace-nowrap shrink-0`，tab 列表用 `flex-1 min-w-[6rem] overflow-x-auto`；当 AI 侧栏挤压面板时 tab 保持单行、不换行（横向滚动），右侧工具条用 `min-w-0 shrink overflow-x-auto` 避免撑开或溢出。
 - 底部面板的 `open / height / activeTab` 按 `pageId` 独立持久化，高度最大为视口一半；各 tab 内容切换时保持挂载（`hidden`），`输出` 仅在当前活跃页面渲染。
 - 底部面板、页面左侧视图栏、AI 侧栏的拖拽条都只用于尺寸调整，不响应双击隐藏/展开；显隐由各自的标题栏按钮或快捷键控制。
