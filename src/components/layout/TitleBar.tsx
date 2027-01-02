@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Copy, Minus, PanelBottom, PanelLeft, PanelRight, Square, X } from 'lucide-react'
+import {
+  Copy,
+  Minus,
+  PanelBottomClose,
+  PanelBottomOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Square,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -191,7 +202,11 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelLeft className="size-4" />
+            {sidebarOpen ? (
+              <PanelLeftClose className="size-4" />
+            ) : (
+              <PanelLeftOpen className="size-4" />
+            )}
           </button>
           <button
             type="button"
@@ -206,7 +221,11 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelBottom className="size-4" />
+            {panelOpen ? (
+              <PanelBottomClose className="size-4" />
+            ) : (
+              <PanelBottomOpen className="size-4" />
+            )}
           </button>
           <button
             type="button"
@@ -221,7 +240,11 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelRight className="size-4" />
+            {aiSidebarOpen ? (
+              <PanelRightClose className="size-4" />
+            ) : (
+              <PanelRightOpen className="size-4" />
+            )}
           </button>
         </div>
         <div className="my-2 w-px shrink-0 bg-border" aria-hidden="true" />
