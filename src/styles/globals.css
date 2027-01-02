@@ -12,9 +12,9 @@
 }
 
 @layer base {
-  /* ── Genesis 浅色：页面 #FAFAFA + 白色表面，低对比边框 ── */
+  /* ── Genesis 浅色：页面与各区域统一 #FFFFFF，靠 1px 分隔线区分区域 ── */
   :root {
-    --background: 0 0% 98%;
+    --background: 0 0% 100%;
     --foreground: 0 0% 4%;
     --card: 0 0% 100%;
     --card-foreground: 0 0% 4%;
@@ -30,8 +30,8 @@
     --accent-foreground: 0 0% 4%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 100%;
-    --border: 240 10% 92%;
-    --input: 240 10% 92%;
+    --border: 240 6% 90%;
+    --input: 240 6% 90%;
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.5rem;
 
@@ -42,13 +42,13 @@
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 5% 96%;
     --sidebar-accent-foreground: 0 0% 4%;
-    --sidebar-border: 240 10% 92%;
+    --sidebar-border: 240 6% 90%;
     --sidebar-ring: 221.2 83.2% 53.3%;
 
     /* 底部状态栏：中性面 + 蓝色连接点，不铺主色 */
     --statusbar: 0 0% 100%;
     --statusbar-foreground: 0 0% 42%;
-    --statusbar-border: 240 10% 92%;
+    --statusbar-border: 240 6% 90%;
     color-scheme: light;
   }
 
