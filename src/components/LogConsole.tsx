@@ -173,24 +173,12 @@ export function LogConsole({ logs, onClear, title = '日志', headerExtra }: Log
   )
 }
 
-/** 拖拽分隔条组件，支持垂直/水平方向 + 双击折叠/展开
- *
- *  折叠态（onToggle 存在且 expanded===false）升级为可见把手：
- *  - 尺寸加粗（8px）+ 浅色背景，在页面中可见
- *  - 中间把手条加宽，颜色更明显
- *  - tooltip 提示"双击展开"
- *  折叠/展开样式在水平与垂直方向保持一致（不额外绘制方向箭头）。
- *  展开态保持原 1.5px 细条样式，低视觉干扰。
- */
+/** 工作台面板间隙拖拽条：4px 实心浅灰分隔，支持垂直/水平方向；双击不执行折叠。 */
 export function ResizeHandle({
   onResize,
-  onToggle,
-  expanded,
   direction = 'vertical',
 }: {
   onResize: (delta: number) => void
-  onToggle?: () => void
-  expanded?: boolean
   direction?: 'vertical' | 'horizontal'
 }) {
   const dragging = useRef(false)
@@ -228,40 +216,23 @@ export function ResizeHandle({
   }, [onResize, direction])
 
   const isVertical = direction === 'vertical'
-  // 折叠态判定：有 onToggle 且明确 expanded===false 才算折叠（无 onToggle 时按展开态样式）
-  const isCollapsed = onToggle !== undefined && expanded === false
-  const toggleTitle = onToggle
-    ? (isCollapsed
-        ? (isVertical ? '双击展开日志区' : '双击展开侧栏')
-        : (isVertical ? '双击隐藏日志区' : '双击隐藏侧栏'))
-    : undefined
 
   return (
     <div
       onMouseDown={handleMouseDown}
-      onDoubleClick={onToggle}
-      title={toggleTitle}
       className={cn(
-        'group relative flex shrink-0 items-center justify-center transition-colors',
+        'group relative flex shrink-0 items-center justify-center transition-colors hover:bg-foreground/5',
         isVertical
-          ? (isCollapsed
-              ? 'h-2 w-full cursor-row-resize bg-muted/60 hover:bg-primary/15'
-              : 'h-1.5 w-full cursor-row-resize hover:bg-primary/20')
-          : (isCollapsed
-              ? 'h-full w-2 cursor-col-resize bg-muted/60 hover:bg-primary/15'
-              : 'h-full w-1.5 cursor-col-resize hover:bg-primary/20')
+          ? 'h-1 w-full cursor-row-resize'
+          : 'h-full w-1 cursor-col-resize'
       )}
     >
       {/* 把手条 */}
       <div className={cn(
-        'rounded-full transition-colors',
+        'rounded-full bg-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100',
         isVertical
-          ? (isCollapsed
-              ? 'h-1 w-12 bg-primary/50 group-hover:bg-primary/70'
-              : 'h-0.5 w-8 bg-border group-hover:bg-primary/40')
-          : (isCollapsed
-              ? 'w-1 h-12 bg-primary/50 group-hover:bg-primary/70'
-              : 'w-0.5 h-8 bg-border group-hover:bg-primary/40')
+          ? 'h-0.5 w-8'
+          : 'h-8 w-0.5'
       )} />
     </div>
   )

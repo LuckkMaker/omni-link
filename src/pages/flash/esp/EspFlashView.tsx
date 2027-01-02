@@ -33,7 +33,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
-import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { HexToolbar, HexViewer, type ByteWidth } from '../components/HexViewer'
 import { CompareView } from '../components/CompareView'
 import { useEspStore } from '@/stores/esp.store'
@@ -42,15 +42,13 @@ import { cn } from '@/lib/utils'
 import { formatHex, parseHex } from '../utils/sectors'
 import { EspBinAddressDialog } from './EspBinAddressDialog'
 import { EspReadBackRangeDialog } from './EspReadBackRangeDialog'
-import { EspFlashInfoPanel } from './EspFlashInfoPanel'
+import {
+  EspDeviceInfoContent,
+  EspFlashInfoContent,
+  EspPartitionsContent,
+  useEspFlashInfo,
+} from './EspFlashInfoPanel'
 import { EspCompareDialog } from './EspCompareDialog'
-
-const SIDEBAR_MAX_RATIO = 0.25
-const SIDEBAR_DEFAULT_WIDTH = 288
-
-function getSidebarMaxWidth(): number {
-  return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
-}
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
@@ -85,19 +83,11 @@ export function EspFlashView() {
   const canReadBack = isConnected && Boolean(parseEspFlashSize(espInfo?.flash_size))
 
   const [byteWidth, setByteWidth] = useState<ByteWidth>(1)
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
   const [readBackOpen, setReadBackOpen] = useState(false)
   const [fillOpen, setFillOpen] = useState(false)
   const [fillAddress, setFillAddress] = useState('0x00000000')
   const [fillSize, setFillSize] = useState('4096')
   const [fillValue, setFillValue] = useState('0xFF')
-
-  const handleSidebarResize = useCallback((delta: number) => {
-    setSidebarWidth((w) => Math.max(0, Math.min(getSidebarMaxWidth(), w - delta)))
-  }, [])
-  const handleToggleSidebar = useCallback(() => {
-    setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
-  }, [])
 
   const openFillDialog = (): void => {
     if (!activeTab || activeTab.kind === 'compare' || !activeTab.data) return
@@ -137,7 +127,17 @@ export function EspFlashView() {
     return () => ro.disconnect()
   }, [compact])
 
+  const espFlashInfo = useEspFlashInfo()
+  const flashSidebar = {
+    sections: [
+      { id: 'device', title: '设备信息', content: <EspDeviceInfoContent data={espFlashInfo} /> },
+      { id: 'flash', title: 'Flash 信息', content: <EspFlashInfoContent data={espFlashInfo} /> },
+      { id: 'partitions', title: '分区信息', content: <EspPartitionsContent data={espFlashInfo} /> },
+    ],
+  }
+
   return (
+    <WorkbenchPage pageId="flash-esp" sidebar={flashSidebar}>
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 顶部工具栏：只渲染 ESP CDC/esptool 支持的操作 */}
@@ -443,20 +443,6 @@ export function EspFlashView() {
         </div>
       </div>
 
-      {/* 右侧：ESP 设备/Flash 信息栏（未连接时为空） */}
-      <ResizeHandle
-        direction="horizontal"
-        onResize={handleSidebarResize}
-        onToggle={handleToggleSidebar}
-        expanded={sidebarWidth > 0}
-      />
-      <div
-        className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
-        style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
-      >
-        <EspFlashInfoPanel />
-      </div>
-
       <EspBinAddressDialog />
       <EspReadBackRangeDialog open={readBackOpen} onOpenChange={setReadBackOpen} />
       <EspCompareDialog />
@@ -503,5 +489,6 @@ export function EspFlashView() {
         </DialogContent>
       </Dialog>
     </div>
+    </WorkbenchPage>
   )
 }

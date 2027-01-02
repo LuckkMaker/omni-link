@@ -10,15 +10,8 @@ import { wsClient } from '@/services/ws'
 import { ChannelPanel } from './components/ChannelPanel'
 import { WatchPanel } from './components/WatchPanel'
 import { WaveformChart, type CursorMeasurement } from './components/WaveformChart'
-import { ResizeHandle } from '@/components/LogConsole'
-
-const SIDEBAR_DEFAULT_WIDTH = 360
-const SIDEBAR_MAX_RATIO = 0.4
-const WATCH_DEFAULT_HEIGHT = 180
-
-function getSidebarMaxWidth(): number {
-  return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
-}
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
+import { useLayoutStore } from '@/stores/layout.store'
 
 export default function MonitorPage() {
   const selectedProbe = useProbeStore((s) => {
@@ -59,9 +52,8 @@ export default function MonitorPage() {
 
   const pushNotification = useNotificationStore((s) => s.push)
   const updateNotification = useNotificationStore((s) => s.update)
+  const setBottomPanelOpen = useLayoutStore((s) => s.setBottomPanelOpen)
 
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
-  const [watchHeight, setWatchHeight] = useState(WATCH_DEFAULT_HEIGHT)
   const [cursorMeasure, setCursorMeasure] = useState<CursorMeasurement | null>(null)
   /** 鼠标游标位置的采样值及索引（JScope 风格：鼠标悬停波形图时显示对应位置的值） */
   const [cursorData, setCursorData] = useState<{ values: Map<string, number | null>; sampleIndex: number } | null>(null)
@@ -266,7 +258,7 @@ export default function MonitorPage() {
         pushNotification({
           source: 'monitor',
           type: 'warning', title: '无法启动 Monitor 采样',
-          message: '请先添加监视变量：在右侧边栏加载 ELF 文件并选择变量',
+          message: '请先添加监视变量：在左侧视图栏加载 ELF 文件并选择变量',
           autoClose: true, autoCloseDelay: 4000,
         })
         return
@@ -372,19 +364,6 @@ export default function MonitorPage() {
     }
   }, [uid, setCoreState, pushNotification])
 
-  // ── 侧边栏拖拽 ──
-  const handleSidebarResize = useCallback((delta: number) => {
-    setSidebarWidth((w) => Math.max(0, Math.min(getSidebarMaxWidth(), w - delta)))
-  }, [])
-  const handleToggleSidebar = useCallback(() => {
-    setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
-  }, [])
-
-  // ── Watch 面板高度拖拽 ──
-  const handleWatchResize = useCallback((deltaY: number) => {
-    setWatchHeight((h) => Math.max(0, Math.min(window.innerHeight / 2, h - deltaY)))
-  }, [])
-
   // ── CSV 导出（支持时间范围）──
   const handleExportCsv = useCallback(async (
     range?: { mode?: 'all' | 'recent' | 'custom'; recentSeconds?: number; startMs?: number; endMs?: number },
@@ -449,14 +428,51 @@ export default function MonitorPage() {
     }
   }, [uid, setFollow])
 
+  const monitorBottomTabs = [
+    {
+      id: 'watch',
+      label: 'Watch',
+      icon: Activity,
+      content: (
+        <WatchPanel
+          uid={uid}
+          onCollapse={() => setBottomPanelOpen('monitor', false)}
+          cursorData={cursorData}
+          yAxisVarId={yAxisVarId}
+          onYAxisChange={setYAxisVarId}
+        />
+      ),
+    },
+  ]
+
   return (
+    <WorkbenchPage
+      pageId="monitor"
+      bottomTabs={monitorBottomTabs}
+      sidebar={{
+        content: (
+          <ChannelPanel
+            uid={uid}
+            isConnected={isConnected}
+            onStartPause={handleStartPause}
+            onStop={handleStop}
+            onToggleDevice={handleToggleDevice}
+            onReset={handleReset}
+            coreState={coreState}
+            onExportCsv={handleExportCsv}
+            onClear={clearSamples}
+            onFitAll={handleFitAll}
+          />
+        ),
+      }}
+    >
     <div className="flex h-full min-h-0 flex-col">
-      {/* ── 主区域（顶部栏已移除，采样率/Follow/启停移至右侧 ChannelPanel 工具栏）── */}
+      {/* ── 主区域（顶部栏已移除，采样率/Follow/启停移至左侧 ChannelPanel 视图）── */}
       <div className="flex min-h-0 flex-1">
         {/* 左：波形/数据流区 */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* 波形显示区 */}
-          <div className="min-h-0 flex-1 overflow-hidden bg-muted/20 p-2">
+          <div className="min-h-0 flex-1 overflow-hidden bg-card p-2">
             {!isConnected ? (
               <div className="flex h-full items-center justify-center">
                 <p className="text-sm text-muted-foreground">
@@ -467,7 +483,7 @@ export default function MonitorPage() {
               <div className="flex h-full flex-col items-center justify-center gap-2">
                 <Activity className="size-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">尚未添加监视变量</p>
-                <p className="text-xs text-muted-foreground/70">在右侧边栏加载 ELF 文件并选择变量</p>
+                <p className="text-xs text-muted-foreground/70">在左侧视图栏加载 ELF 文件并选择变量</p>
               </div>
             ) : !running && samples.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-2">
@@ -549,56 +565,9 @@ export default function MonitorPage() {
             )}
           </div>
 
-          {/* 底部 Watch 面板（折叠时高度为 0，向下收起露出全部波形图） */}
-          <div style={{ height: watchHeight }} className="flex flex-col border-t border-border overflow-hidden">
-            {watchHeight > 0 && (
-              <WatchPanel
-                uid={uid}
-                onCollapse={() => setWatchHeight(0)}
-                cursorData={cursorData}
-                yAxisVarId={yAxisVarId}
-                onYAxisChange={setYAxisVarId}
-              />
-            )}
-          </div>
-          {/* Watch 面板收起后的展开按钮 */}
-          {watchHeight === 0 && (
-            <button
-              className="flex h-5 items-center justify-center border-t border-border text-[10px] text-muted-foreground hover:bg-muted/30"
-              onClick={() => setWatchHeight(WATCH_DEFAULT_HEIGHT)}
-            >
-              ▲ 显示 Watch 面板
-            </button>
-          )}
-        </div>
-
-        {/* 水平拖拽分隔条（双击折叠/展开） */}
-        <ResizeHandle
-          direction="horizontal"
-          onResize={handleSidebarResize}
-          onToggle={handleToggleSidebar}
-          expanded={sidebarWidth > 0}
-        />
-
-        {/* 右：通道面板（含 RTT/HSS 切换、ELF 加载、内联变量浏览） */}
-        <div
-          className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-background' : 'hidden'}
-          style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
-        >
-          <ChannelPanel
-            uid={uid}
-            isConnected={isConnected}
-            onStartPause={handleStartPause}
-            onStop={handleStop}
-            onToggleDevice={handleToggleDevice}
-            onReset={handleReset}
-            coreState={coreState}
-            onExportCsv={handleExportCsv}
-            onClear={clearSamples}
-            onFitAll={handleFitAll}
-          />
         </div>
       </div>
     </div>
+    </WorkbenchPage>
   )
 }

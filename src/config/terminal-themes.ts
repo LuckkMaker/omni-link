@@ -298,8 +298,11 @@ export const TERMINAL_THEMES: TerminalTheme[] = [
   },
 ]
 
-/** 默认主题 ID */
-export const DEFAULT_TERMINAL_THEME_ID = 'slate-light'
+/** 默认主题 ID（与默认色系 One 的浅色版本一致） */
+export const DEFAULT_TERMINAL_THEME_ID = 'one-light'
+
+/** 旧版默认主题 ID：旧版本只保存具体主题 ID；该默认值不应覆盖新的 One 默认色系 */
+const LEGACY_DEFAULT_THEME_ID = 'slate-light'
 
 /** 色系 ID：设置页只选色系，具体亮/暗版本由界面主题决定 */
 export type TerminalThemeFamilyId = 'slate' | 'solarized' | 'one' | 'dracula' | 'monokai' | 'campbell'
@@ -336,7 +339,7 @@ export function getStoredThemeFamilyId(): TerminalThemeFamilyId {
       return familyId
     }
     const legacyThemeId = localStorage.getItem(STORAGE_KEY)
-    if (legacyThemeId) {
+    if (legacyThemeId && legacyThemeId !== LEGACY_DEFAULT_THEME_ID) {
       return getFamilyIdForTheme(legacyThemeId)
     }
   } catch {
@@ -374,5 +377,9 @@ export function getThemeForFamily(
 
 /** 根据 ID 获取主题，找不到则返回默认主题 */
 export function getThemeById(themeId: string): TerminalTheme {
-  return TERMINAL_THEMES.find((t) => t.id === themeId) ?? TERMINAL_THEMES[0]
+  return (
+    TERMINAL_THEMES.find((t) => t.id === themeId) ??
+    TERMINAL_THEMES.find((t) => t.id === DEFAULT_TERMINAL_THEME_ID) ??
+    TERMINAL_THEMES[0]
+  )
 }

@@ -79,7 +79,6 @@ export function AiSidebar() {
   const open = useLayoutStore((s) => s.aiSidebarOpen)
   const storedWidth = useLayoutStore((s) => s.aiSidebarWidth)
   const setAiSidebarWidth = useLayoutStore((s) => s.setAiSidebarWidth)
-  const toggleAiSidebar = useLayoutStore((s) => s.toggleAiSidebar)
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth
   )
@@ -220,19 +219,17 @@ export function AiSidebar() {
         <ResizeHandle
           direction="horizontal"
           onResize={handleResize}
-          onToggle={toggleAiSidebar}
-          expanded
         />
       )}
       <aside
         aria-label={t('ai.title')}
         className={cn(
-          'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card',
+          'flex shrink-0 flex-col overflow-hidden rounded-md bg-card',
           !open && 'hidden'
         )}
         style={open ? { width } : undefined}
       >
-        <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-2 py-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
           <Bot className="ml-1 size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate text-xs font-medium text-muted-foreground">{t('ai.title')}</span>
           <div className="ml-auto flex items-center gap-0.5">
@@ -338,7 +335,7 @@ export function AiSidebar() {
           )}
         </div>
 
-        <div className="shrink-0 border-t border-border p-2">
+        <div className="shrink-0 p-2">
           <div className="rounded-md border border-input bg-background focus-within:border-primary">
             <textarea
               value={draft}

@@ -54,19 +54,25 @@ function PanelStateIcon({
 
 /**
  * 自绘标题栏（窗口为 frame: false）。
- * 左侧：应用菜单；右侧：主侧栏 / 面板（日志区） / AI 侧栏 + 窗口控制。
+ * 左侧：导航栏开关 + 应用菜单；右侧：页面视图栏 / 底部面板 / AI 侧栏 + 窗口控制。
  * 整条标题栏为拖拽区，交互控件需标记 app-no-drag。
  */
 export function TitleBar({
-  sidebarOpen,
-  onToggleSidebar,
+  navSidebarOpen,
+  onToggleNavSidebar,
+  pageSidebarOpen,
+  onTogglePageSidebar,
+  pageSidebarAvailable,
   panelOpen,
   onTogglePanel,
   aiSidebarOpen,
   onToggleAiSidebar,
 }: {
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
+  navSidebarOpen: boolean
+  onToggleNavSidebar: () => void
+  pageSidebarOpen: boolean
+  onTogglePageSidebar: () => void
+  pageSidebarAvailable: boolean
   panelOpen: boolean
   onTogglePanel: () => void
   aiSidebarOpen: boolean
@@ -172,7 +178,17 @@ export function TitleBar({
   }
 
   return (
-    <header className="app-drag flex h-9 shrink-0 select-none items-center border-b border-border bg-background pl-2">
+    <header className="app-drag flex h-9 shrink-0 select-none items-center overflow-hidden rounded-md bg-chrome pl-2">
+      <button
+        type="button"
+        onClick={onToggleNavSidebar}
+        title={t(navSidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
+        aria-label={t(navSidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
+        aria-pressed={navSidebarOpen}
+        className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <PanelStateIcon side="left" expanded={navSidebarOpen} />
+      </button>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -214,18 +230,27 @@ export function TitleBar({
         <div className="flex items-center gap-0.5 pr-1">
           <button
             type="button"
-            onClick={onToggleSidebar}
-            title={t(sidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
-            aria-label={t(sidebarOpen ? 'titlebar.collapseSidebar' : 'titlebar.expandSidebar')}
-            aria-pressed={sidebarOpen}
+            onClick={onTogglePageSidebar}
+            disabled={!pageSidebarAvailable}
+            title={
+              pageSidebarAvailable
+                ? t(pageSidebarOpen ? 'titlebar.collapsePageSidebar' : 'titlebar.expandPageSidebar')
+                : t('titlebar.pageSidebarUnavailable')
+            }
+            aria-label={
+              pageSidebarAvailable
+                ? t(pageSidebarOpen ? 'titlebar.collapsePageSidebar' : 'titlebar.expandPageSidebar')
+                : t('titlebar.pageSidebarUnavailable')
+            }
+            aria-pressed={pageSidebarOpen}
             className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
-              sidebarOpen
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+              'app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors',
+              pageSidebarAvailable
+                ? 'hover:text-foreground'
+                : 'cursor-not-allowed opacity-40'
             )}
           >
-            <PanelStateIcon side="left" expanded={sidebarOpen} />
+            <PanelStateIcon side="left" expanded={pageSidebarOpen && pageSidebarAvailable} />
           </button>
           <button
             type="button"
@@ -233,12 +258,7 @@ export function TitleBar({
             title={t('titlebar.togglePanel')}
             aria-label={t('titlebar.togglePanel')}
             aria-pressed={panelOpen}
-            className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
-              panelOpen
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-            )}
+            className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
           >
             <PanelStateIcon side="bottom" expanded={panelOpen} />
           </button>
@@ -248,12 +268,7 @@ export function TitleBar({
             title={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
             aria-label={t(aiSidebarOpen ? 'titlebar.collapseAiSidebar' : 'titlebar.expandAiSidebar')}
             aria-pressed={aiSidebarOpen}
-            className={cn(
-              'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
-              aiSidebarOpen
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-            )}
+            className="app-no-drag flex size-7 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors hover:text-foreground"
           >
             <PanelStateIcon side="right" expanded={aiSidebarOpen} />
           </button>

@@ -25,6 +25,8 @@ module.exports = {
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
+        gutter: 'hsl(var(--workbench-gutter))',
+        chrome: 'hsl(var(--workbench-chrome))',
         foreground: 'hsl(var(--foreground))',
         primary: { DEFAULT: 'hsl(var(--primary))', foreground: 'hsl(var(--primary-foreground))' },
         secondary: { DEFAULT: 'hsl(var(--secondary))', foreground: 'hsl(var(--secondary-foreground))' },
@@ -34,9 +36,7 @@ module.exports = {
         popover: { DEFAULT: 'hsl(var(--popover))', foreground: 'hsl(var(--popover-foreground))' },
         card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
         statusbar: {
-          DEFAULT: 'hsl(var(--statusbar))',
-          foreground: 'hsl(var(--statusbar-foreground))',
-          border: 'hsl(var(--statusbar-border))'
+          foreground: 'hsl(var(--statusbar-foreground))'
         },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar))',

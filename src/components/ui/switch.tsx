@@ -13,7 +13,7 @@ interface SwitchProps {
 
 /** 紧凑开关组件（仿 shadcn/ui Switch）
  *
- * 用于右侧边栏两态配置项，比按钮+文字"开/关"更紧凑。
+ * 用于两态配置项，比按钮+文字"开/关"更紧凑。
  */
 export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
   function Switch({ checked, onCheckedChange, disabled, className, title }, ref) {

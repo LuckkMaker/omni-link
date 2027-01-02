@@ -19,13 +19,11 @@ const FILTER_OPTIONS: { value: LogFilter; label: string }[] = [
 ]
 
 /**
- * 全局日志控制台（挂在 MainLayout 底部，应用内所有页面共用）。
+ * 全局输出控制台（OutputPanel 在底部多 tab 面板中复用，应用内所有页面共用）。
  *
  * - 数据来源：全局 log store（useProbeWs 统一收口 WS `log` 事件）
  * - 筛选：按页面来源（System/Commander/Flash/Monitor/RTT/Zone）过滤查看，
  *   筛选下拉通过 LogConsole 的 headerExtra 插槽渲染在日志窗口标题栏内
- * - 避让：当前页面有右侧边栏时（rightInset > 0），日志区右侧让出该宽度，
- *   不干扰右侧边栏（如 Monitor 页面的通道面板）
  */
 export function GlobalLogConsole() {
   const logs = useLogStore((s) => s.logs)
@@ -81,7 +79,7 @@ export function GlobalLogConsole() {
         <LogConsole
           logs={visibleLogs}
           onClear={clearLogs}
-          title="日志"
+          title="输出"
           headerExtra={headerExtra}
         />
       </div>
@@ -89,9 +87,7 @@ export function GlobalLogConsole() {
   )
 }
 
-/**
- * 全局日志区容器（含高度拖拽/折叠）。放在 MainLayout 的 main 底部，全宽显示。
- */
+/** 底部面板“输出”tab 的内容容器。 */
 export function GlobalLogArea() {
   return (
     <div className="h-full">

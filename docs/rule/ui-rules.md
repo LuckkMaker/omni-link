@@ -13,9 +13,11 @@
 
 | Token | 浅色 HEX | 用途 |
 |-------|----------|------|
-| `--background` | `#fafafa` | 页面背景（纸面灰） |
+| `--background` | `#fafafa` | 页面 / 弹层基础背景 |
+| `--workbench-gutter` | `#ededed` | 浅色工作区画布与面板间隙（中性浅灰底色） |
+| `--workbench-chrome` | `#f5f5f5` | 顶部标题栏 / 底部状态栏（比画布略浅） |
 | `--foreground` | `#0a0a0a` | 主文字色 |
-| `--card` | `#ffffff` | 卡片表面 |
+| `--card` | `#ffffff` | 工作区面板 / 卡片表面 |
 | `--popover` | `#ffffff` | 弹窗/下拉表面 |
 | `--primary` | `#2563eb` | 主色（应用蓝），仅用于交互 |
 | `--primary-foreground` | `#ffffff` | 主色上的文字 |
@@ -25,9 +27,7 @@
 | `--destructive` | `#ef4444` | 危险/错误色 |
 | `--border` / `--input` | `#e8e8ec` | 边框色 |
 | `--sidebar` | `#ffffff` | 左侧栏（白底） |
-| `--statusbar` | `#ffffff` | 底部状态栏（中性面） |
 | `--statusbar-foreground` | `#6b6b6b` | 状态栏文字 |
-| `--statusbar-border` | `#e8e8ec` | 状态栏上边框 |
 
 **规则**：语义色必须使用 token 类名（`bg-primary`、`text-muted-foreground`、`border-border` 等），禁止硬编码。
 
@@ -48,7 +48,7 @@
 - 信息：`text-blue-500`、`text-blue-400`
 - 阶段色：`text-orange-500`、`text-purple-500`、`text-cyan-500`
 
-**例外**：`StatusBar` 使用中性 `--statusbar` 面 + `--statusbar-foreground` 文字，内部透明度修饰统一用 `text-statusbar-foreground/60`、`bg-statusbar-foreground/20`，不要再写 `text-white/*`。
+**例外**：`StatusBar` 使用 `bg-chrome` 中性浅灰面 + `--statusbar-foreground` 文字，内部透明度修饰统一用 `text-statusbar-foreground/60`、`bg-statusbar-foreground/20`，不要再写 `text-white/*`。
 
 ### 1.4 暗色主题（`.dark`）
 
@@ -59,9 +59,10 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 禁止纯黑 `#000` 与纯白 `#fff` 作为大面积文字/背景。
+- 浅色工作区以 `--workbench-gutter`（`#ededed`）中性浅灰为画布；顶部标题栏、底部状态栏使用 `--workbench-chrome`（`#f5f5f5`，比画布略浅）形成轻微差异，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`；标题栏与状态栏自身也为 `rounded-md`，根容器 `p-1`、工作区与状态栏 `mt-1`，因此面板之间以及面板与标题栏、状态栏、窗口左右边缘之间都留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙/栏位使用对应暗色 token。
+- 禁止在组件里硬编码纯黑/纯白；浅色面板统一 `--card`（`#ffffff`）、工作区画布/间隔统一 `--workbench-gutter`（`#ededed`），暗色使用对应 token。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
-- 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），随界面明暗自动匹配；无浅色版的色系在浅色界面回退 Slate Light。
+- 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
 
 ---
 
@@ -71,15 +72,15 @@
 
 | 类 | 用途 |
 |----|------|
-| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器 |
+| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器、工作区级面板（全局导航 / 页面视图栏 / 主内容 / 底部面板 / AI 侧栏）以及标题栏 / 状态栏 |
 | `rounded-xl` | Card 组件、Dialog 内容区（12px） |
 | `rounded` | 小按钮组、logo 框 |
 | `rounded-sm` | dropdown item、select item（subtle） |
 | `rounded-full` | 状态点、进度条、radio 圈 |
-| **无圆角** | 表格单元格、表头、HexViewer 网格、面板分区 |
+| **无圆角** | 表格单元格、表头、HexViewer 网格、面板内部 Section |
 
 **关键规则**：
-- **面板/Section 之间使用直角**（无 `rounded`），仅用 `border` 分隔
+- **工作区级面板、标题栏、状态栏**使用 `rounded-md`，彼此及窗口边缘之间留 4px 圆角间隙；**面板内部 Section、表格等**保持直角，用 `border` 分隔
 - **交互元素**（按钮、输入框、下拉）使用 `rounded-md`
 - **Card / Dialog** 使用 `rounded-xl`（12px），与 Genesis 规范一致
 - **不要混用**：同一层级的面板必须统一圆角风格
@@ -87,7 +88,8 @@
 ### 2.2 边框规则
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
-- 分区线：`border-b border-border`（顶栏底）、`border-t border-border`（底栏顶）、`border-r border-border`（侧边栏右）
+- 分区线：`border-b border-border`（面板内标题/Section）、`border-r border-border`（面板内列分隔）
+- **工作台区域分隔**：标题栏与底部状态栏使用 `--workbench-chrome`（比 `--workbench-gutter` 画布略浅）且自身为 `rounded-md`；标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏以及标题栏/状态栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
@@ -186,29 +188,39 @@
 
 ## 6. 布局模式
 
-### 6.1 顶层布局（三段式）
+### 6.1 顶层布局（VS Code 式工作台）
 
 ```
-┌─────────────────────────────────────┐
-│  侧边栏 (w-56)  │     主区域         │  ← flex flex-1 min-h-0
-│  - DeviceSwitcher│                  │
-│  - NavLink nav   │                  │
-│  - InfoPanel     │                  │
-├─────────────────────────────────────┤
-│           StatusBar (h-6)           │  ← bg-primary text-white
-└─────────────────────────────────────┘
+TitleBar：[导航栏开关] [应用 ▾] … … … [页面视图栏] [底部面板] [AI 侧栏] │ [—][□][×]
+正文：
+┌──────────┬────────────────────┬────────────────────────────┬──────────┐
+│ 全局导航  │ 页面左侧视图栏      │ 主内容区                    │ AI 侧栏  │
+│ 窄图标栏  │ （默认展开，可拖宽） │                            │（默认隐藏）│
+│ 默认折叠  │ 分组原位折叠        ├────────────────────────────┤          │
+│          │                    │ 底部多 tab 面板（输出 + 页面 tab）│          │
+└──────────┴────────────────────┴────────────────────────────┴──────────┘
+StatusBar
 ```
 
 ```tsx
-<div className="flex h-screen w-full flex-col">
-  <div className="flex flex-1 min-h-0">
-    <aside className="flex w-56 flex-col border-r border-border bg-muted/30">...</aside>
-    <main className="flex-1 overflow-hidden"><Outlet /></main>
+<div className="flex h-screen w-full flex-col bg-gutter p-1">
+  <TitleBar ... />
+  <div className="mt-1 flex flex-1 min-h-0 [--background:var(--card)]">
+    <SidebarProvider>...</SidebarProvider>          {/* 默认 56px 窄图标栏 */}
+    <main className="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">...</main>
+    <AiSidebar />                                  {/* 默认隐藏 */}
   </div>
   <StatusBar />
   <NotificationContainer />
 </div>
 ```
+
+- 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠；Logo/DeviceSwitcher 头部与导航列表之间不使用分隔线。
+- 根容器使用 `bg-gutter p-1`，工作区行 `mt-1` 且内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 根内边距/行间距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏使用 `bg-chrome`（比画布略浅）+ `rounded-md`（底部 `mt-1`）且无分隔线。
+- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：**按钮自身始终无独立底色**（`bg-transparent`，包含 hover 状态，与顶部栏 `bg-chrome` 一致），不使用白色或灰色方块底；图标描边与激活时的填充统一使用 `text-muted-foreground`（与顶部栏菜单文字、窗口图标同色），hover 时才转为 `text-foreground`；激活状态仅由填充/空心表达。
+- 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
+- 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
+- Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。
 
 ### 6.2 关键 flexbox 模式
 
@@ -225,52 +237,38 @@
 <DropdownMenu>...</DropdownMenu>
 ```
 
-### 6.4 右侧边栏 Section 规范
+### 6.4 页面左侧视图栏与底部多 tab 面板
 
-**强制规则**：所有页面的右侧边栏（Commander、RTT Viewer、Monitor）必须使用统一的 Section 标题与分割线风格，以 Commander 页 `CommandSidebar` 为基准。
+**强制规则**：页面的配置、列表、检查器等面板统一放在左侧视图栏（`WorkbenchPage` + `WorkbenchSidebar`），底部面板统一为 `WorkbenchBottomPanel`（内置 `输出` tab + 页面 tabs）。不再新增页面级右侧配置栏、`InspectorDock` 或本地左右 dock 宽度/拖拽状态。
 
-#### Section 结构
+#### 页面左侧视图栏
 
-每个 Section 是一个带底边的块级容器，最后一个 Section 不带底边：
+- 通过 `WorkbenchPage` 的 `sidebar` 传入 `sections` 或自定义 `content`；宽度/展开状态由 `layout.store` 按 `pageId` 持久化，默认展开；右侧 `ResizeHandle` 只负责拖拽调宽，**不支持双击折叠/恢复**；折叠/恢复由标题栏 `[主侧栏]` 按钮控制。
+- 分组统一使用 `WorkbenchSection`：标题行包含图标、标题、折叠箭头；**原位折叠**，多个分组可同时展开，折叠时内容保持挂载（`hidden`，不卸载）。分组固定顺序与默认展开项见 `src/lib/workbench-pages.ts` 和计划 §5。
+- 页面视图栏的 Section 标题使用 `WorkbenchSection` 的统一 `text-xs font-medium text-muted-foreground` 样式；Section 之间用 `border-b border-border last:border-b-0`，**禁止用 `<Separator />` 分隔 Section**，禁止用 `<Label>` 当分区标题。
+- 面板内较长的列表/检查器可在 Section 内独立滚动；需要占满剩余高度的最后一个分组给 `WorkbenchSection` 传 `fill`，内部使用 `min-h-0 flex-1` 保证滚动。
+- 页面视图栏默认展开但可折叠；没有页面视图的页面（Tools/Settings）不传 `sidebar`，标题栏页面视图按钮置灰禁用。
 
-```tsx
-<div className="border-b border-border last:border-b-0">
-  {/* Section 标题栏 */}
-  <div className="px-2 py-1.5">
-    <span className="text-xs font-medium text-muted-foreground">Section 标题</span>
-  </div>
-  {/* Section 内容 */}
-  <div className="space-y-1 p-2 pt-0">
-    {/* 控件、配置项... */}
-  </div>
-</div>
-```
+#### 底部多 tab 面板
 
-#### 标题样式
-
-| 层级 | 类 | 用途 |
-|------|----|------|
-| Section 标题 | `text-xs font-medium text-muted-foreground` | 主分区标题（如"采样控制"、"接收配置"） |
-| 子分组标题 | `text-[11px] font-medium tracking-wide text-muted-foreground/70` | Section 内的子分组（如"调试"） |
-
-#### 分割线规则
-
-- **Section 之间**：使用 `border-b border-border last:border-b-0`，**禁止使用 `<Separator />` 组件**
-- **Section 内弱分隔**：`border-b border-border/50 last:border-b-0`（列表项之间）
-- **可折叠 Section 标题**：`border-b border-border` + `hover:bg-muted/40 transition-colors`
+- 所有页面都通过 `WorkbenchPage` 接入 `WorkbenchBottomPanel`；`输出` 是内置 tab（原全局日志），页面额外 tabs 以 `{ id, label, icon, content }[]` 传入。
+- 底部面板的 `open / height / activeTab` 按 `pageId` 独立持久化，高度最大为视口一半；各 tab 内容切换时保持挂载（`hidden`），`输出` 仅在当前活跃页面渲染。
+- 底部面板、页面左侧视图栏、AI 侧栏的拖拽条都只用于尺寸调整，不响应双击隐藏/展开；显隐由各自的标题栏按钮或快捷键控制。
+- 现有默认：Flash/Commander/RTT/Tools/Settings 底部折叠；Monitor 默认打开 `Watch`（约 180px）；Zone / ESP Zone 默认打开 `Console`（约 220px），并包含输出、Console、Call Stack、Watch、Memory、BreakPoints。
+- 页面内的 `onShowMemory` 等跨面板跳转使用 `setBottomPanelTab(pageId, tabId)`，不要在页面内另建底部 dock。
 
 #### 禁止事项
 
-- 禁止在右侧边栏中使用 `<Separator />` 组件做 Section 分隔（仅工具栏内可用垂直 Separator）
-- 禁止使用 `<Label>` 组件做 Section 标题（Label 用于表单字段标签，不用于分区标题）
-- 禁止不同页面使用不同的 Section 标题字号/字重/颜色
+- 禁止恢复或新增“右侧配置栏/右侧边栏/InspectorDock”模式；页面配置统一进左侧视图栏，日志/控制台统一进底部面板。
+- 禁止在页面内再保留一份本地 `sidebarWidth/dockWidth/sourceWidth` 与对应拖拽条。
+- 禁止在折叠分组时用条件渲染卸载内容组件（会丢终端、展开态、滚动位置与订阅）。
 
 ### 6.5 AI 侧栏与工具确认（独立右栏）
 
-- **位置与默认值**：AI 侧栏是 `MainLayout` 最外层右列（`<main>` 之后的兄弟列），**默认隐藏**，通过标题栏 `PanelRight` 按钮或 `Ctrl+Alt+B` 切换；关闭时保持挂载、不占宽度。它不迁移、不替换页面自带右侧栏（Zone InspectorDock、Flash/Commander/RTT/Monitor 配置栏保持原状）。
-- **头部**：`border-b border-border`，标题 `text-xs font-medium text-muted-foreground`，操作按钮为 `size-7` 图标按钮；历史会话列表位于头部下方，项 `rounded-md px-2 py-1 text-xs`，选中 `bg-accent text-foreground`。
+- **位置与默认值**：AI 侧栏是 `MainLayout` 最外层右列（`<main>` 之后的兄弟列），**默认隐藏**，通过标题栏 AI 侧栏按钮或 `Ctrl+Alt+B` 切换；关闭时保持挂载、不占宽度。它是页面右侧唯一的栏；页面配置/检查器统一在左侧视图栏，底部由多 tab 面板承载，AI 侧栏的开关与宽度不影响页面视图栏和底部面板状态。
+- **头部**：无底部 `border`（与内容区连续），标题 `text-xs font-medium text-muted-foreground`，操作按钮为 `size-7` 图标按钮；历史会话列表位于头部下方，项 `rounded-md px-2 py-1 text-xs`，选中 `bg-accent text-foreground`。
 - **消息区**：`min-h-0 flex-1 overflow-y-auto`；用户消息靠右 `bg-primary/10 rounded-md px-3 py-2 text-sm`；助手消息靠左使用 `size-3.5` 图标 + 轻量 Markdown（仅文本/行内代码/围栏代码块，禁止 `dangerouslySetInnerHTML`）；空状态居中 `opacity-40` 图标 + `text-xs` 引导。
-- **输入区**：底部 `border-t border-border p-2`，外框 `rounded-md border border-input bg-background`，聚焦 `focus-within:border-primary`；发送/停止按钮 `h-7 px-2 text-xs`；模型选择为紧凑控件（`text-[11px]`）。Enter 发送、Shift+Enter 换行，输入法组合态不发送。
+- **输入区**：外层无顶部 `border`（与内容区连续）仅 `p-2`，外框 `rounded-md border border-input bg-background`，聚焦 `focus-within:border-primary`；发送/停止按钮 `h-7 px-2 text-xs`；模型选择为紧凑控件（`text-[11px]`）。Enter 发送、Shift+Enter 换行，输入法组合态不发送。
 - **工具调用卡片**：`rounded-md border border-border bg-muted/20 px-2 py-1.5`，工具名 `text-xs font-medium`，状态 `text-[11px]`；失败/拒绝用 `text-destructive` + 图标；结果 `pre` 为等宽 `text-[11px]` 可滚动。
 - **破坏性工具确认**：应用级 `Dialog`（挂在 `MainLayout` 根，不在 AI 侧栏内），展示工具名、参数摘要、目标与风险；拒绝/关闭/超时/无确认 UI 一律不执行；确认按钮用 `variant="destructive"`，不得用普通提示或 toast 代替。
 - **边界**：颜色/圆角/图标/通知沿用本文件第 1–5 节与 `useNotificationStore`；交互参考 VS Code 右侧聊天，但不使用 VS Code 色板、组件或 WebView。
@@ -359,18 +357,21 @@ icon:    'h-10 w-10'
 | `max-w-2xl` | 复杂表格 |
 | `max-w-4xl` | 大表格选择 |
 
-### 7.4 可折叠 Section（InfoPanel 模式）
+### 7.4 可折叠 Section（WorkbenchSection）
 
 ```tsx
-<div className="border-b border-border/50 last:border-b-0">
-  <button className="flex flex-1 items-center gap-1.5 px-2 py-1.5 hover:bg-muted/30">
-    <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
-    <span className="text-muted-foreground shrink-0">{icon}</span>
-    <span className="text-xs font-medium truncate">{title}</span>
-  </button>
-  {open && <div className="px-2 pb-1.5 pl-6">{children}</div>}
-</div>
+<WorkbenchSection
+  id="sampling-control"
+  title="采样控制"
+  icon={Gauge}
+  expanded={expanded}
+  onToggle={toggle}
+>
+  {children}
+</WorkbenchSection>
 ```
+
+页面左侧视图栏统一使用 `WorkbenchSection`；折叠态用 `hidden` 保持内容挂载。面板内部的小型分组折叠也应保持挂载（除非明确需要重置状态），不要用条件渲染直接卸载。
 
 ### 7.5 key-value 行模式
 
@@ -541,5 +542,5 @@ formatSize(1024)  // "1.0 KB"
 - [ ] Button 图标+文字组合显式写 `gap-1.5`
 - [ ] hover 态加 `transition-colors`
 - [ ] 空状态用 `text-muted-foreground` + `opacity-40` 图标
-- [ ] 右侧边栏 Section 使用 `border-b border-border` 分隔，禁止 `<Separator />` 和 `<Label>` 做标题（见 6.4）
+- [ ] 页面面板进入左侧 `WorkbenchSection` 或底部多 tab 面板，禁止新增右侧配置栏/本地 dock；折叠保持挂载（见 6.4）
 - [ ] 无多余的次要标签和说明文字，信息由布局传达（见 11）

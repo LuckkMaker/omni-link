@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Download, SquareTerminal, Logs, Settings, SquareActivity, Wrench, ChevronDown, AlertOctagon, FileBarChart, Binary, FileCheck2, Bug } from 'lucide-react'
 import appIcon from '../../assets/images/icon.png'
@@ -26,7 +26,6 @@ import { useBackendStatus } from '@/hooks/useBackendStatus'
 import { useProbeWs } from '@/hooks/useProbeWs'
 import { useRttSession } from '@/hooks/useRttSession'
 import { useProbeStore } from '@/stores/probe.store'
-import { useEspStore } from '@/stores/esp.store'
 import { useDeviceSelection } from '@/stores/device.store'
 import { resetApiClient } from '@/services/api'
 import { isEspHiddenRoute } from '@/lib/device-routes'
@@ -37,15 +36,11 @@ import { TitleBar } from '@/components/layout/TitleBar'
 import { AiSidebar } from '@/components/ai/AiSidebar'
 import { AiConfirmationDialog } from '@/components/ai/AiConfirmationDialog'
 import { NotificationContainer } from '@/components/NotificationContainer'
-import { ResizeHandle } from '@/components/LogConsole'
-import { GlobalLogArea } from '@/components/GlobalLogConsole'
-import { useLayoutStore } from '@/stores/layout.store'
+import { getBottomPanelState, useLayoutStore } from '@/stores/layout.store'
+import { getWorkbenchPageMeta, resolveWorkbenchPageId } from '@/lib/workbench-pages'
 // 两个常驻页面只在首次进入时加载，加载后仍按原逻辑隐藏在 DOM 中保留状态
 const CommanderPage = lazy(() => import('@/pages/commander'))
 const ZonePage = lazy(() => import('@/pages/zone'))
-
-/** 全局日志区最小高度（0 = 完全隐藏）与默认展开高度 */
-const LOG_MIN_HEIGHT = 0
 
 const toolsSubItems = [
   { to: '/tools/fault', label: 'Fault Analyzer', icon: AlertOctagon },
@@ -79,35 +74,24 @@ export default function MainLayout() {
 
   const { fetchProbes, fetchTargets, fetchJlinkDevices } = useProbeStore()
   const activeKind = useDeviceSelection((s) => s.activeKind)
-  const espChannels = useEspStore((s) => s.channels)
-  const espSelectedUid = useEspStore((s) => s.selectedUid)
-  const espInfo = useEspStore((s) => s.info)
   const navigate = useNavigate()
   const location = useLocation()
+  const activePageId = resolveWorkbenchPageId(location.pathname, activeKind)
+  const activePageMeta = getWorkbenchPageMeta(activePageId)
   const isToolsActive = location.pathname.startsWith('/tools')
   const [toolsExpanded, setToolsExpanded] = useState(isToolsActive)
 
-  // ── 侧边栏自动折叠：目标设备连接后折叠为窄图标栏，断开后自动展开 ──
-  const probeConnected = useProbeStore(
-    (s) => s.probes.find((p) => p.uid === s.selectedUid)?.state === 'connected'
-  )
-  const espConnected =
-    activeKind === 'esp' &&
-    Boolean(espChannels.some((c) => c.uid === espSelectedUid) && espInfo)
-  const isConnected = activeKind === 'esp' ? espConnected : probeConnected
-  const sidebarOpen = useLayoutStore((s) => s.sidebarOpen)
-  const setSidebarOpen = useLayoutStore((s) => s.setSidebarOpen)
-  const toggleSidebar = useLayoutStore((s) => s.toggleSidebar)
-  const logOpen = useLayoutStore((s) => s.logOpen)
-  const logHeight = useLayoutStore((s) => s.logHeight)
-  const toggleLog = useLayoutStore((s) => s.toggleLog)
+  // 全局导航侧栏默认折叠为窄图标栏，由标题栏 [应用] 左侧按钮或 Ctrl+B 显式切换
+  const navSidebarOpen = useLayoutStore((s) => s.navSidebarOpen)
+  const setNavSidebarOpen = useLayoutStore((s) => s.setNavSidebarOpen)
+  const toggleNavSidebar = useLayoutStore((s) => s.toggleNavSidebar)
+  const pageSidebarOpen = useLayoutStore((s) => s.pageSidebarOpen)
+  const togglePageSidebar = useLayoutStore((s) => s.togglePageSidebar)
+  const activeBottomPanel = useLayoutStore((s) => getBottomPanelState(s, activePageId))
+  const toggleBottomPanel = useLayoutStore((s) => s.toggleBottomPanel)
   const aiSidebarOpen = useLayoutStore((s) => s.aiSidebarOpen)
   const toggleAiSidebar = useLayoutStore((s) => s.toggleAiSidebar)
-  // 展开/收起只由显式点击触发（去掉边缘 hover，避免操作页面时鼠标扫过侧栏边误展开）
-  const effectiveSidebarOpen = sidebarOpen
-  useEffect(() => {
-    setSidebarOpen(!isConnected)
-  }, [isConnected, setSidebarOpen])
+  const effectiveSidebarOpen = navSidebarOpen
 
   // B 方案：ESP 尚无功能页时先隔离 ARM-only 路由，避免把 ESP 选中态用于 ARM 操作。
   useEffect(() => {
@@ -116,19 +100,19 @@ export default function MainLayout() {
     }
   }, [activeKind, location.pathname, navigate])
 
-  // 快捷键：Ctrl+B 主侧栏、Ctrl+J 底部日志面板、Ctrl+Alt+B AI 侧栏
+  // 快捷键：Ctrl+B 全局导航侧栏、Ctrl+J 底部面板、Ctrl+Alt+B AI 侧栏
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.metaKey) return
       const key = e.key.toLowerCase()
       if (key === 'b' && !e.altKey && !e.shiftKey) {
         e.preventDefault()
-        toggleSidebar()
+        toggleNavSidebar()
         return
       }
       if (key === 'j' && !e.altKey && !e.shiftKey) {
         e.preventDefault()
-        toggleLog()
+        toggleBottomPanel(activePageId)
         return
       }
       if (key === 'b' && e.altKey && !e.shiftKey) {
@@ -138,7 +122,7 @@ export default function MainLayout() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleSidebar, toggleLog, toggleAiSidebar])
+  }, [activePageId, toggleNavSidebar, toggleBottomPanel, toggleAiSidebar])
 
   // Commander keep-alive：首次进入 /commander 才挂载，之后切走仅隐藏（display:none），
   // 保留 xterm 实例与命令历史，切回时触发 resize 让 FitAddon 重算尺寸。
@@ -168,13 +152,7 @@ export default function MainLayout() {
     }
   }, [isOnZone])
 
-  // ── 全局日志区：拖拽/折叠状态在 layout store（双击恢复/隐藏，记录上次展开高度）──
-  const logVisible = logOpen && logHeight > 0
-  const handleLogResize = useCallback((deltaY: number) => {
-    const state = useLayoutStore.getState()
-    const base = state.logOpen ? state.logHeight : LOG_MIN_HEIGHT
-    state.setLogHeight(base - deltaY, window.innerHeight)
-  }, [])
+  const panelVisible = activeBottomPanel.open && activeBottomPanel.height > 0
 
   // 路由变化到 tools 时自动展开
   useEffect(() => {
@@ -198,18 +176,21 @@ export default function MainLayout() {
   const settingsStart = visibleNavItems.length - 1
 
   return (
-    <div className="flex h-screen w-full flex-col">
+    <div className="flex h-screen w-full flex-col bg-gutter p-1">
       <TitleBar
-        sidebarOpen={effectiveSidebarOpen}
-        onToggleSidebar={toggleSidebar}
-        panelOpen={logVisible}
-        onTogglePanel={toggleLog}
+        navSidebarOpen={navSidebarOpen}
+        onToggleNavSidebar={toggleNavSidebar}
+        pageSidebarOpen={pageSidebarOpen}
+        onTogglePageSidebar={togglePageSidebar}
+        pageSidebarAvailable={activePageMeta.hasPageSidebar}
+        panelOpen={panelVisible}
+        onTogglePanel={() => toggleBottomPanel(activePageId)}
         aiSidebarOpen={aiSidebarOpen}
         onToggleAiSidebar={toggleAiSidebar}
       />
-      <div className="flex flex-1 min-h-0">
-        <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setSidebarOpen}>
-          <Sidebar>
+      <div className="mt-1 flex flex-1 min-h-0 [--background:var(--card)]">
+        <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setNavSidebarOpen}>
+          <Sidebar className="mr-1">
             <SidebarHeader>
               {effectiveSidebarOpen ? (
                 <div className="mb-2 flex items-center gap-2 px-2 py-1">
@@ -328,7 +309,7 @@ export default function MainLayout() {
             {commanderMounted && (
               <div className={cn('absolute inset-0', isOnCommander ? 'block' : 'hidden')}>
                 <Suspense fallback={<PageLoading />}>
-                  <CommanderPage />
+                  <CommanderPage active={isOnCommander} />
                 </Suspense>
               </div>
             )}
@@ -336,26 +317,12 @@ export default function MainLayout() {
             {zoneMounted && (
               <div className={cn('absolute inset-0', isOnZone ? 'block' : 'hidden')}>
                 <Suspense fallback={<PageLoading />}>
-                  <ZonePage />
+                  <ZonePage active={isOnZone} />
                 </Suspense>
               </div>
             )}
           </div>
 
-          {/* 可拖拽分隔（双击完全隐藏/恢复） */}
-          <ResizeHandle
-            onResize={handleLogResize}
-            onToggle={toggleLog}
-            expanded={logVisible}
-          />
-
-          {/* 底部：全局日志区（高度为 0 时完全隐藏，避免残留 border） */}
-          <div
-            className={logVisible ? 'shrink-0 border-t border-border' : 'hidden'}
-            style={logVisible ? { height: logHeight } : undefined}
-          >
-            <GlobalLogArea />
-          </div>
         </main>
         <AiSidebar />
       </div>

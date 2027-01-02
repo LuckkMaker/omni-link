@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import {
   Play,
   Square,
@@ -15,7 +15,6 @@ import {
   Download,
   Upload,
   Trash2,
-  GripHorizontal,
   Copy,
   Workflow,
   FolderSearch,
@@ -28,6 +27,8 @@ import {
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { WorkbenchSection } from '@/components/workbench/WorkbenchSection'
+import { useWorkbenchSectionState } from '@/components/workbench/useWorkbenchSectionState'
 import {
   Dialog,
   DialogContent,
@@ -96,11 +97,6 @@ const ESP_QUICK_COMMANDS: QuickCommand[] = [
   { label: 'stack', cmd: 'stack', icon: Workflow, group: 'Breakpoints / Stack / ELF' },
   { label: 'locals', cmd: 'locals', icon: FileSpreadsheet, group: 'Breakpoints / Stack / ELF' },
 ]
-
-// 命令参考区的默认/最小/最大高度（px）
-const REF_DEFAULT_HEIGHT = 500
-const REF_MIN_HEIGHT = 120
-const REF_MAX_HEIGHT = 600
 
 /** 示例分组（标题 + 代码行） */
 interface ExampleGroup {
@@ -232,19 +228,16 @@ export function CommandSidebar({
 }: CommandSidebarProps) {
   const isEsp = profile === 'esp'
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
-  const [showReference, setShowReference] = useState(false)
   const [showWorkflows, setShowWorkflows] = useState(false)
   const [exampleCmd, setExampleCmd] = useState<CommandInfo | null>(null)
+  const terminalSection = useWorkbenchSectionState('commander', 'terminal-control')
+  const pathSection = useWorkbenchSectionState('commander', 'path-convert')
+  const quickSection = useWorkbenchSectionState('commander', 'quick-commands')
+  const referenceSection = useWorkbenchSectionState('commander', 'command-reference')
 
   // 路径转换工具
   const [pathInput, setPathInput] = useState('')
   const [pathCopied, setPathCopied] = useState(false)
-
-  // 命令参考区高度（可拖拽拉伸）
-  const [refHeight, setRefHeight] = useState(REF_DEFAULT_HEIGHT)
-  const draggingRef = useRef(false)
-  const startYRef = useRef(0)
-  const startHeightRef = useRef(0)
 
   // 按分组组织快捷命令（保持定义顺序）
   const quickCommands = isEsp ? ESP_QUICK_COMMANDS : QUICK_COMMANDS
@@ -260,46 +253,6 @@ export function CommandSidebar({
     return acc
   }, {})
   const sortedCategories = Object.keys(refGroups).sort((a, b) => a.localeCompare(b))
-
-  // ── 拖拽拉伸命令参考区 ──────────────────
-  const handleDragStart = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      draggingRef.current = true
-      startYRef.current = e.clientY
-      startHeightRef.current = refHeight
-      document.body.style.cursor = 'row-resize'
-      document.body.style.userSelect = 'none'
-    },
-    [refHeight]
-  )
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!draggingRef.current) return
-      const delta = startYRef.current - e.clientY
-      const newHeight = Math.max(
-        REF_MIN_HEIGHT,
-        Math.min(REF_MAX_HEIGHT, startHeightRef.current + delta)
-      )
-      setRefHeight(newHeight)
-    }
-
-    const handleMouseUp = () => {
-      if (draggingRef.current) {
-        draggingRef.current = false
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
-      }
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [])
 
   /** 复制文本到剪贴板 */
   const copyToClipboard = useCallback((text: string) => {
@@ -382,12 +335,14 @@ export function CommandSidebar({
   void handleExampleClick
 
   return (
-    <div className="flex h-full w-full flex-col bg-muted/30">
-      {/* 终端控制：清屏 + 重置上下文 */}
-      <div className="shrink-0 border-b border-border">
-        <div className="bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          终端控制
-        </div>
+    <div className="flex w-full flex-col">
+      <WorkbenchSection
+        id="terminal-control"
+        title="终端控制"
+        icon={TerminalIcon}
+        expanded={terminalSection.expanded}
+        onToggle={terminalSection.toggle}
+      >
         <div className="flex items-center gap-1 p-2">
           <Button
             variant="outline"
@@ -413,13 +368,16 @@ export function CommandSidebar({
             </Button>
           )}
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* 路径转换工具 */}
-      <div className="shrink-0 border-b border-border">
-        <div className="bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          路径转换
-        </div>
+      <WorkbenchSection
+        id="path-convert"
+        title="路径转换"
+        icon={FolderSearch}
+        expanded={pathSection.expanded}
+        onToggle={pathSection.toggle}
+      >
         <div className="p-2">
           <input
             type="text"
@@ -465,14 +423,16 @@ export function CommandSidebar({
             </div>
           )}
         </div>
-      </div>
+      </WorkbenchSection>
 
-      {/* Quick Commands 区 */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          快捷命令
-        </div>
-        <div className="flex-1 overflow-y-auto p-2">
+      <WorkbenchSection
+        id="quick-commands"
+        title="快捷命令"
+        icon={TerminalIcon}
+        expanded={quickSection.expanded}
+        onToggle={quickSection.toggle}
+      >
+        <div className="p-2">
           {Object.entries(quickGroups).map(([group, cmds]) => (
             <div key={group} className="mb-3">
               <div className="mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground/70">
@@ -496,7 +456,6 @@ export function CommandSidebar({
             </div>
           ))}
         </div>
-      </div>
 
       {/* 常用流程 区 */}
       <div className="shrink-0 border-t border-border">
@@ -632,39 +591,17 @@ export function CommandSidebar({
           </div>
         )}
       </div>
+      </WorkbenchSection>
 
-      {/* Command Reference 区 */}
-      <div
-        className="shrink-0 border-t border-border bg-muted/50"
-        style={{ height: showReference ? refHeight : 'auto' }}
+      <WorkbenchSection
+        id="command-reference"
+        title="命令参考"
+        icon={BookOpen}
+        badge={commands.length}
+        expanded={referenceSection.expanded}
+        onToggle={referenceSection.toggle}
       >
-        {/* 拖拽条 */}
-        {showReference && (
-          <div
-            onMouseDown={handleDragStart}
-            className="flex h-1.5 cursor-row-resize items-center justify-center bg-border hover:bg-primary/40 transition-colors"
-            title="拖拽调整高度"
-          >
-            <GripHorizontal className="size-3 text-muted-foreground/50" />
-          </div>
-        )}
-
-        {/* 标题栏 */}
-        <button
-          onClick={() => setShowReference((v) => !v)}
-          className="flex w-full items-center gap-1.5 border-b border-border px-3 py-2 text-xs font-medium hover:bg-muted/40 transition-colors"
-        >
-          <ChevronRight
-            className={cn('size-3 transition-transform', showReference && 'rotate-90')}
-          />
-          <BookOpen className="size-3.5 text-muted-foreground" />
-          命令参考
-          <span className="ml-auto text-[10px] text-muted-foreground">{commands.length}</span>
-        </button>
-
-        {/* 命令列表 */}
-        {showReference && (
-          <div className="overflow-y-auto" style={{ height: refHeight - 44 }}>
+        <div>
             {sortedCategories.map((cat) => {
               const cmds = refGroups[cat]
               return (
@@ -735,9 +672,8 @@ export function CommandSidebar({
                 </div>
               )
             })}
-          </div>
-        )}
-      </div>
+        </div>
+      </WorkbenchSection>
 
       {/* 示例弹窗 */}
       <Dialog open={!!exampleCmd} onOpenChange={(open) => !open && setExampleCmd(null)}>
