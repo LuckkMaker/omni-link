@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, Minus, PanelBottom, PanelLeft, PanelRight, Square, X } from 'lucide-react'
+import { Copy, Minus, Square, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -17,6 +17,40 @@ import { AboutDialog } from './AboutDialog'
 /** 窗口控制按钮：统一尺寸，关闭按钮 hover 走系统红 */
 const controlClass =
   'app-no-drag flex h-9 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+
+/** 标题栏面板状态图标：展开时填充窄条区域，收起时保持空心描边（沿用 lucide 的 24x24 线条规格） */
+function PanelStateIcon({
+  side,
+  expanded,
+}: {
+  side: 'left' | 'bottom' | 'right'
+  expanded: boolean
+}) {
+  const divider = side === 'left' ? 'M9 3v18' : side === 'bottom' ? 'M3 15h18' : 'M15 3v18'
+  const fillPath =
+    side === 'left'
+      ? 'M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4V3Z'
+      : side === 'bottom'
+        ? 'M3 15h18v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4Z'
+        : 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4V3Z'
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+      aria-hidden="true"
+    >
+      {expanded && <path d={fillPath} fill="currentColor" stroke="none" />}
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d={divider} />
+    </svg>
+  )
+}
 
 /**
  * 自绘标题栏（窗口为 frame: false）。
@@ -191,7 +225,7 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelLeft className="size-4" />
+            <PanelStateIcon side="left" expanded={sidebarOpen} />
           </button>
           <button
             type="button"
@@ -206,7 +240,7 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelBottom className="size-4" />
+            <PanelStateIcon side="bottom" expanded={panelOpen} />
           </button>
           <button
             type="button"
@@ -221,7 +255,7 @@ export function TitleBar({
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            <PanelRight className="size-4" />
+            <PanelStateIcon side="right" expanded={aiSidebarOpen} />
           </button>
         </div>
         <div className="my-2 w-px shrink-0 bg-border" aria-hidden="true" />
