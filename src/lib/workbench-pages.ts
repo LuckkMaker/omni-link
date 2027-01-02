@@ -37,14 +37,14 @@ export const WORKBENCH_PAGE_META: Record<string, WorkbenchPageMeta> = {
   },
   commander: {
     label: 'Commander',
-    hasPageSidebar: false,
+    hasPageSidebar: true,
     defaultSidebarWidth: 288,
     defaultExpandedSections: ['terminal-control', 'path-convert', 'quick-commands'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,
   },
   rtt: {
     label: 'RTT Viewer',
-    hasPageSidebar: false,
+    hasPageSidebar: true,
     defaultSidebarWidth: 288,
     defaultExpandedSections: ['session', 'target', 'receive', 'send'],
     defaultBottomPanel: DEFAULT_OUTPUT_PANEL,

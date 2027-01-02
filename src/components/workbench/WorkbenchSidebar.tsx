@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ResizeHandle } from '@/components/LogConsole'
 import {
@@ -22,10 +22,12 @@ export interface WorkbenchSidebarSection {
  */
 export function WorkbenchSidebar({
   pageId,
-  sections,
+  sections = [],
+  content,
 }: {
   pageId: string
-  sections: WorkbenchSidebarSection[]
+  sections?: WorkbenchSidebarSection[]
+  content?: ReactNode
 }) {
   const storedWidth = useLayoutStore((s) => getPageSidebarWidth(s, pageId))
   const setPageSidebarWidth = useLayoutStore((s) => s.setPageSidebarWidth)
@@ -57,18 +59,19 @@ export function WorkbenchSidebar({
         style={{ width }}
       >
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {sections.map((section) => (
-            <WorkbenchSection
-              key={section.id}
-              id={section.id}
-              title={section.title}
-              icon={section.icon}
-              expanded={expandedSections.includes(section.id)}
-              onToggle={() => togglePageSidebarSection(pageId, section.id)}
-            >
-              {section.content}
-            </WorkbenchSection>
-          ))}
+          {content ??
+            sections.map((section) => (
+              <WorkbenchSection
+                key={section.id}
+                id={section.id}
+                title={section.title}
+                icon={section.icon}
+                expanded={expandedSections.includes(section.id)}
+                onToggle={() => togglePageSidebarSection(pageId, section.id)}
+              >
+                {section.content}
+              </WorkbenchSection>
+            ))}
         </div>
       </aside>
       <ResizeHandle

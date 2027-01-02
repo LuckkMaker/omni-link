@@ -6,6 +6,7 @@ export interface WorkbenchSectionProps {
   id: string
   title: string
   icon?: LucideIcon
+  badge?: ReactNode
   expanded: boolean
   onToggle: () => void
   children: ReactNode
@@ -20,6 +21,7 @@ export function WorkbenchSection({
   id,
   title,
   icon: Icon,
+  badge,
   expanded,
   onToggle,
   children,
@@ -35,6 +37,9 @@ export function WorkbenchSection({
       >
         {Icon && <Icon className="size-3.5 shrink-0" />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
+        {badge !== undefined && (
+          <span className="shrink-0 text-[10px] text-muted-foreground">{badge}</span>
+        )}
         <ChevronRight
           className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-90')}
         />

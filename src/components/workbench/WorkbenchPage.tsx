@@ -12,7 +12,7 @@ import {
 export interface WorkbenchPageProps {
   pageId: string
   active?: boolean
-  sidebar?: { sections: WorkbenchSidebarSection[] }
+  sidebar?: { sections?: WorkbenchSidebarSection[]; content?: ReactNode }
   bottomTabs?: WorkbenchBottomTab[]
   children: ReactNode
 }
@@ -30,12 +30,18 @@ export function WorkbenchPage({
   children,
 }: WorkbenchPageProps) {
   const pageSidebarOpen = useLayoutStore((s) => s.pageSidebarOpen)
-  const hasSidebar = Boolean(sidebar && sidebar.sections.length > 0)
+  const hasSidebar = Boolean(
+    sidebar && ((sidebar.sections?.length ?? 0) > 0 || sidebar.content)
+  )
 
   return (
     <div className="flex h-full min-h-0 min-w-0">
       {hasSidebar && sidebar && pageSidebarOpen && (
-        <WorkbenchSidebar pageId={pageId} sections={sidebar.sections} />
+        <WorkbenchSidebar
+          pageId={pageId}
+          sections={sidebar.sections}
+          content={sidebar.content}
+        />
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1 overflow-auto">{children}</div>

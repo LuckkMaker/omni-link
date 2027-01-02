@@ -4,7 +4,6 @@ import { ConfigPanel } from './components/ConfigPanel'
 import { InputBar } from './components/InputBar'
 import { RttTabBar } from './components/RttTabBar'
 import { MultiStringDialog } from './components/MultiStringDialog'
-import { ResizeHandle } from '@/components/LogConsole'
 import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { useRecordToFile } from './hooks/useRecordToFile'
 import { useProbeStore } from '@/stores/probe.store'
@@ -13,16 +12,8 @@ import { useUiStore } from '@/stores/ui.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { rttService } from '@/services/rtt.service'
 
-const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
-const SIDEBAR_DEFAULT_WIDTH = 288 // w-72
-
-function getSidebarMaxWidth(): number {
-  return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
-}
-
 export default function RttPage() {
   const terminalRef = useRef<RttTerminalApi | null>(null)
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
   const [showMultiString, setShowMultiString] = useState(false)
 
   const selectedProbe = useProbeStore((s) => {
@@ -126,18 +117,7 @@ export default function RttPage() {
       window.dispatchEvent(new Event('resize'))
     }, 50)
     return () => clearTimeout(timer)
-  }, [sidebarWidth, inputMode])
-
-  const handleSidebarResize = useCallback((delta: number) => {
-    setSidebarWidth((w) => {
-      const next = Math.max(0, Math.min(getSidebarMaxWidth(), w - delta))
-      return next
-    })
-  }, [])
-
-  const handleToggleSidebar = useCallback(() => {
-    setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
-  }, [])
+  }, [inputMode])
 
   /** 获取发送目标 down channel（供 InputBar/MultiStringDialog 使用） */
   const getSendChannel = useCallback(() => {
@@ -147,7 +127,22 @@ export default function RttPage() {
   }, [activeTabId])
 
   return (
-    <WorkbenchPage pageId="rtt">
+    <WorkbenchPage
+      pageId="rtt"
+      sidebar={{
+        content: (
+          <ConfigPanel
+            uid={uid}
+            connected={isConnected}
+            terminalRef={terminalRef}
+            onOpenMultiString={() => setShowMultiString(true)}
+            onToggleDevice={handleToggleDevice}
+            onReset={handleReset}
+            coreState={coreState}
+          />
+        ),
+      }}
+    >
     <div className="flex h-full min-h-0">
       {/* 左侧：终端 + 输入栏 + 日志 */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -188,32 +183,6 @@ export default function RttPage() {
             running={running}
           />
         )}
-      </div>
-
-      {/* 水平拖拽分隔条 */}
-      <ResizeHandle
-        direction="horizontal"
-        onResize={handleSidebarResize}
-        onToggle={handleToggleSidebar}
-        expanded={sidebarWidth > 0}
-      />
-
-      {/* 右侧配置面板（无标题，直接渲染 ConfigPanel） */}
-      <div
-        className={sidebarWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
-        style={sidebarWidth > 0 ? { width: sidebarWidth } : undefined}
-      >
-        <div className="flex-1 overflow-y-auto">
-          <ConfigPanel
-            uid={uid}
-            connected={isConnected}
-            terminalRef={terminalRef}
-            onOpenMultiString={() => setShowMultiString(true)}
-            onToggleDevice={handleToggleDevice}
-            onReset={handleReset}
-            coreState={coreState}
-          />
-        </div>
       </div>
 
       {/* 多字符串对话框 */}

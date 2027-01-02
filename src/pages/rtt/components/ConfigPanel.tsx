@@ -24,6 +24,8 @@ import {
 } from '@/services/rtt.service'
 import { CHECKSUM_OPTIONS, type ChecksumType } from '@/utils/checksum'
 import { cn } from '@/lib/utils'
+import { WorkbenchSection } from '@/components/workbench/WorkbenchSection'
+import { useWorkbenchSectionState } from '@/components/workbench/useWorkbenchSectionState'
 import { SaveFormatDialog } from './SaveFormatDialog'
 import { SendFileButton } from './SendFileButton'
 import { ScanSettingsDialog } from './ScanSettingsDialog'
@@ -482,12 +484,20 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
   const canStart = !!uid && connected && !running && !starting && !showControlBlockDialog
 
   const dataSize = activeTab?.bufferSize ?? 0
+  const sessionSection = useWorkbenchSectionState('rtt', 'session')
+  const targetSection = useWorkbenchSectionState('rtt', 'target')
+  const receiveSection = useWorkbenchSectionState('rtt', 'receive')
+  const sendSection = useWorkbenchSectionState('rtt', 'send')
 
   return (
-    <div className="flex flex-col overflow-y-auto text-xs">
+    <div className="flex w-full flex-col text-xs">
       {/* ① 会话控制：左侧启停按钮，右侧控制块扫描模式（"更多"展开设置） */}
-      <div className="border-b border-border last:border-b-0">
-        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">会话控制</div>
+      <WorkbenchSection
+        id="session"
+        title="会话控制"
+        expanded={sessionSection.expanded}
+        onToggle={sessionSection.toggle}
+      >
         <div className="p-2">
           {/* 与下方"目标设备控制"、"清屏/清空"保持同一列宽（50/50），跨区域对齐 */}
           <div className="grid grid-cols-2 gap-1.5">
@@ -531,11 +541,15 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
             </Button>
           </div>
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ② 目标设备控制 */}
-      <div className="border-b border-border last:border-b-0">
-        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">目标设备控制</div>
+      <WorkbenchSection
+        id="target"
+        title="目标设备控制"
+        expanded={targetSection.expanded}
+        onToggle={targetSection.toggle}
+      >
         <div className="space-y-1.5 p-2">
           {/* [Run/Halt] [Reset]：直接操作 CPU 内核，与 RTT 轮询独立 */}
           <div className="flex gap-1.5">
@@ -566,11 +580,15 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
             </Button>
           </div>
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ③ 接收配置 */}
-      <div className="border-b border-border last:border-b-0">
-        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">接收配置</div>
+      <WorkbenchSection
+        id="receive"
+        title="接收配置"
+        expanded={receiveSection.expanded}
+        onToggle={receiveSection.toggle}
+      >
         <div className="space-y-1 p-2">
 
         {/* 输入模式切换（segmented） */}
@@ -650,11 +668,15 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
           {recordToFile ? '停止接收' : '接收数据到文件'}
         </Button>
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ④ 发送配置 */}
-      <div className="border-b border-border last:border-b-0">
-        <div className="sticky top-0 z-10 border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">发送配置</div>
+      <WorkbenchSection
+        id="send"
+        title="发送配置"
+        expanded={sendSection.expanded}
+        onToggle={sendSection.toggle}
+      >
         <div className="space-y-1 p-2">
 
         {/* HEX 发送 / 回车换行 / 时间戳：2x2 网格 */}
@@ -776,7 +798,7 @@ export function ConfigPanel({ uid, connected, terminalRef, onOpenMultiString, on
           多字符串
         </Button>
         </div>
-      </div>
+      </WorkbenchSection>
 
       <SaveFormatDialog open={showSaveDialog} onOpenChange={setShowSaveDialog} onConfirm={handleSave} dataSize={dataSize} />
       <ScanSettingsDialog
