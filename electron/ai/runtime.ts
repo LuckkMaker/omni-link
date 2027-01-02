@@ -727,6 +727,7 @@ export class AiRuntime {
           baseUrl: config.baseUrl,
           apiKey: config.apiKey,
           model: config.model,
+          sessionId: session.id,
           messages: buildChatContext(session, systemPrompt),
           tools: providerTools.length > 0 ? providerTools : undefined,
           fetchImpl: this.deps.fetchImpl,

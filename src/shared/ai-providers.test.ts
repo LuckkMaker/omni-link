@@ -4,6 +4,7 @@ import {
   AI_PROVIDER_PRESETS,
   getAiProviderModelOptions,
   getAiProviderPreset,
+  isOpenCodeGoBaseUrl,
   matchAiProviderPresetId,
   needsNewAiCredential,
   normalizeAiBaseUrl,
@@ -28,6 +29,9 @@ describe('AI provider presets', () => {
     expect(matchAiProviderPresetId('https://openrouter.ai/api/v1')).toBe('openrouter')
     expect(matchAiProviderPresetId('https://api.moonshot.cn/v1')).toBe('moonshot')
     expect(matchAiProviderPresetId('https://open.bigmodel.cn/api/paas/v4')).toBe('zhipu')
+    expect(matchAiProviderPresetId('https://opencode.ai/inference/go/openai/v1/')).toBe(
+      'opencode-go'
+    )
   })
 
   it('未知地址回退到自定义，未知 id 没有预设', () => {
@@ -64,5 +68,14 @@ describe('AI provider presets', () => {
     expect(needsNewAiCredential(previous, next, false, false)).toBe(false)
     expect(needsNewAiCredential(previous, `${previous}/`, true, false)).toBe(false)
     expect(needsNewAiCredential(previous, previous, true, false)).toBe(false)
+  })
+
+  it('只为 OpenCode Go 的推理路径启用会话请求头', () => {
+    expect(isOpenCodeGoBaseUrl('https://opencode.ai/inference/go/openai/v1')).toBe(true)
+    expect(isOpenCodeGoBaseUrl('https://opencode.ai/inference/go/v1')).toBe(true)
+    expect(isOpenCodeGoBaseUrl('https://opencode.ai/zen/go/v1')).toBe(true)
+    expect(isOpenCodeGoBaseUrl('https://opencode.ai/inference/openai/v1')).toBe(false)
+    expect(isOpenCodeGoBaseUrl('https://api.openai.com/v1')).toBe(false)
+    expect(isOpenCodeGoBaseUrl('not a url')).toBe(false)
   })
 })

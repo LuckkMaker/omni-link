@@ -180,4 +180,59 @@ describe('OpenAI-compatible provider', () => {
     expect(models).toEqual(['a-model', 'b-model'])
     expect(fetchImpl.mock.calls[0][0]).toBe('https://api.example.com/v1/models')
   })
+
+  it('filters non-chat models from the OpenCode Go model list', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: 'glm-5.3-flash', type: 'chat' },
+            { id: 'text-embedding-3-small', type: 'embedding' },
+            { id: 'jev-1.14', type: 'decision' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+    const models = await listProviderModels({
+      baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+      apiKey: 'oc_sk_test',
+      fetchImpl,
+    })
+    expect(models).toEqual(['glm-5.3-flash'])
+  })
+
+  it('sends OpenCode Go the stable session header and identifies this client', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+    )
+    await streamChatCompletion({
+      baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+      apiKey: 'oc_sk_test',
+      model: 'glm-5.3-flash',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: 'hi' }],
+      fetchImpl,
+    })
+    const headers = fetchImpl.mock.calls[0][1]?.headers as Record<string, string>
+    expect(headers['x-opencode-session']).toBe('session-1')
+    expect(headers['user-agent']).toBe('omni-link-ai/1.0')
+    expect(headers.authorization).toBe('Bearer oc_sk_test')
+  })
+
+  it('does not send the OpenCode session header to other providers', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+    )
+    await streamChatCompletion({
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-test',
+      model: 'gpt-4o-mini',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: 'hi' }],
+      fetchImpl,
+    })
+    const headers = fetchImpl.mock.calls[0][1]?.headers as Record<string, string>
+    expect(headers['x-opencode-session']).toBeUndefined()
+  })
 })

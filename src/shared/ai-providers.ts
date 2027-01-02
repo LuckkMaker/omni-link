@@ -51,6 +51,22 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     defaultModel: 'glm-4-plus',
     models: ['glm-4-plus', 'glm-4-flash'],
   },
+  {
+    id: 'opencode-go',
+    label: 'OpenCode Go',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    defaultModel: 'glm-5.3-flash',
+    models: [
+      'glm-5.3-flash',
+      'glm-5.3',
+      'kimi-k3',
+      'deepseek-v4.1-flash',
+      'qwen3.8-max',
+      'claude-haiku-5-5',
+      'gpt-5.6-luna',
+      'minimax-m3',
+    ],
+  },
 ]
 
 export function normalizeAiBaseUrl(baseUrl: string): string {
@@ -91,4 +107,19 @@ export function needsNewAiCredential(
 ): boolean {
   if (!hasConfiguredKey || hasNewKeyInput) return false
   return normalizeAiBaseUrl(previousBaseUrl) !== normalizeAiBaseUrl(nextBaseUrl)
+}
+
+/**
+ * OpenCode Go 的推理接口要求每个会话带稳定的 x-opencode-session 请求头，
+ * 否则请求会被拒绝。兼容新的 /inference/go 路径与旧 /zen/go 别名。
+ */
+export function isOpenCodeGoBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(normalizeAiBaseUrl(baseUrl))
+    if (url.hostname.toLowerCase() !== 'opencode.ai') return false
+    const path = url.pathname.replace(/\/+$/, '').toLowerCase()
+    return path.startsWith('/inference/go/') || path.startsWith('/zen/go/')
+  } catch {
+    return false
+  }
 }
