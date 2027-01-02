@@ -188,7 +188,7 @@ export default function MainLayout() {
         aiSidebarOpen={aiSidebarOpen}
         onToggleAiSidebar={toggleAiSidebar}
       />
-      <div className="flex flex-1 min-h-0 bg-gutter [--background:var(--card)]">
+      <div className="flex flex-1 min-h-0 bg-gutter p-1 [--background:var(--card)]">
         <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setNavSidebarOpen}>
           <Sidebar className="mr-1">
             <SidebarHeader>

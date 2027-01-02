@@ -178,7 +178,7 @@ export function TitleBar({
   }
 
   return (
-    <header className="app-drag flex h-9 shrink-0 select-none items-center border-b border-border bg-background pl-2">
+    <header className="app-drag flex h-9 shrink-0 select-none items-center bg-gutter pl-2">
       <button
         type="button"
         onClick={onToggleNavSidebar}
@@ -188,8 +188,8 @@ export function TitleBar({
         className={cn(
           'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
           navSidebarOpen
-            ? 'bg-accent text-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            ? 'bg-background text-foreground dark:bg-accent'
+            : 'text-muted-foreground hover:bg-background/70 hover:text-foreground dark:hover:bg-accent'
         )}
       >
         <PanelStateIcon side="left" expanded={navSidebarOpen} />
@@ -253,8 +253,8 @@ export function TitleBar({
               !pageSidebarAvailable
                 ? 'cursor-not-allowed text-muted-foreground opacity-40'
                 : pageSidebarOpen
-                  ? 'bg-accent text-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                  ? 'bg-background text-foreground dark:bg-accent'
+                  : 'text-muted-foreground hover:bg-background/70 hover:text-foreground dark:hover:bg-accent'
             )}
           >
             <PanelStateIcon side="left" expanded={pageSidebarOpen && pageSidebarAvailable} />
@@ -268,8 +268,8 @@ export function TitleBar({
             className={cn(
               'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
               panelOpen
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                ? 'bg-background text-foreground dark:bg-accent'
+                : 'text-muted-foreground hover:bg-background/70 hover:text-foreground dark:hover:bg-accent'
             )}
           >
             <PanelStateIcon side="bottom" expanded={panelOpen} />
@@ -283,8 +283,8 @@ export function TitleBar({
             className={cn(
               'app-no-drag flex size-7 items-center justify-center rounded-md transition-colors',
               aiSidebarOpen
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                ? 'bg-background text-foreground dark:bg-accent'
+                : 'text-muted-foreground hover:bg-background/70 hover:text-foreground dark:hover:bg-accent'
             )}
           >
             <PanelStateIcon side="right" expanded={aiSidebarOpen} />

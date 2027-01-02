@@ -13,8 +13,8 @@
 
 | Token | 浅色 HEX | 用途 |
 |-------|----------|------|
-| `--background` | `#fafafa` | 页面 / 标题栏基础背景 |
-| `--workbench-gutter` | `#ededed` | 工作区面板间隙（中性浅灰分隔条） |
+| `--background` | `#fafafa` | 页面 / 弹层基础背景 |
+| `--workbench-gutter` | `#ededed` | 浅色工作区画布（顶部栏、状态栏、面板间隙统一底色） |
 | `--foreground` | `#0a0a0a` | 主文字色 |
 | `--card` | `#ffffff` | 工作区面板 / 卡片表面 |
 | `--popover` | `#ffffff` | 弹窗/下拉表面 |
@@ -26,9 +26,8 @@
 | `--destructive` | `#ef4444` | 危险/错误色 |
 | `--border` / `--input` | `#e8e8ec` | 边框色 |
 | `--sidebar` | `#ffffff` | 左侧栏（白底） |
-| `--statusbar` | `#ffffff` | 底部状态栏（中性面） |
+| `--statusbar` | `#ededed` | 底部状态栏（与浅色工作区画布一致） |
 | `--statusbar-foreground` | `#6b6b6b` | 状态栏文字 |
-| `--statusbar-border` | `#e8e8ec` | 状态栏上边框 |
 
 **规则**：语义色必须使用 token 类名（`bg-primary`、`text-muted-foreground`、`border-border` 等），禁止硬编码。
 
@@ -60,7 +59,7 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 浅色工作区（标题栏与状态栏之间）以 `--workbench-gutter` 中性浅灰为画布，各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间留 **4px** 间隙形成分隔条；不使用带蓝调的灰。标题栏和状态栏保持现有底色与 1px 边框不变。暗色工作区间隙使用对应暗色 token。
+- 浅色工作区以 `--workbench-gutter` 中性浅灰为画布；顶部标题栏、底部状态栏与工作区画布使用同一底色，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间以及面板与标题栏、状态栏、窗口左右边缘之间留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙使用对应暗色 token。
 - 禁止在组件里硬编码纯黑/纯白；浅色面板统一 `--card`（`#ffffff`）、工作区画布/间隔统一 `--workbench-gutter`（`#ededed`），暗色使用对应 token。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
 - 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
@@ -89,8 +88,8 @@
 ### 2.2 边框规则
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
-- 分区线：`border-b border-border`（顶栏底）、`border-t border-border`（底栏顶）、`border-r border-border`（侧边栏右）
-- **工作台区域分隔**：标题栏与状态栏保持现有 1px 边框；两者之间的工作区画布使用 `--workbench-gutter`，全局导航、页面视图栏、主内容、底部面板、AI 侧栏之间留 **4px** 间隙作为实心浅灰分隔条（拖拽条透明覆盖在间隙上，hover 才显示提示），不再使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
+- 分区线：`border-b border-border`（面板内标题/Section）、`border-r border-border`（面板内列分隔）
+- **工作台区域分隔**：标题栏、状态栏与工作区画布统一使用 `--workbench-gutter`，标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
@@ -206,7 +205,7 @@ StatusBar
 ```tsx
 <div className="flex h-screen w-full flex-col">
   <TitleBar ... />
-  <div className="flex flex-1 min-h-0 bg-gutter [--background:var(--card)]">
+  <div className="flex flex-1 min-h-0 bg-gutter p-1 [--background:var(--card)]">
     <SidebarProvider>...</SidebarProvider>          {/* 默认 56px 窄图标栏 */}
     <main className="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">...</main>
     <AiSidebar />                                  {/* 默认隐藏 */}
@@ -217,7 +216,8 @@ StatusBar
 ```
 
 - 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠。
-- 工作区画布使用 `bg-gutter`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，面板之间通过 4px 间隙（`ResizeHandle` / 导航 `mr-1`）形成浅灰分隔条；标题栏和状态栏保持原样式。
+- 工作区画布使用 `bg-gutter p-1`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 内边距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏与画布同为 `--workbench-gutter` 底色且无分隔线。
+- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：仅激活项使用浅色圆角底（浅色主题 `bg-background` / `#fafafa`，暗色 `bg-accent`），未激活透明，悬停显示浅底；图标用深色/填充状态表达开关。
 - 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
 - 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
 - Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。
@@ -266,9 +266,9 @@ StatusBar
 ### 6.5 AI 侧栏与工具确认（独立右栏）
 
 - **位置与默认值**：AI 侧栏是 `MainLayout` 最外层右列（`<main>` 之后的兄弟列），**默认隐藏**，通过标题栏 AI 侧栏按钮或 `Ctrl+Alt+B` 切换；关闭时保持挂载、不占宽度。它是页面右侧唯一的栏；页面配置/检查器统一在左侧视图栏，底部由多 tab 面板承载，AI 侧栏的开关与宽度不影响页面视图栏和底部面板状态。
-- **头部**：`border-b border-border`，标题 `text-xs font-medium text-muted-foreground`，操作按钮为 `size-7` 图标按钮；历史会话列表位于头部下方，项 `rounded-md px-2 py-1 text-xs`，选中 `bg-accent text-foreground`。
+- **头部**：无底部 `border`（与内容区连续），标题 `text-xs font-medium text-muted-foreground`，操作按钮为 `size-7` 图标按钮；历史会话列表位于头部下方，项 `rounded-md px-2 py-1 text-xs`，选中 `bg-accent text-foreground`。
 - **消息区**：`min-h-0 flex-1 overflow-y-auto`；用户消息靠右 `bg-primary/10 rounded-md px-3 py-2 text-sm`；助手消息靠左使用 `size-3.5` 图标 + 轻量 Markdown（仅文本/行内代码/围栏代码块，禁止 `dangerouslySetInnerHTML`）；空状态居中 `opacity-40` 图标 + `text-xs` 引导。
-- **输入区**：底部 `border-t border-border p-2`，外框 `rounded-md border border-input bg-background`，聚焦 `focus-within:border-primary`；发送/停止按钮 `h-7 px-2 text-xs`；模型选择为紧凑控件（`text-[11px]`）。Enter 发送、Shift+Enter 换行，输入法组合态不发送。
+- **输入区**：外层无顶部 `border`（与内容区连续）仅 `p-2`，外框 `rounded-md border border-input bg-background`，聚焦 `focus-within:border-primary`；发送/停止按钮 `h-7 px-2 text-xs`；模型选择为紧凑控件（`text-[11px]`）。Enter 发送、Shift+Enter 换行，输入法组合态不发送。
 - **工具调用卡片**：`rounded-md border border-border bg-muted/20 px-2 py-1.5`，工具名 `text-xs font-medium`，状态 `text-[11px]`；失败/拒绝用 `text-destructive` + 图标；结果 `pre` 为等宽 `text-[11px]` 可滚动。
 - **破坏性工具确认**：应用级 `Dialog`（挂在 `MainLayout` 根，不在 AI 侧栏内），展示工具名、参数摘要、目标与风险；拒绝/关闭/超时/无确认 UI 一律不执行；确认按钮用 `variant="destructive"`，不得用普通提示或 toast 代替。
 - **边界**：颜色/圆角/图标/通知沿用本文件第 1–5 节与 `useNotificationStore`；交互参考 VS Code 右侧聊天，但不使用 VS Code 色板、组件或 WebView。

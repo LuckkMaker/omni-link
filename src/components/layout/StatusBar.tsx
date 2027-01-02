@@ -287,7 +287,7 @@ export function StatusBar() {
   }
 
   return (
-    <div className="flex h-6 items-center justify-between border-t border-statusbar-border bg-statusbar px-1 text-xs text-statusbar-foreground select-none shrink-0">
+    <div className="flex h-6 items-center justify-between bg-statusbar px-1 text-xs text-statusbar-foreground select-none shrink-0">
       {/* 左侧：目标设备连接状态（最前） + 接口/速度 + RTT 统计（紧凑内联） */}
       <div className="flex items-center gap-0.5">
         {activeKind === 'esp' ? (

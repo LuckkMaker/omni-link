@@ -48,9 +48,8 @@
     --sidebar-ring: 221.2 83.2% 53.3%;
 
     /* 底部状态栏：中性面 + 蓝色连接点，不铺主色 */
-    --statusbar: 0 0% 100%;
+    --statusbar: 0 0% 93%;
     --statusbar-foreground: 0 0% 42%;
-    --statusbar-border: 240 10% 92%;
     color-scheme: light;
   }
 
@@ -86,9 +85,8 @@
     --sidebar-border: 0 0% 15%;
     --sidebar-ring: 217 91% 60%;
 
-    --statusbar: 0 0% 6%;
+    --statusbar: 0 0% 4%;
     --statusbar-foreground: 0 0% 64%;
-    --statusbar-border: 0 0% 15%;
     color-scheme: dark;
   }
 }

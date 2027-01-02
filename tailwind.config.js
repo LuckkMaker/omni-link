@@ -36,8 +36,7 @@ module.exports = {
         card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
         statusbar: {
           DEFAULT: 'hsl(var(--statusbar))',
-          foreground: 'hsl(var(--statusbar-foreground))',
-          border: 'hsl(var(--statusbar-border))'
+          foreground: 'hsl(var(--statusbar-foreground))'
         },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar))',
