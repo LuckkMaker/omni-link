@@ -1,4 +1,5 @@
 import type { AiToolCall, AiToolRisk } from '../../src/shared/ai'
+import { isOpenCodeGoBaseUrl } from '../../src/shared/ai-providers'
 import { AiAppError } from './errors'
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -22,6 +23,8 @@ export interface ProviderChatRequest {
   baseUrl: string
   apiKey: string
   model: string
+  /** 会话 id；OpenCode Go 用它作为稳定的 x-opencode-session 请求头 */
+  sessionId?: string
   messages: ProviderMessage[]
   tools?: ProviderToolDefinition[]
   signal?: AbortSignal
@@ -37,6 +40,7 @@ export interface ProviderChatResult {
 }
 
 const DEFAULT_TIMEOUT_MS = 120000
+const CLIENT_USER_AGENT = 'omni-link-ai/1.0'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -183,13 +187,18 @@ export async function streamChatCompletion(request: ProviderChatRequest): Promis
         },
       }))
     }
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+      authorization: `Bearer ${request.apiKey}`,
+      'user-agent': CLIENT_USER_AGENT,
+    }
+    if (request.sessionId && isOpenCodeGoBaseUrl(request.baseUrl)) {
+      headers['x-opencode-session'] = request.sessionId
+    }
     const response = await fetchImpl(buildApiUrl(request.baseUrl, '/chat/completions'), {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'text/event-stream',
-        authorization: `Bearer ${request.apiKey}`,
-      },
+      headers,
       body: JSON.stringify(body),
       signal: context.controller.signal,
     })
@@ -284,7 +293,11 @@ export async function listProviderModels(options: {
   try {
     const response = await fetchImpl(buildApiUrl(options.baseUrl, '/models'), {
       method: 'GET',
-      headers: { accept: 'application/json', authorization: `Bearer ${options.apiKey}` },
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${options.apiKey}`,
+        'user-agent': CLIENT_USER_AGENT,
+      },
       signal: context.controller.signal,
     })
     if (!response.ok) throw await readHttpError(response)
@@ -298,6 +311,8 @@ export async function listProviderModels(options: {
       throw new AiAppError('protocol', 'provider 模型列表格式无效')
     }
     const ids = parsed.data
+      // OpenCode Go 的 /models 同时返回 embedding / decision 模型；这些不能用于对话
+      .filter((item) => !isRecord(item) || item.type === undefined || item.type === 'chat')
       .map((item) => (isRecord(item) && typeof item.id === 'string' ? item.id.trim() : ''))
       .filter((id) => id.length > 0)
     return Array.from(new Set(ids)).sort((a, b) => a.localeCompare(b))

@@ -10,6 +10,7 @@ import {
   type AiSession,
   type AiToolConfirmationRequest,
 } from '@shared/ai'
+import { normalizeAiBaseUrl } from '@shared/ai-providers'
 import { useNotificationStore } from './notification.store'
 
 interface AiState {
@@ -201,10 +202,14 @@ export const useAiStore = create<AiState>((set, get) => ({
         reportError(result.error, '保存 AI 设置失败')
         return result.error
       }
+      const baseUrlChanged =
+        normalizeAiBaseUrl(result.snapshot.settings.baseUrl) !==
+        normalizeAiBaseUrl(get().settings.baseUrl)
       set({
         settings: result.snapshot.settings,
         credential: result.snapshot.credential,
         lastError: null,
+        ...(baseUrlChanged ? { models: [], modelsError: null } : {}),
       })
       return null
     } catch (error) {
