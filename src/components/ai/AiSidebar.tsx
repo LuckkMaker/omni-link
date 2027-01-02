@@ -79,7 +79,6 @@ export function AiSidebar() {
   const open = useLayoutStore((s) => s.aiSidebarOpen)
   const storedWidth = useLayoutStore((s) => s.aiSidebarWidth)
   const setAiSidebarWidth = useLayoutStore((s) => s.setAiSidebarWidth)
-  const toggleAiSidebar = useLayoutStore((s) => s.toggleAiSidebar)
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth
   )
@@ -220,8 +219,6 @@ export function AiSidebar() {
         <ResizeHandle
           direction="horizontal"
           onResize={handleResize}
-          onToggle={toggleAiSidebar}
-          expanded
         />
       )}
       <aside

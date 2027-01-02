@@ -55,7 +55,7 @@ StatusBar
 | 右上角第 2 个 | `[面板]` | 当前页面底部多 tab 面板 | 按页面默认（见映射） | 沿用 `Ctrl+J` |
 | 右上角第 3 个 | `[AI 侧栏]` | AI 侧栏 | 隐藏 | 沿用 `Ctrl+Alt+B`，行为不变 |
 
-- 页面左侧视图栏暂不新增全局快捷键；通过右上角 `[主侧栏]` 按钮或点击拖拽条双击切换。
+- 页面左侧视图栏暂不新增全局快捷键；通过右上角 `[主侧栏]` 按钮切换；拖拽条只用于调宽，双击不执行折叠/恢复（后续按用户要求移除双击功能）。
 - 恢复的导航栏开关按钮与右侧三按钮使用一致的展开/收起图标语义与 `aria-pressed`/`aria-label`。
 
 ## 3. 状态契约（布局 store）
@@ -80,9 +80,9 @@ StatusBar
 新增 `src/components/workbench/`：
 
 - `WorkbenchPage`：页面工作区框架；接收 `pageId`、`sidebar`（可选配置/内容）、`bottomTabs`（页面额外 tab）、`active`（keep-alive 页面判断用），渲染 `WorkbenchSidebar + 主内容列 + WorkbenchBottomPanel`。
-- `WorkbenchSidebar`：页面左侧视图栏，宽度/折叠状态来自 layout store；右侧 `ResizeHandle` 拖拽调宽、双击折叠/恢复；支持 `sections` 配置或自定义 `content`（页面内用 `WorkbenchSection` + `useWorkbenchSectionState` 同步状态）。
+- `WorkbenchSidebar`：页面左侧视图栏，宽度/折叠状态来自 layout store；右侧 `ResizeHandle` 只用于拖拽调宽（双击不折叠）；支持 `sections` 配置或自定义 `content`（页面内用 `WorkbenchSection` + `useWorkbenchSectionState` 同步状态）。
 - `WorkbenchSection`：单个分组（图标/标题/chevron/内容）；默认原位折叠，多分组独立展开，内容折叠时 `hidden` 但保持挂载；支持 `fill` 让最后一个展开分组占满剩余高度；标题样式沿用本仓 Section 规范。
-- `WorkbenchBottomPanel`：底部 tab 栏 + 内容区 + 顶部 `ResizeHandle`；内置 `输出` tab，页面传入额外 tab（`id/label/icon/content`）；当前 tab 内容显示，其他 tab `hidden` 但保持挂载；高度/开关/选中 tab 按 `pageId` 从 store 读取；展开/收起由右上角 `[面板]`、`Ctrl+J` 与拖拽条双击控制。
+- `WorkbenchBottomPanel`：底部 tab 栏 + 内容区 + 顶部 `ResizeHandle`；内置 `输出` tab，页面传入额外 tab（`id/label/icon/content`）；当前 tab 内容显示，其他 tab `hidden` 但保持挂载；高度/开关/选中 tab 按 `pageId` 从 store 读取；展开/收起由右上角 `[面板]` 或 `Ctrl+J` 控制，拖拽条只调高（双击不折叠）。
 - `OutputPanel`（或重构 `GlobalLogConsole`）：展示全局日志；可见文案由“日志”改为“输出”；保留来源筛选、显示调试日志、清空、滚动与现有复制等行为；数据仍来自全局 `log.store`，不按页面复制日志。
 
 页面接入方式（本地页面帧，不使用 portal/全局注册表）：
@@ -169,3 +169,4 @@ StatusBar
 | 实施分支 | `feat/vscode-workbench-layout`（独立 worktree，基于 `b5cf05b`；步骤 01–07 分步提交；PR 不自动合并） |
 | 实施状态 | 步骤 01–07 已完成并验证；真实硬件业务验收待设备；计划文档随实现分支提交 |
 | 后续调整（2027-01-02） | 按用户要求，所有带左侧视图栏的页面默认宽度统一为 288px（`DEFAULT_PAGE_SIDEBAR_WIDTH`）；手动拖拽后的宽度仍按 `pageId` 独立保存。验证：`typecheck`、27 文件 / 132 测试、`build` 通过；Electron 实测 Zone/Flash/Commander/RTT/Monitor 默认均 288px，Zone 自定义宽度后切到 Monitor 仍为 288px，900×600 无溢出；ESP 页面默认值由元数据测试覆盖 |
+| 后续交互与默认配色（2027-01-02） | 移除页面左侧视图栏、底部面板、AI 侧栏拖拽条的双击隐藏/展开功能，仅保留拖拽调宽；终端默认色系保持 One，旧版仅存的默认值 `slate-light` 不再通过迁移覆盖 One（旧版其他显式主题选择仍保留）。验证：`typecheck`、28 文件 / 135 测试、`build` 通过；Electron 验证三类拖拽条双击后不改变显隐与尺寸，标题栏/快捷键仍可切换，终端默认和旧默认值迁移均显示 One |

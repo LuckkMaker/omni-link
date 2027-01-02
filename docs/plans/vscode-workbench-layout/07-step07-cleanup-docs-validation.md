@@ -46,7 +46,7 @@
 
 - [x] 全局导航：默认窄图标栏（折叠）；`[应用]` 左侧开关按钮可展开/折叠；展开/折叠图标状态正确；`Ctrl+B` 同步；设备连接/断开不再自动切换。
 - [x] 页面视图栏：默认展开；`[主侧栏]` 状态/图标同步；按页面独立宽度/展开分组；分组原位折叠、多展开；Tools/Settings 上 `[主侧栏]` 置灰禁用。
-- [x] 底部面板：`输出`（原日志）可见可用；页面 tabs 与默认状态符合确认表；`[面板]`/`Ctrl+J`/拖拽/双击正常；tab 切换保持状态；无重复底部面板。
+- [x] 底部面板：`输出`（原日志）可见可用；页面 tabs 与默认状态符合确认表；`[面板]`/`Ctrl+J`/拖拽正常（双击折叠已按后续用户要求移除）；tab 切换保持状态；无重复底部面板。
 - [x] 逐页：Flash ARM/ESP、Commander、RTT、Monitor、Zone ARM/ESP、Tools（Fault/Map/Number/Checksum）、Settings，默认布局与新结构一致；无旧右侧配置栏/InspectorDock。
 - [x] keep-alive：Zone/ESP Zone/Commander 切换页面再回来，终端/源码/调试/配置/底部 tab 状态保持。
 - [x] 窗口/主题：1200×800 与 900×600 无溢出/关键操作不遮挡；浅色/暗色对比正常。
@@ -72,3 +72,4 @@
 | 文档更新 | 更新 `docs/rule/ui-rules.md`（§6.1 顶层布局、§6.4 左栏/底部面板规范、§6.5 AI 侧栏、§7.4 WorkbenchSection、检查清单）；`docs/tech/architecture.md` 增加工作台布局与结构；`AGENTS.md` 更新 UI 规则；`README.md`、`docs/tech/modules.md`、`docs/guide/{monitor,rtt-viewer,flash}.md` 更新布局描述；本计划 README 与各步骤记录/状态已更新 |
 | 清理/Git 状态 | 删除 layout store 旧 `sidebarOpen/logOpen/logHeight` 字段、action 与读取/持久化逻辑，重命名 `BOTTOM_PANEL_DEFAULT_HEIGHT`/`clampBottomPanelHeight` 并更新测试；清理 `CommandSidebar` 未使用 imports、`REF_*` 常量与旧拖拽；清理页面残留旧 dock 代码/状态、全局日志区过时注释与 ResizeHandle 文案；历史计划目录保持原文；工作分支 `feat/vscode-workbench-layout` 分步提交，计划文档随实现分支携带（未单独 PR），feature 分支 PR/合并按 git-workflow 后续处理、不自动合并 |
 | 后续统一默认宽度（2027-01-02） | 用户要求各页左侧视图默认宽度一致：新增 `DEFAULT_PAGE_SIDEBAR_WIDTH = 288`，用于 Flash ARM/ESP、Commander、RTT、Monitor、Zone ARM/ESP；`npm run typecheck`、27 文件 / 132 测试、`npm run build` 通过；Electron 实测各页默认均 288px，Zone 拖拽后的自定义宽度独立保存且不影响 Monitor 默认 288px，900×600 无横向溢出 |
+| 后续交互与默认配色（2027-01-02） | 用户要求移除主侧栏、底部面板、AI 侧栏拖拽条的双击隐藏功能，并让终端配色默认 One：移除 `ResizeHandle` 的 `onToggle/expanded` 与双击处理（三类拖拽条只调尺寸）；忽略旧版 `slate-light` 默认值的迁移覆盖，保留其他旧版显式主题选择；补充 `terminal-themes.test.ts`；`typecheck`、28 文件 / 135 测试、`build` 通过；Electron 验证双击三类拖拽条不改变显隐、标题栏与快捷键仍正常、终端默认/旧默认值迁移均显示 One |

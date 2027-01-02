@@ -61,7 +61,7 @@
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
 - 禁止纯黑 `#000` 与纯白 `#fff` 作为大面积文字/背景。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
-- 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），随界面明暗自动匹配；无浅色版的色系在浅色界面回退 Slate Light。
+- 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
 
 ---
 
@@ -239,7 +239,7 @@ StatusBar
 
 #### 页面左侧视图栏
 
-- 通过 `WorkbenchPage` 的 `sidebar` 传入 `sections` 或自定义 `content`；宽度/展开状态由 `layout.store` 按 `pageId` 持久化，默认展开；右侧 `ResizeHandle` 拖拽调宽、双击折叠/恢复页面视图栏。
+- 通过 `WorkbenchPage` 的 `sidebar` 传入 `sections` 或自定义 `content`；宽度/展开状态由 `layout.store` 按 `pageId` 持久化，默认展开；右侧 `ResizeHandle` 只负责拖拽调宽，**不支持双击折叠/恢复**；折叠/恢复由标题栏 `[主侧栏]` 按钮控制。
 - 分组统一使用 `WorkbenchSection`：标题行包含图标、标题、折叠箭头；**原位折叠**，多个分组可同时展开，折叠时内容保持挂载（`hidden`，不卸载）。分组固定顺序与默认展开项见 `src/lib/workbench-pages.ts` 和计划 §5。
 - 页面视图栏的 Section 标题使用 `WorkbenchSection` 的统一 `text-xs font-medium text-muted-foreground` 样式；Section 之间用 `border-b border-border last:border-b-0`，**禁止用 `<Separator />` 分隔 Section**，禁止用 `<Label>` 当分区标题。
 - 面板内较长的列表/检查器可在 Section 内独立滚动；需要占满剩余高度的最后一个分组给 `WorkbenchSection` 传 `fill`，内部使用 `min-h-0 flex-1` 保证滚动。
@@ -249,6 +249,7 @@ StatusBar
 
 - 所有页面都通过 `WorkbenchPage` 接入 `WorkbenchBottomPanel`；`输出` 是内置 tab（原全局日志），页面额外 tabs 以 `{ id, label, icon, content }[]` 传入。
 - 底部面板的 `open / height / activeTab` 按 `pageId` 独立持久化，高度最大为视口一半；各 tab 内容切换时保持挂载（`hidden`），`输出` 仅在当前活跃页面渲染。
+- 底部面板、页面左侧视图栏、AI 侧栏的拖拽条都只用于尺寸调整，不响应双击隐藏/展开；显隐由各自的标题栏按钮或快捷键控制。
 - 现有默认：Flash/Commander/RTT/Tools/Settings 底部折叠；Monitor 默认打开 `Watch`（约 180px）；Zone / ESP Zone 默认打开 `Console`（约 220px），并包含输出、Console、Call Stack、Watch、Memory、BreakPoints。
 - 页面内的 `onShowMemory` 等跨面板跳转使用 `setBottomPanelTab(pageId, tabId)`，不要在页面内另建底部 dock。
 

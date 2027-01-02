@@ -31,7 +31,6 @@ export function WorkbenchSidebar({
 }) {
   const storedWidth = useLayoutStore((s) => getPageSidebarWidth(s, pageId))
   const setPageSidebarWidth = useLayoutStore((s) => s.setPageSidebarWidth)
-  const togglePageSidebar = useLayoutStore((s) => s.togglePageSidebar)
   const expandedSections = useLayoutStore((s) => getPageSidebarSections(s, pageId))
   const togglePageSidebarSection = useLayoutStore((s) => s.togglePageSidebarSection)
   const [viewportWidth, setViewportWidth] = useState(() =>
@@ -77,8 +76,6 @@ export function WorkbenchSidebar({
       <ResizeHandle
         direction="horizontal"
         onResize={handleResize}
-        onToggle={togglePageSidebar}
-        expanded
       />
     </>
   )

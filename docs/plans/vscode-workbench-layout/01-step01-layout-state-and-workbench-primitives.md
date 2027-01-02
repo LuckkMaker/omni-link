@@ -99,7 +99,7 @@ export type WorkbenchPageId =
   - 不持有页面业务状态；只读 layout store 的开关/宽度/底部状态。
 - **`WorkbenchSidebar`**
   - 读 `pageSidebarOpen` 与该页面宽度/展开分组；页面无 sidebar 配置或 `pageSidebarOpen=false` 时不渲染（宽度 0，不显示把手），避免默认状态多出一条拖拽条。
-  - tip: 使用现有 `ResizeHandle`，`direction="horizontal"`，把手在侧栏右侧，拖动方向与左栏宽度匹配（向右拖变宽）；双击切换 `pageSidebarOpen`。
+- tip: 使用现有 `ResizeHandle`，`direction="horizontal"`，把手在侧栏右侧，拖动方向与左栏宽度匹配（向右拖变宽）；双击切换 `pageSidebarOpen`（后续已按用户要求移除双击，仅保留拖拽调宽）。
   - 内容竖向滚动；分组依次原位渲染。
 - **`WorkbenchSection`**
   - props：`id`、`title`、`icon?`、`expanded`、`onToggle`、`children`。
@@ -110,8 +110,8 @@ export type WorkbenchPageId =
   - 内置 `Output` tab（id `output`，label `输出`，图标可用 `Terminal`/`FileText` 等 lucide 图标），页面额外 tabs 附加在后。
   - Tab 栏：标签 `text-xs`，激活态使用 `border-b-2 border-primary` / `bg-accent` 等本仓现有 tab 风格（实现时以现有 zone tab / Commander tab 为参照统一）。
   - 内容：全部 tab 内容挂载，仅激活项显示；`Output` 仅在当前页面活跃时挂载（避免常驻隐藏页面重复渲染日志）。
-  - 顶部 `ResizeHandle`（`direction="vertical"`，位于 tab 栏/内容上方或页面底部；具体与现有底部日志分隔条一致），拖动调整高度，双击折叠/恢复。
-  - 读写 `bottomPanels[pageId]`；当 `open=false` 时整体隐藏（不显示把手），由标题栏按钮/快捷键/双击打开。
+- 顶部 `ResizeHandle`（`direction="vertical"`，位于 tab 栏/内容上方或页面底部；具体与现有底部日志分隔条一致），拖动调整高度；双击折叠/恢复已在后续按用户要求移除。
+- 读写 `bottomPanels[pageId]`；当 `open=false` 时整体隐藏（不显示把手），由标题栏按钮/快捷键打开。
 - **`OutputPanel`**
   - 复用 `GlobalLogConsole` 的日志筛选/调试开关/清空能力；可见标题由“日志”改为“输出”。
   - 数据来自全局 `log.store`，不复制日志；不改变其他日志消费者。

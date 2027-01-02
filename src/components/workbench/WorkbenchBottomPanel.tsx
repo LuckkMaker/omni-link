@@ -35,7 +35,6 @@ export function WorkbenchBottomPanel({
   active?: boolean
 }) {
   const panel = useLayoutStore((s) => getBottomPanelState(s, pageId))
-  const toggleBottomPanel = useLayoutStore((s) => s.toggleBottomPanel)
   const setBottomPanelHeight = useLayoutStore((s) => s.setBottomPanelHeight)
   const setBottomPanelTab = useLayoutStore((s) => s.setBottomPanelTab)
   const pageTabs = tabs.filter((tab) => tab.id !== 'output')
@@ -57,8 +56,6 @@ export function WorkbenchBottomPanel({
         <ResizeHandle
           direction="vertical"
           onResize={handleResize}
-          onToggle={() => toggleBottomPanel(pageId)}
-          expanded
         />
       )}
       <div
