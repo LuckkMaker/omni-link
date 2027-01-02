@@ -176,7 +176,7 @@ export default function MainLayout() {
   const settingsStart = visibleNavItems.length - 1
 
   return (
-    <div className="flex h-screen w-full flex-col">
+    <div className="flex h-screen w-full flex-col bg-gutter p-1">
       <TitleBar
         navSidebarOpen={navSidebarOpen}
         onToggleNavSidebar={toggleNavSidebar}
@@ -188,7 +188,7 @@ export default function MainLayout() {
         aiSidebarOpen={aiSidebarOpen}
         onToggleAiSidebar={toggleAiSidebar}
       />
-      <div className="flex flex-1 min-h-0 bg-gutter p-1 [--background:var(--card)]">
+      <div className="mt-1 flex flex-1 min-h-0 [--background:var(--card)]">
         <SidebarProvider open={effectiveSidebarOpen} onOpenChange={setNavSidebarOpen}>
           <Sidebar className="mr-1">
             <SidebarHeader>

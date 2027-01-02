@@ -59,7 +59,7 @@
 - `src/index.html` 的内联脚本在首屏前 toggle `html.dark`，`src/main.tsx` 再同步 store 并监听系统变化。
 - 主色只用于交互（按钮、激活、焦点、链接），不铺大面积装饰面。
 - 静态元素不使用阴影，靠页面/卡片/浮层三级表面 + 1px 边框表达层次。
-- 浅色工作区以 `--workbench-gutter`（`#ededed`）中性浅灰为画布；顶部标题栏、底部状态栏使用 `--workbench-chrome`（`#f5f5f5`，比画布略浅）形成轻微差异，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`，面板之间以及面板与标题栏、状态栏、窗口左右边缘之间留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙/栏位使用对应暗色 token。
+- 浅色工作区以 `--workbench-gutter`（`#ededed`）中性浅灰为画布；顶部标题栏、底部状态栏使用 `--workbench-chrome`（`#f5f5f5`，比画布略浅）形成轻微差异，且标题栏/状态栏不使用 1px 分隔线。各工作区面板使用 `--card` 白色 + `rounded-md`；标题栏与状态栏自身也为 `rounded-md`，根容器 `p-1`、工作区与状态栏 `mt-1`，因此面板之间以及面板与标题栏、状态栏、窗口左右边缘之间都留 **4px** 间隙；不使用带蓝调的灰。暗色工作区间隙/栏位使用对应暗色 token。
 - 禁止在组件里硬编码纯黑/纯白；浅色面板统一 `--card`（`#ffffff`）、工作区画布/间隔统一 `--workbench-gutter`（`#ededed`），暗色使用对应 token。
 - 任何硬编码状态色必须同时提供 `dark:` 变体（如 `text-sky-700 dark:text-sky-300`）。
 - 终端配色按色系选择（Slate / Solarized / One / Dracula / Monokai / Campbell），**默认色系为 One**，随界面明暗自动匹配（One Light / One Dark）；无浅色版的色系在浅色界面回退 Slate Light。
@@ -72,7 +72,7 @@
 
 | 类 | 用途 |
 |----|------|
-| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器、工作区级面板（全局导航 / 页面视图栏 / 主内容 / 底部面板 / AI 侧栏） |
+| `rounded-md` | **默认圆角**（6px）：按钮、输入框、下拉项、小容器、工作区级面板（全局导航 / 页面视图栏 / 主内容 / 底部面板 / AI 侧栏）以及标题栏 / 状态栏 |
 | `rounded-xl` | Card 组件、Dialog 内容区（12px） |
 | `rounded` | 小按钮组、logo 框 |
 | `rounded-sm` | dropdown item、select item（subtle） |
@@ -80,7 +80,7 @@
 | **无圆角** | 表格单元格、表头、HexViewer 网格、面板内部 Section |
 
 **关键规则**：
-- **工作区级面板**使用 `rounded-md`，之间留 4px 圆角间隙；**面板内部 Section、表格等**保持直角，用 `border` 分隔
+- **工作区级面板、标题栏、状态栏**使用 `rounded-md`，彼此及窗口边缘之间留 4px 圆角间隙；**面板内部 Section、表格等**保持直角，用 `border` 分隔
 - **交互元素**（按钮、输入框、下拉）使用 `rounded-md`
 - **Card / Dialog** 使用 `rounded-xl`（12px），与 Genesis 规范一致
 - **不要混用**：同一层级的面板必须统一圆角风格
@@ -89,7 +89,7 @@
 
 - 全局默认：`* { @apply border-border }`，所有元素 border 颜色统一
 - 分区线：`border-b border-border`（面板内标题/Section）、`border-r border-border`（面板内列分隔）
-- **工作台区域分隔**：标题栏与底部状态栏使用 `--workbench-chrome`（比 `--workbench-gutter` 画布略浅），标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
+- **工作台区域分隔**：标题栏与底部状态栏使用 `--workbench-chrome`（比 `--workbench-gutter` 画布略浅）且自身为 `rounded-md`；标题栏无底边、状态栏无顶边；全局导航、页面视图栏、主内容、底部面板、AI 侧栏以及标题栏/状态栏四周及彼此之间留 **4px** 间隙作为画布透出的浅灰分隔（拖拽条透明覆盖在间隙上，hover 才显示提示），不使用 1px `border`。浅色间隙为中性 `#ededed`，不要带蓝调。
 - 淡分隔：`border-b border-border/50 last:border-b-0`（列表项之间）
 - 虚线边框：`border-2 border-dashed`（文件拖拽区）
 
@@ -203,9 +203,9 @@ StatusBar
 ```
 
 ```tsx
-<div className="flex h-screen w-full flex-col">
+<div className="flex h-screen w-full flex-col bg-gutter p-1">
   <TitleBar ... />
-  <div className="flex flex-1 min-h-0 bg-gutter p-1 [--background:var(--card)]">
+  <div className="mt-1 flex flex-1 min-h-0 [--background:var(--card)]">
     <SidebarProvider>...</SidebarProvider>          {/* 默认 56px 窄图标栏 */}
     <main className="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">...</main>
     <AiSidebar />                                  {/* 默认隐藏 */}
@@ -216,8 +216,8 @@ StatusBar
 ```
 
 - 全局导航沿用现有 `Sidebar`（Logo/DeviceSwitcher/页面导航/工具/设置），默认折叠为 56px 图标栏；由 `[应用]` 左侧按钮或 `Ctrl+B` 显式控制，不再随设备连接状态自动折叠；Logo/DeviceSwitcher 头部与导航列表之间不使用分隔线。
-- 工作区画布使用 `bg-gutter p-1`，内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 内边距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏使用 `bg-chrome`（比画布略浅）且无分隔线。
-- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：仅激活项使用浅灰圆角底 `bg-gutter`（浅色 `#ededed`、暗色 `#0a0a0a`，不是白色），未激活透明，悬停 `bg-gutter/70`；图标用深色/填充状态表达开关。
+- 根容器使用 `bg-gutter p-1`，工作区行 `mt-1` 且内部 `--background` 跟随 `--card` 变成白色面板色；工作区级面板使用 `rounded-md bg-card`，四周通过 4px 根内边距/行间距和面板间隙（`ResizeHandle` / 导航 `mr-1`）露出浅灰画布；标题栏、底部状态栏使用 `bg-chrome`（比画布略浅）+ `rounded-md`（底部 `mt-1`）且无分隔线。
+- 标题栏的导航栏、页面视图栏、底部面板、AI 侧栏开关按钮：**按钮自身无独立底色**（`bg-transparent`，与顶部栏 `bg-chrome` 一致），不使用白色或灰色方块底；仅通过图标填充/空心与图标深浅（激活 `text-foreground`、未激活 `text-muted-foreground`）表达状态，hover 时才有 `bg-gutter/50` 浅灰反馈。
 - 页面内容统一由 `WorkbenchPage` 组织：页面左侧视图栏（`WorkbenchSidebar`）+ 主内容列 + 底部多 tab 面板（`WorkbenchBottomPanel`）。右侧只保留独立的 AI 侧栏。
 - 标题栏右上三个开关分别控制页面视图栏、当前页面底部面板、AI 侧栏；默认状态、快捷键（`Ctrl+J` 底部面板、`Ctrl+Alt+B` AI 侧栏）与各页映射以 `docs/plans/vscode-workbench-layout/README.md` 为准。
 - Tools / Settings 没有页面视图栏，标题栏 `[页面视图栏]` 按钮置灰禁用；所有页面都有底部 `输出` tab。
