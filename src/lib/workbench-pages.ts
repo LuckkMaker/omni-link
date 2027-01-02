@@ -58,14 +58,14 @@ export const WORKBENCH_PAGE_META: Record<string, WorkbenchPageMeta> = {
   },
   'zone-arm': {
     label: 'Zone',
-    hasPageSidebar: false,
+    hasPageSidebar: true,
     defaultSidebarWidth: 440,
     defaultExpandedSections: ['source', 'disasm'],
     defaultBottomPanel: { open: true, height: 220, activeTab: 'console' },
   },
   'zone-esp': {
     label: 'ESP Zone',
-    hasPageSidebar: false,
+    hasPageSidebar: true,
     defaultSidebarWidth: 440,
     defaultExpandedSections: ['source', 'disasm'],
     defaultBottomPanel: { open: true, height: 220, activeTab: 'console' },

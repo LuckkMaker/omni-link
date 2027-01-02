@@ -53,7 +53,12 @@ export function WorkbenchSection({
           className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-90')}
         />
       </button>
-      <div className={cn('min-h-0', expanded ? 'flex-1 overflow-y-auto' : 'hidden')}>
+      <div
+        className={cn(
+          'min-h-0 flex-col',
+          expanded ? 'flex flex-1 overflow-y-auto' : 'hidden'
+        )}
+      >
         {children}
       </div>
     </section>

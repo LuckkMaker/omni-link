@@ -1,100 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { Loader2, AlertCircle, Cpu, Blocks, Binary, ChevronRight, ChevronDown, X, Plus, Columns2, Settings2 } from 'lucide-react'
-import { useZoneStore, type InspectorTabId } from '../store'
+import { Loader2, AlertCircle, ChevronRight, ChevronDown, X, Plus, Columns2 } from 'lucide-react'
+import { useZoneStore } from '../store'
 import { useSessionReady, useAutoRefresh } from '../hooks'
 import * as zoneService from '@/services/zone.service'
 import type { Peripheral, PeripheralRegister, PeripheralField, CoreRegister } from '@/services/zone.service'
 import { cn } from '@/lib/utils'
-import { DisasmView } from './DisasmView'
-import { CorePeripheralsPanel } from './CorePeripheralsPanel'
-
-interface InspectorDockProps {
-  uid: string | null
-  connected: boolean
-}
-
-// ── 右侧纵向 tab 按钮（垂直列表：图标 + 完整标签横向排列） ──
-function RailTab({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-  title,
-}: {
-  active: boolean
-  onClick: () => void
-  icon: React.ElementType
-  label: string
-  title?: string
-}) {
-  return (
-    <button
-      onClick={onClick}
-      title={title ?? label}
-      className={cn(
-        'flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left text-xs transition-colors',
-        active
-          ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-      )}
-    >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
-    </button>
-  )
-}
-
-/** 右侧检查器 dock：寄存器 / 外设 手风琴（多选展开） */
-export function InspectorDock({ uid, connected }: InspectorDockProps) {
-  // 手风琴：可多选展开，共享显示空间，折叠项固定在底部（默认只展开反汇编，Registers 默认折叠）
-  const [expanded, setExpanded] = useState<InspectorTabId[]>(['disasm'])
-  const toggle = useCallback((id: InspectorTabId) => {
-    setExpanded((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }, [])
-
-  const sections = [
-    { id: 'disasm' as InspectorTabId, label: 'Disassembly', icon: Binary, content: <DisasmView uid={uid} connected={connected} /> },
-    { id: 'registers' as InspectorTabId, label: 'Registers', icon: Cpu, content: <RegistersPanel uid={uid} connected={connected} /> },
-    { id: 'coreperipheral' as InspectorTabId, label: 'Core Peripherals', icon: Settings2, content: <CorePeripheralsPanel uid={uid} connected={connected} /> },
-    { id: 'peripherals' as InspectorTabId, label: 'Peripherals', icon: Blocks, content: <PeripheralsPanel uid={uid} connected={connected} /> },
-  ]
-  const expandedSections = new Set(expanded)
-
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-card">
-      {/* 每个 section 只挂载一次：折叠/展开仅通过 CSS(order + hidden) 切换显示，
-          避免在两个容器间搬移导致 React 重建组件实例、丢失面板状态（如外设展开态/寄存器值） */}
-      {sections.map((s) => {
-        const isExpanded = expandedSections.has(s.id)
-        return (
-          <div
-            key={s.id}
-            className={cn(
-              'flex flex-col',
-              isExpanded ? 'min-h-0 flex-1 order-0' : 'shrink-0 order-1'
-            )}
-          >
-            <RailTab
-              active={isExpanded}
-              onClick={() => toggle(s.id)}
-              icon={s.icon}
-              label={s.label}
-              title={s.label}
-            />
-            <div
-              className={cn(
-                'min-h-0 overflow-hidden border-t border-border',
-                isExpanded ? 'flex-1' : 'hidden'
-              )}
-            >
-              {s.content}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 
 /** 十六进制格式化（32 位） */
 function fmtHex(v: number): string {
@@ -122,7 +32,7 @@ const REGISTER_GROUPS = [
 ]
 
 // ── 寄存器面板（CPU Core：Name / Value / Description） ──────────
-function RegistersPanel({ uid, connected }: { uid: string | null; connected: boolean }) {
+export function RegistersPanel({ uid, connected }: { uid: string | null; connected: boolean }) {
   const { ready } = useSessionReady(uid, connected)
   // 核心寄存器运行中不可读：运行中不刷新（保留上次值），暂停时（halt 事件/周期）才刷新
   const state = useZoneStore((s) => s.state)
@@ -248,7 +158,7 @@ function RegistersPanel({ uid, connected }: { uid: string | null; connected: boo
 }
 
 // ── 外设面板（外设 → 寄存器 → 位域 三级折叠：Name / Value / Description） ──
-function PeripheralsPanel({ uid, connected }: { uid: string | null; connected: boolean }) {
+export function PeripheralsPanel({ uid, connected }: { uid: string | null; connected: boolean }) {
   const { ready } = useSessionReady(uid, connected)
   const [peripherals, setPeripherals] = useState<Peripheral[]>([])
   const [expandedPeriph, setExpandedPeriph] = useState<Set<string>>(new Set())

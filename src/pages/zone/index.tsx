@@ -1,68 +1,63 @@
-import { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react'
-import { FileCode2, FunctionSquare, MemoryStick, SquareTerminal, Eye, ListTree, ListChecks } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { FileCode2, FunctionSquare, MemoryStick, SquareTerminal, Eye, ListTree, ListChecks, Binary, Cpu, Settings2, Blocks } from 'lucide-react'
 import { Toolbar } from './components/Toolbar'
 import { SourceFilesPanel } from './components/SourceFilesPanel'
 import { FunctionsPanel } from './components/FunctionsPanel'
 import { MemoryUsagePanel } from './components/MemoryUsagePanel'
 import { SourceView } from './components/SourceViewLazy'
-import { InspectorDock, MemoryPanel } from './components/InspectorDock'
+import { DisasmView } from './components/DisasmView'
+import { RegistersPanel, PeripheralsPanel, MemoryPanel } from './components/InspectorDock'
+import { CorePeripheralsPanel } from './components/CorePeripheralsPanel'
 import { ConsoleDock } from './components/ConsoleDock'
 import { WatchPanel } from './components/WatchPanel'
 import { CallStackPanel } from './components/CallStackPanel'
 import { BreakPointsPanel } from './components/BreakPointsPanel'
-import { ResizeHandle } from '@/components/LogConsole'
 import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
+import { WorkbenchSection } from '@/components/workbench/WorkbenchSection'
+import { useWorkbenchSectionState } from '@/components/workbench/useWorkbenchSectionState'
 import { useProbeStore } from '@/stores/probe.store'
 import { useZoneStore } from './store'
 import * as zoneService from '@/services/zone.service'
 import { wsClient } from '@/services/ws'
 import { useNotificationStore } from '@/stores/notification.store'
-import { cn } from '@/lib/utils'
 import { useDeviceSelection } from '@/stores/device.store'
 import { useLayoutStore } from '@/stores/layout.store'
 const EspZonePage = lazy(() => import('./esp'))
 
-// ── 尺寸常量 ──────────────────────────────
-const SOURCE_PANEL_DEFAULT = 300
-const SOURCE_PANEL_MAX_RATIO = 0.3
+/** Zone 页面左侧视图栏：固定 7 组，原位折叠，所有内容保持挂载 */
+function ZoneSidebar({ uid, connected }: { uid: string | null; connected: boolean }) {
+  const source = useWorkbenchSectionState('zone-arm', 'source')
+  const functions = useWorkbenchSectionState('zone-arm', 'functions')
+  const memory = useWorkbenchSectionState('zone-arm', 'memory')
+  const disasm = useWorkbenchSectionState('zone-arm', 'disasm')
+  const registers = useWorkbenchSectionState('zone-arm', 'registers')
+  const corePeripheral = useWorkbenchSectionState('zone-arm', 'coreperipheral')
+  const peripherals = useWorkbenchSectionState('zone-arm', 'peripherals')
 
-const DOCK_DEFAULT_WIDTH = 440
-const DOCK_MAX_RATIO = 0.5
-
-function ratioOf(max: number): number {
-  return Math.floor((window.innerWidth ?? 1280) * max)
-}
-
-type LeftTab = 'source' | 'functions' | 'memory'
-
-/** 左侧纵向 tab 按钮（垂直列表：图标 + 完整标签横向排列） */
-function RailTab({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-  title,
-}: {
-  active: boolean
-  onClick: () => void
-  icon: React.ElementType
-  label: string
-  title?: string
-}) {
   return (
-    <button
-      onClick={onClick}
-      title={title ?? label}
-      className={cn(
-        'flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left text-xs transition-colors',
-        active
-          ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-      )}
-    >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
-    </button>
+    <div className="flex w-full flex-1 flex-col">
+      <WorkbenchSection id="source" title="Source Files" icon={FileCode2} expanded={source.expanded} onToggle={source.toggle} fill={source.expanded}>
+        <SourceFilesPanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="functions" title="Functions" icon={FunctionSquare} expanded={functions.expanded} onToggle={functions.toggle} fill={functions.expanded}>
+        <FunctionsPanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="memory" title="Memory Usage" icon={MemoryStick} expanded={memory.expanded} onToggle={memory.toggle} fill={memory.expanded}>
+        <MemoryUsagePanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="disasm" title="Disassembly" icon={Binary} expanded={disasm.expanded} onToggle={disasm.toggle} fill={disasm.expanded}>
+        <DisasmView uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="registers" title="Registers" icon={Cpu} expanded={registers.expanded} onToggle={registers.toggle} fill={registers.expanded}>
+        <RegistersPanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="coreperipheral" title="Core Peripherals" icon={Settings2} expanded={corePeripheral.expanded} onToggle={corePeripheral.toggle} fill={corePeripheral.expanded}>
+        <CorePeripheralsPanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+      <WorkbenchSection id="peripherals" title="Peripherals" icon={Blocks} expanded={peripherals.expanded} onToggle={peripherals.toggle} fill={peripherals.expanded}>
+        <PeripheralsPanel uid={uid} connected={connected} />
+      </WorkbenchSection>
+    </div>
   )
 }
 
@@ -95,18 +90,7 @@ function ArmZonePage({ active = true }: { active?: boolean }) {
     : selectedProbe?.state === 'connected'
   const uid = sessionUid ?? selectedProbe?.uid ?? null
 
-  // 左侧 dock 宽度（0 = 隐藏）
-  const [sourceWidth, setSourceWidth] = useState(SOURCE_PANEL_DEFAULT)
-  // 右侧 dock 宽度（0 = 隐藏）
-  const [dockWidth, setDockWidth] = useState(DOCK_DEFAULT_WIDTH)
-
-  // 左侧手风琴：可同时展开多个 section，折叠的固定在底部（Source Files 默认展开）
-  const [expandedLeft, setExpandedLeft] = useState<LeftTab[]>(['source'])
   const setBottomPanelTab = useLayoutStore((s) => s.setBottomPanelTab)
-
-  const toggleLeft = useCallback((id: LeftTab) => {
-    setExpandedLeft((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }, [])
 
   // 连接断开时重置调试状态，避免残留
   const refreshStatus = useZoneStore((s) => s.refreshStatus)
@@ -198,29 +182,6 @@ function ArmZonePage({ active = true }: { active?: boolean }) {
     return off
   }, [uid])
 
-  // 左侧面板宽度拖拽（面板在分隔条左侧：向右拖动→变宽）
-  const handleSourceResize = useCallback((delta: number) => {
-    setSourceWidth((w) => Math.max(0, Math.min(ratioOf(SOURCE_PANEL_MAX_RATIO), w + delta)))
-  }, [])
-  const handleToggleSource = useCallback(() => {
-    setSourceWidth((w) => (w > 0 ? 0 : SOURCE_PANEL_DEFAULT))
-  }, [])
-
-  // 右侧 dock 宽度拖拽（面板在分隔条右侧：向左拖动→变宽）
-  const handleDockResize = useCallback((delta: number) => {
-    setDockWidth((w) => Math.max(0, Math.min(ratioOf(DOCK_MAX_RATIO), w - delta)))
-  }, [])
-  const handleToggleDock = useCallback(() => {
-    setDockWidth((w) => (w > 0 ? 0 : DOCK_DEFAULT_WIDTH))
-  }, [])
-
-  // 左侧手风琴 section 配置：可多选展开，共享显示空间，折叠项固定在底部
-  const leftSections = [
-    { id: 'source' as LeftTab, label: 'Source Files', icon: FileCode2, content: <SourceFilesPanel uid={uid} connected={isConnected} /> },
-    { id: 'functions' as LeftTab, label: 'Functions', icon: FunctionSquare, content: <FunctionsPanel uid={uid} connected={isConnected} /> },
-    { id: 'memory' as LeftTab, label: 'Memory Usage', icon: MemoryStick, content: <MemoryUsagePanel uid={uid} connected={isConnected} /> },
-  ]
-
   const zoneBottomTabs = [
     { id: 'console', label: 'Console', icon: SquareTerminal, content: <ConsoleDock /> },
     { id: 'callstack', label: 'Call Stack', icon: ListTree, content: <CallStackPanel uid={uid} connected={isConnected} /> },
@@ -230,63 +191,19 @@ function ArmZonePage({ active = true }: { active?: boolean }) {
   ]
 
   return (
-    <WorkbenchPage pageId="zone-arm" active={active} bottomTabs={zoneBottomTabs}>
+    <WorkbenchPage
+      pageId="zone-arm"
+      active={active}
+      bottomTabs={zoneBottomTabs}
+      sidebar={{ content: <ZoneSidebar uid={uid} connected={isConnected} /> }}
+    >
     <div className="flex h-full min-h-0 flex-col">
       {/* 顶部工具栏 */}
       <Toolbar uid={uid} connected={isConnected} />
 
-      {/* 中部：左侧dock | 主源码 | 右侧dock */}
-      <div className="flex min-h-0 flex-1">
-        {/* 左侧 dock：手风琴（多选展开，共享高度） */}
-        <div
-          className={sourceWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-r border-border bg-card' : 'hidden'}
-          style={sourceWidth > 0 ? { width: sourceWidth } : undefined}
-        >
-          {/* 左侧手风琴：所有 section 保持挂载，折叠时仅隐藏内容区（避免重挂载导致重新拉取数据） */}
-          {leftSections.map((s) => {
-            const isExpanded = expandedLeft.includes(s.id)
-            return (
-              <div
-                key={s.id}
-                className={isExpanded ? 'flex min-h-0 flex-1 flex-col' : 'flex shrink-0 flex-col'}
-              >
-                <RailTab active={isExpanded} onClick={() => toggleLeft(s.id)} icon={s.icon} label={s.label} title={s.label} />
-                <div className={isExpanded ? 'flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border' : 'hidden'}>
-                  {s.content}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        <ResizeHandle
-          direction="horizontal"
-          onResize={handleSourceResize}
-          onToggle={handleToggleSource}
-          expanded={sourceWidth > 0}
-        />
-
-        {/* 主源码视图 */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <SourceView uid={uid} />
-          </div>
-        </div>
-
-        {/* 右侧 dock 分隔条 */}
-        <ResizeHandle
-          direction="horizontal"
-          onResize={handleDockResize}
-          onToggle={handleToggleDock}
-          expanded={dockWidth > 0}
-        />
-
-        {/* 右侧 dock：检查器手风琴（反汇编/寄存器/外设/内存，多选展开） */}
-        <div
-          className={dockWidth > 0 ? 'flex shrink-0 flex-col overflow-hidden border-l border-border bg-card' : 'hidden'}
-          style={dockWidth > 0 ? { width: dockWidth } : undefined}
-        >
-          <InspectorDock uid={uid} connected={isConnected} />
-        </div>
+      {/* 主源码视图 */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <SourceView uid={uid} />
       </div>
     </div>
     </WorkbenchPage>
