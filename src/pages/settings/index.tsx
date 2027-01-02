@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import {
   useUiStore,
   TERMINAL_THEME_FAMILIES,
@@ -76,6 +77,7 @@ export default function SettingsPage() {
   }
 
   return (
+    <WorkbenchPage pageId="settings">
     <div className="p-6">
       {/* Tab 切换 */}
       <div className="mb-4 flex gap-1 border-b border-border">
@@ -157,5 +159,6 @@ export default function SettingsPage() {
         </div>
       )}
     </div>
+    </WorkbenchPage>
   )
 }

@@ -1,5 +1,11 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 
 export default function ToolsLayout() {
-  return <Outlet />
+  const location = useLocation()
+  return (
+    <WorkbenchPage pageId={`tools:${location.pathname}`}>
+      <Outlet />
+    </WorkbenchPage>
+  )
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal, type TerminalApi } from './components/Terminal'
 import { CommandSidebar } from './components/CommandSidebar'
 import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { useDeviceSelection } from '@/stores/device.store'
 import { useProbeStore } from '@/stores/probe.store'
 import { useEspStore } from '@/stores/esp.store'
@@ -17,7 +18,7 @@ function getSidebarMaxWidth(): number {
   return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
 }
 
-export default function CommanderPage() {
+export default function CommanderPage({ active = true }: { active?: boolean }) {
   const terminalApiRef = useRef<TerminalApi | null>(null)
 
   // 侧边栏宽度状态：0 = 完全隐藏；>0 = 展开宽度（上限 = 窗口 1/4）
@@ -191,6 +192,7 @@ export default function CommanderPage() {
   }, [sidebarWidth])
 
   return (
+    <WorkbenchPage pageId="commander" active={active}>
     <div className="flex h-full min-h-0">
       {/* 终端区：容器背景跟随当前终端主题 */}
       <div
@@ -243,5 +245,6 @@ export default function CommanderPage() {
         />
       </div>
     </div>
+    </WorkbenchPage>
   )
 }

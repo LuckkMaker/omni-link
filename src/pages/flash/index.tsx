@@ -37,6 +37,7 @@ import { useDeviceSelection } from '@/stores/device.store'
 import { cn } from '@/lib/utils'
 import { ResizeHandle } from '@/components/LogConsole'
 import { InfoPanel } from './components/InfoPanel'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { EspFlashView } from './esp/EspFlashView'
 
 const SIDEBAR_MAX_RATIO = 0.25 // 最大尺寸 = 窗口宽度 1/4
@@ -120,6 +121,7 @@ function ArmFlashPage() {
   }, [compact])
 
   return (
+    <WorkbenchPage pageId="flash-arm">
     <div className="flex h-full min-h-0">
       {/* 左侧主内容：工具栏 + 文件区 */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -286,6 +288,7 @@ function ArmFlashPage() {
         </DialogContent>
       </Dialog>
     </div>
+    </WorkbenchPage>
   )
 }
 

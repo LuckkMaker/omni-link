@@ -38,7 +38,7 @@ export function WorkbenchPage({
         <WorkbenchSidebar pageId={pageId} sections={sidebar.sections} />
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-auto">{children}</div>
         <WorkbenchBottomPanel pageId={pageId} tabs={bottomTabs} active={active} />
       </div>
     </div>

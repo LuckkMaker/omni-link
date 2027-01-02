@@ -11,6 +11,7 @@ import { WatchPanel } from './components/WatchPanel'
 import { CallStackPanel } from './components/CallStackPanel'
 import { BreakPointsPanel } from './components/BreakPointsPanel'
 import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { useProbeStore } from '@/stores/probe.store'
 import { useZoneStore } from './store'
 import * as zoneService from '@/services/zone.service'
@@ -18,6 +19,7 @@ import { wsClient } from '@/services/ws'
 import { useNotificationStore } from '@/stores/notification.store'
 import { cn } from '@/lib/utils'
 import { useDeviceSelection } from '@/stores/device.store'
+import { useLayoutStore } from '@/stores/layout.store'
 const EspZonePage = lazy(() => import('./esp'))
 
 // ── 尺寸常量 ──────────────────────────────
@@ -27,17 +29,11 @@ const SOURCE_PANEL_MAX_RATIO = 0.3
 const DOCK_DEFAULT_WIDTH = 440
 const DOCK_MAX_RATIO = 0.5
 
-const TERMINAL_DEFAULT_HEIGHT = 220
-const TERMINAL_MIN_HEIGHT = 80
-const TERMINAL_MAX_RATIO = 0.4
-
 function ratioOf(max: number): number {
   return Math.floor((window.innerWidth ?? 1280) * max)
 }
 
 type LeftTab = 'source' | 'functions' | 'memory'
-// 底部右栏 tab（左栏固定 Console）
-type BottomTab = 'callstack' | 'memory' | 'watch' | 'breakpoints'
 
 /** 左侧纵向 tab 按钮（垂直列表：图标 + 完整标签横向排列） */
 function RailTab({
@@ -70,39 +66,11 @@ function RailTab({
   )
 }
 
-/** 底部横向 tab 按钮 */
-function BottomTab({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-}: {
-  active: boolean
-  onClick: () => void
-  icon: React.ElementType
-  label: string
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-xs transition-colors',
-        active
-          ? 'border-primary bg-primary/10 font-medium text-primary'
-          : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-      )}
-    >
-      <Icon className="size-3.5" />
-      {label}
-    </button>
-  )
-}
-
 /**
  * Zone 调试工作台主页（SEGGER Ozone 式布局）
  * 顶部工具栏 + 左侧纵向tab(源码文件/函数/内存占用) + 主源码视图 + 右侧(反汇编/纵向tab检查器) + 底部(控制台/调用栈/调用图/观察)
  */
-function ArmZonePage() {
+function ArmZonePage({ active = true }: { active?: boolean }) {
   const selectedProbe = useProbeStore((s) => {
     const uid = s.selectedUid
     return uid ? s.probes.find((p) => p.uid === uid) ?? null : null
@@ -131,15 +99,10 @@ function ArmZonePage() {
   const [sourceWidth, setSourceWidth] = useState(SOURCE_PANEL_DEFAULT)
   // 右侧 dock 宽度（0 = 隐藏）
   const [dockWidth, setDockWidth] = useState(DOCK_DEFAULT_WIDTH)
-  // 底部 dock 高度（0 = 隐藏）
-  const [dockHeight, setDockHeight] = useState(TERMINAL_DEFAULT_HEIGHT)
-  // 底部左栏（Console）宽度比例（0~1，右栏占 1 - ratio），默认各 50%
-  const [bottomLeftRatio, setBottomLeftRatio] = useState(0.5)
 
   // 左侧手风琴：可同时展开多个 section，折叠的固定在底部（Source Files 默认展开）
   const [expandedLeft, setExpandedLeft] = useState<LeftTab[]>(['source'])
-  // 底部右栏 tab（默认 Call Stack）
-  const [bottomTab, setBottomTab] = useState<BottomTab>('callstack')
+  const setBottomPanelTab = useLayoutStore((s) => s.setBottomPanelTab)
 
   const toggleLeft = useCallback((id: LeftTab) => {
     setExpandedLeft((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -251,18 +214,6 @@ function ArmZonePage() {
     setDockWidth((w) => (w > 0 ? 0 : DOCK_DEFAULT_WIDTH))
   }, [])
 
-  // 底部 dock 高度拖拽（保留手动拖拽，设最小高度，不再支持双击隐藏）
-  const handleDockHeightResize = useCallback((deltaY: number) => {
-    setDockHeight((h) =>
-      Math.max(TERMINAL_MIN_HEIGHT, Math.min(window.innerHeight * TERMINAL_MAX_RATIO, h - deltaY))
-    )
-  }, [])
-
-  // 底部左右分隔拖拽：分隔条在左栏右侧，向右拖动→左栏变宽（delta 为横向增量）
-  const handleBottomSplitResize = useCallback((delta: number) => {
-    setBottomLeftRatio((r) => Math.max(0.2, Math.min(0.8, r + delta / (window.innerWidth ?? 1280))))
-  }, [])
-
   // 左侧手风琴 section 配置：可多选展开，共享显示空间，折叠项固定在底部
   const leftSections = [
     { id: 'source' as LeftTab, label: 'Source Files', icon: FileCode2, content: <SourceFilesPanel uid={uid} connected={isConnected} /> },
@@ -270,7 +221,16 @@ function ArmZonePage() {
     { id: 'memory' as LeftTab, label: 'Memory Usage', icon: MemoryStick, content: <MemoryUsagePanel uid={uid} connected={isConnected} /> },
   ]
 
+  const zoneBottomTabs = [
+    { id: 'console', label: 'Console', icon: SquareTerminal, content: <ConsoleDock /> },
+    { id: 'callstack', label: 'Call Stack', icon: ListTree, content: <CallStackPanel uid={uid} connected={isConnected} /> },
+    { id: 'watch', label: 'Watch', icon: Eye, content: <WatchPanel uid={uid} connected={isConnected} onShowMemory={() => setBottomPanelTab('zone-arm', 'memory')} /> },
+    { id: 'memory', label: 'Memory', icon: MemoryStick, content: <MemoryPanel uid={uid} connected={isConnected} /> },
+    { id: 'breakpoints', label: 'BreakPoints', icon: ListChecks, content: <BreakPointsPanel uid={uid} connected={isConnected} /> },
+  ]
+
   return (
+    <WorkbenchPage pageId="zone-arm" active={active} bottomTabs={zoneBottomTabs}>
     <div className="flex h-full min-h-0 flex-col">
       {/* 顶部工具栏 */}
       <Toolbar uid={uid} connected={isConnected} />
@@ -328,75 +288,18 @@ function ArmZonePage() {
           <InspectorDock uid={uid} connected={isConnected} />
         </div>
       </div>
-
-      {/* 底部拖拽把手（保留拖拽，无双击隐藏） */}
-      <ResizeHandle
-        onResize={handleDockHeightResize}
-        expanded={dockHeight > 0}
-      />
-
-      {/* 底部 dock：左右分栏，左栏 Console 固定，右栏 Call Stack/Memory/Watch tab 区 */}
-      <div
-        className={dockHeight > 0 ? 'flex shrink-0 flex-col border-t border-border bg-card' : 'hidden'}
-        style={dockHeight > 0 ? { height: dockHeight } : undefined}
-      >
-        <div className="flex min-h-0 flex-1">
-          {/* 左栏：Console 固定（无 tab 栏） */}
-          <div className="flex min-w-0 flex-col overflow-hidden" style={{ width: `${bottomLeftRatio * 100}%` }}>
-            <div className="flex shrink-0 items-center border-b border-border">
-              <BottomTab active icon={SquareTerminal} label="Console" onClick={() => {}} />
-            </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <ConsoleDock />
-            </div>
-          </div>
-          {/* 左右分隔条 */}
-          <ResizeHandle
-            direction="horizontal"
-            onResize={handleBottomSplitResize}
-            expanded={bottomLeftRatio > 0}
-          />
-          {/* 右栏：Call Stack / Memory / Watch tab 区（flex-1 占剩余，分隔条宽度自动吸收） */}
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <div className="flex shrink-0 items-center border-b border-border">
-              <BottomTab active={bottomTab === 'callstack'} onClick={() => setBottomTab('callstack')} icon={ListTree} label="Call Stack" />
-              <BottomTab active={bottomTab === 'watch'} onClick={() => setBottomTab('watch')} icon={Eye} label="Watch" />
-              <BottomTab active={bottomTab === 'memory'} onClick={() => setBottomTab('memory')} icon={MemoryStick} label="Memory" />
-              <BottomTab active={bottomTab === 'breakpoints'} onClick={() => setBottomTab('breakpoints')} icon={ListChecks} label="BreakPoints" />
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* 三个面板始终挂载（会话启动后各自预取数据），仅 CSS 隐藏未激活 tab 的面板 */}
-              <div className={cn('min-h-0 flex-1', bottomTab !== 'callstack' && 'hidden')}>
-                <CallStackPanel uid={uid} connected={isConnected} />
-              </div>
-              <div className={cn('min-h-0 flex-1', bottomTab !== 'watch' && 'hidden')}>
-                <WatchPanel
-                  uid={uid}
-                  connected={isConnected}
-                  onShowMemory={() => setBottomTab('memory')}
-                />
-              </div>
-              <div className={cn('min-h-0 flex-1', bottomTab !== 'memory' && 'hidden')}>
-                <MemoryPanel uid={uid} connected={isConnected} />
-              </div>
-              <div className={cn('min-h-0 flex-1', bottomTab !== 'breakpoints' && 'hidden')}>
-                <BreakPointsPanel uid={uid} connected={isConnected} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
+    </WorkbenchPage>
   )
 }
 
-export default function ZonePage() {
+export default function ZonePage({ active = true }: { active?: boolean }) {
   const activeKind = useDeviceSelection((s) => s.activeKind)
   return activeKind === 'esp' ? (
     <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">加载中...</div>}>
-      <EspZonePage />
+      <EspZonePage active={active} />
     </Suspense>
   ) : (
-    <ArmZonePage />
+    <ArmZonePage active={active} />
   )
 }

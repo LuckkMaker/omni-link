@@ -11,10 +11,11 @@ import { ChannelPanel } from './components/ChannelPanel'
 import { WatchPanel } from './components/WatchPanel'
 import { WaveformChart, type CursorMeasurement } from './components/WaveformChart'
 import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
+import { useLayoutStore } from '@/stores/layout.store'
 
 const SIDEBAR_DEFAULT_WIDTH = 360
 const SIDEBAR_MAX_RATIO = 0.4
-const WATCH_DEFAULT_HEIGHT = 180
 
 function getSidebarMaxWidth(): number {
   return Math.floor((window.innerWidth ?? 1280) * SIDEBAR_MAX_RATIO)
@@ -59,9 +60,9 @@ export default function MonitorPage() {
 
   const pushNotification = useNotificationStore((s) => s.push)
   const updateNotification = useNotificationStore((s) => s.update)
+  const setBottomPanelOpen = useLayoutStore((s) => s.setBottomPanelOpen)
 
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
-  const [watchHeight, setWatchHeight] = useState(WATCH_DEFAULT_HEIGHT)
   const [cursorMeasure, setCursorMeasure] = useState<CursorMeasurement | null>(null)
   /** 鼠标游标位置的采样值及索引（JScope 风格：鼠标悬停波形图时显示对应位置的值） */
   const [cursorData, setCursorData] = useState<{ values: Map<string, number | null>; sampleIndex: number } | null>(null)
@@ -380,11 +381,6 @@ export default function MonitorPage() {
     setSidebarWidth((w) => (w > 0 ? 0 : getSidebarMaxWidth()))
   }, [])
 
-  // ── Watch 面板高度拖拽 ──
-  const handleWatchResize = useCallback((deltaY: number) => {
-    setWatchHeight((h) => Math.max(0, Math.min(window.innerHeight / 2, h - deltaY)))
-  }, [])
-
   // ── CSV 导出（支持时间范围）──
   const handleExportCsv = useCallback(async (
     range?: { mode?: 'all' | 'recent' | 'custom'; recentSeconds?: number; startMs?: number; endMs?: number },
@@ -449,7 +445,25 @@ export default function MonitorPage() {
     }
   }, [uid, setFollow])
 
+  const monitorBottomTabs = [
+    {
+      id: 'watch',
+      label: 'Watch',
+      icon: Activity,
+      content: (
+        <WatchPanel
+          uid={uid}
+          onCollapse={() => setBottomPanelOpen('monitor', false)}
+          cursorData={cursorData}
+          yAxisVarId={yAxisVarId}
+          onYAxisChange={setYAxisVarId}
+        />
+      ),
+    },
+  ]
+
   return (
+    <WorkbenchPage pageId="monitor" bottomTabs={monitorBottomTabs}>
     <div className="flex h-full min-h-0 flex-col">
       {/* ── 主区域（顶部栏已移除，采样率/Follow/启停移至右侧 ChannelPanel 工具栏）── */}
       <div className="flex min-h-0 flex-1">
@@ -549,27 +563,6 @@ export default function MonitorPage() {
             )}
           </div>
 
-          {/* 底部 Watch 面板（折叠时高度为 0，向下收起露出全部波形图） */}
-          <div style={{ height: watchHeight }} className="flex flex-col border-t border-border overflow-hidden">
-            {watchHeight > 0 && (
-              <WatchPanel
-                uid={uid}
-                onCollapse={() => setWatchHeight(0)}
-                cursorData={cursorData}
-                yAxisVarId={yAxisVarId}
-                onYAxisChange={setYAxisVarId}
-              />
-            )}
-          </div>
-          {/* Watch 面板收起后的展开按钮 */}
-          {watchHeight === 0 && (
-            <button
-              className="flex h-5 items-center justify-center border-t border-border text-[10px] text-muted-foreground hover:bg-muted/30"
-              onClick={() => setWatchHeight(WATCH_DEFAULT_HEIGHT)}
-            >
-              ▲ 显示 Watch 面板
-            </button>
-          )}
         </div>
 
         {/* 水平拖拽分隔条（双击折叠/展开） */}
@@ -600,5 +593,6 @@ export default function MonitorPage() {
         </div>
       </div>
     </div>
+    </WorkbenchPage>
   )
 }

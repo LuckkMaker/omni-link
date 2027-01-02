@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { HexToolbar, HexViewer, type ByteWidth } from '../components/HexViewer'
 import { CompareView } from '../components/CompareView'
 import { useEspStore } from '@/stores/esp.store'
@@ -138,6 +139,7 @@ export function EspFlashView() {
   }, [compact])
 
   return (
+    <WorkbenchPage pageId="flash-esp">
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 顶部工具栏：只渲染 ESP CDC/esptool 支持的操作 */}
@@ -503,5 +505,6 @@ export function EspFlashView() {
         </DialogContent>
       </Dialog>
     </div>
+    </WorkbenchPage>
   )
 }

@@ -5,6 +5,7 @@ import { InputBar } from './components/InputBar'
 import { RttTabBar } from './components/RttTabBar'
 import { MultiStringDialog } from './components/MultiStringDialog'
 import { ResizeHandle } from '@/components/LogConsole'
+import { WorkbenchPage } from '@/components/workbench/WorkbenchPage'
 import { useRecordToFile } from './hooks/useRecordToFile'
 import { useProbeStore } from '@/stores/probe.store'
 import { useRttStore } from '@/stores/rtt.store'
@@ -146,6 +147,7 @@ export default function RttPage() {
   }, [activeTabId])
 
   return (
+    <WorkbenchPage pageId="rtt">
     <div className="flex h-full min-h-0">
       {/* 左侧：终端 + 输入栏 + 日志 */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -223,5 +225,6 @@ export default function RttPage() {
         getSendChannel={getSendChannel}
       />
     </div>
+    </WorkbenchPage>
   )
 }

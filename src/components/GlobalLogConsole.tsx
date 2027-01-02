@@ -81,7 +81,7 @@ export function GlobalLogConsole() {
         <LogConsole
           logs={visibleLogs}
           onClear={clearLogs}
-          title="日志"
+          title="输出"
           headerExtra={headerExtra}
         />
       </div>
