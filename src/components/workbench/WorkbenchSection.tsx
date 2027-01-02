@@ -7,6 +7,8 @@ export interface WorkbenchSectionProps {
   title: string
   icon?: LucideIcon
   badge?: ReactNode
+  /** 作为侧栏最后一个分组时占满剩余高度，让内部列表自行滚动 */
+  fill?: boolean
   expanded: boolean
   onToggle: () => void
   children: ReactNode
@@ -22,12 +24,19 @@ export function WorkbenchSection({
   title,
   icon: Icon,
   badge,
+  fill = false,
   expanded,
   onToggle,
   children,
 }: WorkbenchSectionProps) {
   return (
-    <section data-workbench-section={id} className="flex flex-col border-b border-border last:border-b-0">
+    <section
+      data-workbench-section={id}
+      className={cn(
+        'flex flex-col border-b border-border last:border-b-0',
+        fill && 'min-h-0 flex-1'
+      )}
+    >
       <button
         type="button"
         title={title}

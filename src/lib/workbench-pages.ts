@@ -51,7 +51,7 @@ export const WORKBENCH_PAGE_META: Record<string, WorkbenchPageMeta> = {
   },
   monitor: {
     label: 'Monitor',
-    hasPageSidebar: false,
+    hasPageSidebar: true,
     defaultSidebarWidth: 360,
     defaultExpandedSections: ['sampling-control', 'target-control', 'sampling-config', 'variables'],
     defaultBottomPanel: { open: true, height: 180, activeTab: 'watch' },

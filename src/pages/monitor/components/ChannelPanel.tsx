@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
+import { WorkbenchSection } from '@/components/workbench/WorkbenchSection'
+import { useWorkbenchSectionState } from '@/components/workbench/useWorkbenchSectionState'
 import { TIMEBASE_OPTIONS } from '../constants'
 
 interface Props {
@@ -64,6 +66,10 @@ const TRIGGER_MODES: { value: ChannelTriggerMode; label: string }[] = [
 ]
 
 export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleDevice, onReset, coreState, onExportCsv, onClear, onFitAll }: Props) {
+  const samplingSection = useWorkbenchSectionState('monitor', 'sampling-control')
+  const targetSection = useWorkbenchSectionState('monitor', 'target-control')
+  const configSection = useWorkbenchSectionState('monitor', 'sampling-config')
+  const variablesSection = useWorkbenchSectionState('monitor', 'variables')
   const variables = useMonitorStore((s) => s.variables)
   const channels = useMonitorStore((s) => s.channels)
   // samples 引用稳定（高频可变缓冲），依赖版本号触发重渲染以读取最新数据
@@ -645,10 +651,15 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
   }, [exportMode, exportRecentSec, exportStartSec, exportEndSec, onExportCsv])
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex w-full flex-1 flex-col">
       {/* ① 采样控制 */}
-      <div className="border-b border-border">
-        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样控制</div>
+      <WorkbenchSection
+        id="sampling-control"
+        title="采样控制"
+        icon={Gauge}
+        expanded={samplingSection.expanded}
+        onToggle={samplingSection.toggle}
+      >
         <div className="space-y-1.5 p-2">
           {/* [启动/暂停] [停止] */}
           <div className="flex gap-1.5">
@@ -691,11 +702,16 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             <Gauge className="size-3" /> Follow
           </button>
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ② 目标设备控制 */}
-      <div className="border-b border-border">
-        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">目标设备控制</div>
+      <WorkbenchSection
+        id="target-control"
+        title="目标设备控制"
+        icon={RotateCcw}
+        expanded={targetSection.expanded}
+        onToggle={targetSection.toggle}
+      >
         <div className="space-y-1.5 p-2">
           {/* [Run/Halt] [Reset]：直接操作 CPU 内核，与采样独立 */}
           <div className="flex gap-1.5">
@@ -727,11 +743,16 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </button>
           </div>
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ③ 采样配置 */}
-      <div className="border-b border-border">
-        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">采样配置</div>
+      <WorkbenchSection
+        id="sampling-config"
+        title="采样配置"
+        icon={SlidersHorizontal}
+        expanded={configSection.expanded}
+        onToggle={configSection.toggle}
+      >
         <div className="space-y-1.5 p-2">
           {/* 传输模式：RTT 同步 / HSS 异步 */}
           <div className="flex items-center rounded-md border border-border p-0.5">
@@ -859,11 +880,17 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
             </div>
           )}
         </div>
-      </div>
+      </WorkbenchSection>
 
       {/* ④ 变量列表 */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground">变量列表</div>
+      <WorkbenchSection
+        id="variables"
+        title="变量列表"
+        icon={SlidersHorizontal}
+        expanded={variablesSection.expanded}
+        onToggle={variablesSection.toggle}
+        fill={variablesSection.expanded}
+      >
         {/* ELF 加载 */}
         <div className="space-y-1.5 border-b border-border p-2">
           <div className="flex gap-1.5">
@@ -1095,7 +1122,7 @@ export function ChannelPanel({ uid, isConnected, onStartPause, onStop, onToggleD
           </div>
         </div>
       )}
-      </div>
+      </WorkbenchSection>
 
       {/* 自定义变量弹窗 */}
       <Dialog open={showManualDialog} onOpenChange={setShowManualDialog}>
